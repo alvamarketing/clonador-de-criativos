@@ -14,7 +14,32 @@ const CHAVE_ALT: Record<TipoMaterial, string> = {
   outro: "criacao.vitrine.altOutro",
 }
 
-/** Uma imagem da vitrine. Se ela não carregar, fica um bloco neutro no lugar, sem ícone quebrado. */
+/** Brilho médio (0 a 1) dos pontos visíveis da imagem. Serve para escolher o fundo certo atrás de um logo. */
+function brilhoMedio(img: HTMLImageElement): number | null {
+  try {
+    const tela = document.createElement("canvas")
+    tela.width = tela.height = 32
+    const contexto = tela.getContext("2d", { willReadFrequently: true })
+    if (!contexto) return null
+    contexto.drawImage(img, 0, 0, 32, 32)
+    const dados = contexto.getImageData(0, 0, 32, 32).data
+    let soma = 0
+    let n = 0
+    for (let i = 0; i < dados.length; i += 4) {
+      if (dados[i + 3]! / 255 < 0.3) continue
+      soma += (0.2126 * dados[i]! + 0.7152 * dados[i + 1]! + 0.0722 * dados[i + 2]!) / 255
+      n++
+    }
+    return n > 0 ? soma / n : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Uma imagem da vitrine. Foto cobre o espaço todo. Logo aparece inteiro, com respiro, sobre um fundo que contrasta com ele
+ * (claro para logo escuro, escuro para logo claro). Se a imagem não carregar, fica um bloco neutro, sem ícone quebrado.
+ */
 function Imagem({
   item,
   nome,
@@ -25,10 +50,14 @@ function Imagem({
   className?: string
 }) {
   const [quebrada, setQuebrada] = useState(false)
+  const [logoEscuro, setLogoEscuro] = useState<boolean | null>(null)
+  const ehLogo = item.tipo === "logo"
   return (
     <div
       className={cn(
         "relative min-h-0 min-w-0 overflow-hidden bg-accent",
+        ehLogo && logoEscuro === true && "bg-white",
+        ehLogo && logoEscuro === false && "bg-neutral-900",
         className
       )}
     >
@@ -38,7 +67,11 @@ function Imagem({
           alt={t(CHAVE_ALT[item.tipo], { nome })}
           loading="lazy"
           onError={() => setQuebrada(true)}
-          className="absolute inset-0 size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+          onLoad={ehLogo ? (e) => setLogoEscuro((brilhoMedio(e.currentTarget) ?? 0.5) < 0.55) : undefined}
+          className={cn(
+            "absolute inset-0 size-full transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100",
+            ehLogo ? "object-contain p-[8%]" : "object-cover"
+          )}
         />
       )}
     </div>

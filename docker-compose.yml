@@ -1,0 +1,16 @@
+# Só o banco de dados, para desenvolvimento local.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: clonador-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: clonador
+      POSTGRES_PASSWORD: clonador
+      POSTGRES_DB: clonador
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - clonador-dados:/var/lib/postgresql/data
+volumes:
+  clonador-dados:

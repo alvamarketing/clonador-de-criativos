@@ -1,0 +1,191 @@
+# Decisões
+
+Registro das decisões tomadas até 2 de outubro de 2026.
+
+## Produto
+
+- O Clonador nasce como app isolado, do zero, com código aberto.
+- Quem instala usa as próprias chaves de análise (Apify, Jev, OpenRouter). O OpenRouter também gera as imagens; o izi é opcional.
+- A Alva oferece também uma versão hospedada: a Alva paga as chaves e cobra créditos.
+- O app funciona sozinho. A integração futura com o Alva Studio e o Easy Apps acontece por API, sem compartilhar código.
+
+## Tecnologia da primeira versão
+
+| Camada | Escolha |
+|---|---|
+| Tela | React 19, Vite, TypeScript |
+| Visual | Tailwind v4, shadcn/ui (Radix), Lucide |
+| Animação | Motion |
+| Dados na tela | TanStack Query |
+| Rotas | React Router |
+| Servidor | Node 22, Hono |
+| Banco | Postgres, Drizzle (a fila de tarefas é uma tabela simples) |
+| Provedores | Apify, OpenRouter, Jev, izi, cada um em uma peça separada |
+
+## Fora da primeira versão
+
+Entra quando uma tela pedir: ffmpeg, sharp, pg-boss (a fila já nasceu como tabela simples), TanStack Table, gráficos, comando ⌘K, GSAP (página de abertura), Playwright, Better Auth (versão hospedada), Docker Compose e GitHub Actions (abertura do código).
+
+As tabelas já nascem com um dono em cada registro, para o login entrar depois sem refazer nada.
+
+## Leitura de vídeo (decidido em 2 de outubro de 2026)
+
+- O leitor padrão é o `gemini-3.5-flash-lite`: US$ 0,30 de entrada e US$ 2,50 de saída por milhão de tokens.
+- O `gemini-2.5-flash-lite` não aceita contas novas (erro 404). O `gemini-3.8-flash` ficou sobrecarregado (erro 503) durante os testes.
+- Em 7 Reels, o custo foi de US$ 0,03. A transcrição saiu melhor que a do Whisper (pegou o final cortado e acertou nomes).
+- A descrição visual é mais rasa que a leitura por quadros. A decisão é aceitar isso por enquanto.
+- O preço dos modelos 3.6, 3.7 e 3.8 flash dobra em 1º de janeiro de 2027 (entrada de US$ 0,75 para US$ 1,50). Isso entra na conta dos créditos da versão hospedada.
+
+## Servidor (feito em 2 de outubro de 2026)
+
+- A fila é uma tabela. O operário pega uma linha por vez com `FOR UPDATE SKIP LOCKED`, então dois operários nunca pegam a mesma.
+- Falha passageira volta para a fila com espera de 15 s, 30 s, 60 s, até 10 min. Falha permanente marca a tarefa como falhou.
+- Todo gasto vira linha na tabela `custos`. O teto diário (`ORCAMENTO_USD_DIA`) pausa a fila por 1 hora sem gastar tentativa.
+- O caminho de cada vídeo é conferido para nunca sair da pasta `storage/`.
+- O servidor escuta só em `127.0.0.1`. Sem login, ele não deve ser exposto.
+- Verificado de ponta a ponta com um Reel real: importar, fila, Gemini, leitura salva, custo registrado (US$ 0,010 por Reel de 28 s).
+
+## Chaves dentro do app (decidido em 2 de outubro de 2026)
+
+- A pessoa cola cada chave em Configurações. O servidor confere a chave no próprio serviço antes de guardar e recusa a que não funciona.
+- A chave é cifrada (AES-256-GCM) e guardada no banco. O valor nunca volta para a tela: a API só informa se a chave existe e de onde vem.
+- A chave mestra que cifra o cofre fica em `storage/.chave-mestra` (permissão só do dono) ou na variável `CHAVE_MESTRA`.
+- A chave guardada pelo app vence a variável de ambiente.
+- A API recusa pedidos cujo endereço ou origem não sejam da própria máquina. Isso protege o cofre de sites de fora usando o navegador local.
+- Na versão hospedada, o cofre passa a ser por empresa e a chave mestra sai do arquivo para um serviço de chaves.
+
+## Jev: rótulos e nota (feito em 2 de outubro de 2026)
+
+- O Jev recebe só o roteiro (fala em trechos, ou a descrição das imagens quando não há fala). Nunca recebe curtidas, alcance nem legenda.
+- Oito perguntas por publicação (tema, abertura, mecanismo, estrutura, apoio, emoção, conselho, chamada final) mais o papel de cada trecho.
+- Só rótulos com confiança de 0,6 ou mais entram nos padrões. O custo é de US$ 0,042 por milhão de tokens de entrada (cerca de US$ 0,0004 por Reel).
+- A nota (0 a 100) compara a publicação com a mediana do mesmo formato no mesmo perfil: 45 pontos de alcance ou interações, 20 de curtidas, 15 de comentários, 10 de conselho aplicável e 10 de clareza da leitura. Sem números de desempenho, não há nota.
+
+## Coleta pelo Apify (feito em 2 de outubro de 2026)
+
+- Ator: `apify/instagram-post-scraper` com dados detalhados. Traz vídeo, imagem e carrossel, com curtidas, comentários e visualizações.
+- Preço medido: US$ 0,0027 por publicação (US$ 0,0017 do post mais US$ 0,001 dos detalhes). Cinco publicações custaram US$ 0,0135.
+- O Apify recebe um teto de gasto (`maxTotalChargeUsd`) e para sozinho nele. O identificador da coleta é guardado na tarefa: se o servidor cair, a tarefa retoma a mesma coleta em vez de pagar outra.
+- O custo real só fica certo alguns segundos depois do fim da coleta, então o servidor espera 4 segundos e lê de novo. Sem esse cuidado, a primeira coleta foi registrada como US$ 0 (corrigido).
+- Capa e vídeo são baixados logo depois da coleta, porque os links do Instagram expiram em horas. A mídia fica em `storage/` e nunca sai da máquina.
+- A janela de análise mostra a estimativa de custo antes do clique, e o clique autoriza o gasto. O servidor recusa a análise que estoura o limite do dia.
+- A leitura supõe que metade das publicações seja vídeo. Em teste real, uma coleta de 5 publicações trouxe 2 vídeos.
+- A nota só existe com pelo menos 3 vídeos lidos no perfil; antes disso a mediana do formato não diz nada.
+
+## Leitura de imagem e carrossel (feito em 2 de outubro de 2026)
+
+- O Gemini recebe a imagem, ou as lâminas do carrossel em ordem (até 10), dentro do próprio pedido. O tipo de cada arquivo é conferido pelos primeiros bytes, nunca pelo nome.
+- Resposta no mesmo formato da leitura de vídeo: texto escrito em cada lâmina, descrição visual, resumo, gancho e anatomia. Assim a tela, o Jev e a nota não precisam de caminhos separados.
+- Custo medido: US$ 0,0053 por publicação de imagem ou carrossel no Gemini, mais US$ 0,00025 do Jev (4 publicações custaram US$ 0,022 no total).
+- O Jev recebe o texto das lâminas, a descrição da arte e a legenda do post (o conteúdo de uma publicação estática está nesses três lugares). Para vídeo com fala continua sem a legenda. Nunca recebe curtidas, comentários nem alcance.
+- A nota usa interações (curtidas mais comentários) para imagem e carrossel, e alcance para vídeo, sempre contra a mediana do mesmo formato no mesmo perfil.
+- Uma publicação já lida não é paga de novo: duas coletas seguidas do mesmo perfil só leem o que ainda não foi lido. Publicações coletadas antes desta etapa (`sem_leitor`) voltam para a fila na próxima coleta do perfil.
+- A estimativa da janela de análise supõe metade vídeo e metade imagem ou carrossel.
+
+## Ordem de construção recomendada (2 de outubro de 2026, aguardando o voto do Tai)
+
+1. Clonar criativo pelo izi, com uma "referência" genérica (hoje: imagem e carrossel do orgânico). É onde está a incerteza: conexão com o izi, custo, limite do dia e fidelidade do clone.
+2. Anúncios (coleta na Biblioteca de Anúncios, leitura, classificação, ranking por dias no ar), como mais uma fonte de referência.
+3. Área Criar que junta as fontes.
+
+O izi aceita app externo por MCP sobre HTTPS, com chave que tem validade e limites por dia e por execução (documentado em `izi/docs/HANDOFF-CONEXAO-AGENTES.md`). O desenho da tela está em `docs/wireframes/clonar-criativo.html` e publicado como artefato.
+
+## Clonar criativo pelo Gemini (3 de outubro de 2026)
+
+- O Tai decidiu testar o clone com o Gemini antes de ligar o izi. O gerador fica numa camada trocável: hoje só o Gemini.
+- Níveis (preço por imagem de 1K, plano pago): Econômico `gemini-3.1-flash-lite-image` US$ 0,0336, Padrão `gemini-3.1-flash-image` US$ 0,067 (sugerido), Pro `gemini-3-pro-image` US$ 0,134. O `gemini-2.5-flash-image` encerra em 2 de outubro de 2026 e não é usado.
+- Marca sempre fica salva (nome, o que vende, público, oferta, tom, até 6 cores, logo e fotos) e se escolhe numa lista. Marca já usada em clone não é apagada.
+- Plano de textos: o Gemini reescreve cada lâmina na voz da marca. Dado que só a marca poderia informar vira `[PREENCHER]` e a geração só segue depois de completar. Alertas (promessa de resultado, preço, saúde) são informativos.
+- Cada lâmina gera uma imagem. A primeira sai antes e entra como âncora de estilo nas demais, para o carrossel ter a mesma cara.
+- A autorização leva o valor mostrado na tela e o servidor recusa se o custo real for maior. O teto do dia (`ORCAMENTO_USD_DIA`) vale para a geração também.
+- Verificado: marcas, materiais, plano de textos (US$ 0,002) e a trava de autorização. NÃO verificado: imagem gerada de verdade, porque a chave do Gemini está no plano gratuito e o Google devolve 429 "free tier limit 0" para modelos de imagem.
+
+## Gerador de imagem: izi primeiro (3 de outubro de 2026)
+
+Contexto: o Google exige recarga mínima de R$ 30 para liberar imagem no Gemini, e o Tai só usa os créditos do izi (16.715 créditos de saldo em 3 de outubro de 2026). Decisão: o app ganhou uma camada de geradores, e o izi virou o gerador sugerido quando está configurado. O Gemini continua disponível.
+
+| | Gemini direto | izi (Easy App) | OpenRouter |
+|---|---|---|---|
+| Para começar | recarga mínima de R$ 30 | créditos que o Tai já tem | recarga a partir de US$ 5 (segundo o Tai) |
+| Modelos | Nano Banana 2 Lite, 2 e Pro | Seedream 5 Pro, GPT Image 2 e Nano Banana Pro | os mesmos do Google, GPT Image e outros |
+| Preço por imagem | US$ 0,034, 0,067 e 0,134 | 5 créditos (Rápido), 14 (Pro) | os mesmos preços do Google no catálogo |
+| Referências | sim | sim, até 10 por imagem (Seedream) | sim, em `input_references` |
+| Verificado | cotação não (erro 429) | cotação real e saldo; geração ainda não | só catálogo e documentação |
+
+- O izi é chamado como servidor MCP por HTTPS: `initialize`, depois `tools/call` com `izi_preparar_upload_imagem`, `izi_finalizar_upload_imagem`, `izi_cotar` ou `izi_lab_cotar`, `izi_gerar` ou `izi_lab_gerar` e `izi_status`. A chave fica cifrada. O endereço do servidor do Easy App é um padrão embutido no app (quem usa só cola a chave); `IZI_MCP_URL` permite apontar para outro servidor, e o endereço só é aceito com https.
+- Nível Rápido: app Criativos, via `referencia-editor`, motor escolhido pelo izi (hoje Seedream 5 Pro, 5 créditos). Nível Pro: Lab, `google/nano-banana-pro/edit`, 14 créditos.
+- O preço é recotado na hora de gerar. Se passar do que o Tai autorizou, nada é gerado nem cobrado.
+- A chave de idempotência é estável por tarefa. Resposta incerta do izi (queda, erro 5xx) não é reenviada sozinha: o app avisa para conferir o histórico no izi. O identificador da execução fica guardado na tarefa, e uma retomada só acompanha a mesma geração.
+- A conexão usada pelo Claude para consultar o izi tem teto de 100 créditos por dia e 30 por execução (6 imagens no Rápido). Uma chave nova, criada em Conta, Conectar agentes, deve ter limites maiores.
+- NÃO verificado: o formato exato das respostas de `izi_gerar` e `izi_status`. A leitura é tolerante, e se não reconhecer a resposta a mensagem de erro mostra o que veio.
+- OpenRouter não foi construído. A documentação lista uma API de imagem (`/api/v1/images`) com `input_references`, resultado em base64 e cobrança só pelas imagens concluídas.
+
+## Gemini sem créditos (3 de outubro de 2026)
+
+- A conta do Google do Tai entrou no plano pré-pago com saldo zerado. Desde então o Gemini responde erro 402 a **qualquer** chamada, inclusive as de texto que antes passavam no plano gratuito. Isso afeta a leitura de vídeo, imagem e carrossel de análises novas e a sugestão de textos do clone.
+- A sugestão de textos do clone já não trava o fluxo: se o Gemini falhar, o clone nasce com os textos originais copiados, um aviso claro e a pessoa reescreve à mão.
+- Leitura de análises novas continua dependendo do Gemini. Alternativas a decidir: pôr crédito no Google, ou ler pelo OpenRouter (modelos Gemini no mesmo preço, com `video_url` e imagens) ou pelos modelos de texto e visão do izi.
+- A tela passou a mostrar a mensagem real quando o servidor responde 5xx com explicação (antes mostrava "não consegui falar com o servidor").
+
+## Tudo pelo OpenRouter (3 de outubro de 2026)
+
+- O Tai decidiu vender o Clonador como produto de entrada (R$ 97): a pessoa configura poucas chaves e já usa tudo. O Gemini direto saiu do app. O OpenRouter faz leitura de vídeo e imagem, texto do clone e geração de imagem, com a mesma chave.
+- Chaves necessárias: Apify, Jev e OpenRouter. O izi continua como gerador opcional.
+- Formato (conferido na documentação do OpenRouter): vídeo vai em `video_url` com base64, imagem em `image_url`, imagem gerada volta em `message.images` como data URL. Cada resposta traz `usage.cost` em dólar, e o app grava esse valor. Sem ele, estima pelo preço por token.
+- Modelo de leitura: `google/gemini-3.5-flash-lite`, o mesmo de antes, no mesmo preço do Google (US$ 0,30 entrada e US$ 2,50 saída por milhão). Níveis de imagem: `google/gemini-3.1-flash-lite-image`, `google/gemini-3.1-flash-image` e `google/gemini-3-pro-image`.
+- Validação da chave: `GET /key` do OpenRouter, que não gasta nada. Verificado com chave falsa (recusada, nada salvo).
+- Limite novo: o vídeo vai no pedido em base64, então o app recusa vídeo acima de 14 MB (os 2 vídeos de teste têm 12,2 e 1,4 MB). O limite real do OpenRouter não foi medido.
+- OpenRouter também gera vídeo (`POST /videos`, com consulta de andamento, modelos listados em `GET /videos/models`). Não usado: o Clonador ainda não clona vídeo.
+- `GET /credits` exige chave de gerenciamento, então o cartão de Configurações não mostra saldo do OpenRouter.
+- Migração 0005: clones antigos com gerador "gemini" viram "openrouter" e o padrão da coluna muda.
+- Verificado ao vivo em 3 de outubro de 2026, com teto autorizado de US$ 0,15 (gasto total: cerca de US$ 0,08):
+  - Leitura de um Reel de 12,2 MB (28 s): 8.073 tokens de entrada e 2.662 de saída, US$ 0,0091, cerca de 20 s. Veio com fala (16 trechos), texto na tela (81) e anatomia. Classificação do Jev em seguida, US$ 0,0004.
+  - Sugestão de textos de um clone: US$ 0,0019.
+  - Imagem no nível Padrão (`google/gemini-3.1-flash-image`, 4:5): 928 x 1152, US$ 0,0685 cobrado pelo OpenRouter, cerca de 15 s. Estrutura, logo e cor da marca aplicados, texto novo em português com acentos corretos.
+- Observação do teste: a imagem gerada reproduz quase igual os personagens desenhados da referência (arte de terceiro). Para publicar, trocar os personagens ou instruir o gerador a recriar a ilustração.
+- NÃO verificado: o limite real de tamanho de vídeo do OpenRouter (o vídeo de 12,2 MB passou), se os termos do OpenRouter permitem revender o uso, a taxa e o mínimo de recarga.
+- Ideia em estudo do Tai: o Easy expor um endereço no mesmo formato do OpenRouter, para a versão hospedada cobrar créditos. Basta trocar `OPENROUTER_BASE_URL`.
+
+## Inspiração, não cópia (3 de outubro de 2026)
+
+- Teste real mostrou que o clone saiu idêntico ao original: mesmos personagens, mesma posição das frases, até o bordão do balão. O Tai viu risco jurídico e pediu que o clone seja inspirado na ideia, nunca uma cópia.
+- Mudanças: (1) o gerador de imagem **não recebe mais a imagem original**; recebe só o texto novo, a função da lâmina, a marca, o logo, as fotos e a lâmina âncora; (2) o texto original **não vai ao modelo**, que recebe a ideia do post, a estrutura (anatomia) e o tamanho de cada lâmina, com a ordem de trocar o ângulo e não parafrasear; (3) alerta "muito parecido com o original" quando o texto novo repete 60% ou mais das palavras de conteúdo (pega cópia literal, não paráfrase); (4) o nível Rápido do izi saiu, porque ele usava um app que edita a imagem de referência; sobra o Pro (Lab, Nano Banana Pro), que aceita só imagens da marca; (5) a tela diz com todas as letras que a imagem original não é enviada.
+- NÃO verificado: quão boa fica a peça sem ver a referência. Falta um teste real (1 imagem, cerca de US$ 0,07).
+
+## Anúncios, concorrentes e o resto do app (3 de outubro de 2026)
+
+- Ordem aprovada pelo Tai, sem perguntas: construir tudo o que o artefato antigo "Clonador de Criativos" tinha (Novo pedido, Anúncios, Concorrentes, Orgânico, Materiais, Custos) mais uma área Criativos, deixar pronto e testar tudo de uma vez.
+- Anúncios reaproveitam a mesma tabela de publicações (o anunciante é um perfil da plataforma `meta_ads`, o anúncio é uma publicação com os dados de anúncio em `anuncio`). Assim a leitura, a classificação, o painel e o clone valem para anúncio sem código duplicado. Pedidos (`pedidos`) e o vínculo com os anúncios (`pedido_anuncios`) são tabelas novas.
+- Coleta: ator `apify/facebook-ads-scraper`, a partir de endereços de busca da Ad Library (por palavra: `q=` com `search_type=keyword_unordered`; por site: o domínio como `q`, filtrado depois pelo destino do anúncio). Preço publicado: US$ 0,0058 por anúncio (plano gratuito). Busca por site pede o dobro de anúncios, porque descarta os que só citam o domínio.
+- Formato lido da documentação do ator (exemplo de saída). NÃO verificado ao vivo: nenhum pedido real foi feito, para não gastar. O leitor tolera variações (anúncio dinâmico só com vídeos, imagem solta, carrossel por cartões) e descarta o que não tem mídia.
+- Vídeo de anúncio: baixa a versão menor (SD), que cabe no limite de 14 MB do envio direto ao OpenRouter.
+- Nota do anúncio: 80 pontos de tempo no ar (posição entre os anúncios do pedido) e 20 de clareza da leitura; precisa de 3 anúncios com data. A Meta não mostra curtidas nem gasto de anúncio comum.
+- O Orgânico passou a listar só perfis do Instagram. A página inicial virou Novo pedido; o Orgânico foi para `/organico`.
+- Verificado: 121 testes de unidade (22 deles de anúncios) e 7 de integração (API e banco reais, Apify simulado, banco separado), tipos, lint e build. As telas foram conferidas no navegador contra dados fictícios, no desktop e a 375 px (sem rolagem lateral), com cliques de verdade: formulário com validação, pedido que falha e a página trocando sozinha de "Coletando" para "Falhou", filtro por página de destino, painel do anúncio, abas Anúncios e Padrões, remoção com confirmação, etapa "Sua marca" do clonar.
+- NÃO verificado: envio de arquivo na tela de Marcas pelo navegador (o agente testou a API por curl), pedido real no Apify, leitura real de anúncio, e as telas com mídia de verdade (os dados de teste não têm imagem guardada, então "Clonar" aparece bloqueado com o motivo).
+- Correção no caminho: a migração do nível "rapido" do izi rodou vazia no servidor do Tai antes de ter conteúdo, então os dois rascunhos antigos foram acertados à mão e a edição de clone passou a aceitar nível que o gerador não tem mais, caindo no padrão.
+- Fora desta rodada: Google Ads Transparency e TikTok como fontes, ler a página de vendas do concorrente, vídeo com avatar, vigia automático. Estão no `ROADMAP.md` do protótipo antigo.
+
+## Ajustes de usabilidade, lote 1 (3 de outubro de 2026)
+
+Vieram do primeiro teste visual do Tai.
+
+- **Easy App escondido:** some de Configurações, do seletor de gerador do clone e de Custos (`lib/escondidos.ts`). O código continua. Rascunho antigo do Easy passa sozinho para o gerador visível.
+- **Limite diário editável no app:** tabela `ajustes`, rotas `GET` e `PUT /api/ajustes`, botão "Mudar limite" em Custos (de US$ 0,10 a US$ 1.000). Vale na hora para coleta, leitura e geração. Sem ajuste salvo, vale `ORCAMENTO_USD_DIA` do ambiente.
+- **Custo discreto:** em Novo pedido, Concorrentes e Analisar novo perfil, o painel de coleta e leitura virou uma linha pequena com o total e um cifrão que abre o detalhe (`CustoCompacto`). O valor continua à vista antes de gastar, que é a trava de segurança.
+- **Custos mais curta:** Hoje e Este mês no topo, gráfico, "Onde o dinheiro foi" compacto com detalhes recolhidos, 5 últimos gastos, e o preço de cada etapa numa janelinha.
+- **Marcas em cartões:** vitrine de até 3 imagens (logo primeiro, tipo "outro" fora), nome, descrição e cores. Clicar abre o editor num painel, com aviso "Descartar alterações?".
+- **Criativos:** o "Voltar" do Clonar volta para onde a pessoa estava (parâmetro `de`). "Novo criativo" abre "O que você quer clonar?" com o que já foi analisado (anúncios e perfis) e as peças clonáveis, da melhor nota para a pior.
+- Verificado: 121 testes de unidade, 9 de integração (limite editável e vitrine entraram), tipos, lint, build e as telas no navegador (desktop e 375 px) contra dados fictícios, com cliques de verdade. NÃO verificado: envio de arquivo pela tela de Marcas, e o clone gerando imagem com as imagens fictícias.
+
+## Pendências
+
+- Criar a chave do izi com permissão de gerar, colar o endereço e a chave em Configurações e fazer a primeira geração real (1 imagem no nível Rápido, 5 créditos).
+- Teste real de tudo de uma vez: um pedido de anúncios de 10 (cerca de US$ 0,10), um pedido por site, e 1 imagem clonada.
+
+- Gerar o criativo clonado pelo izi (próxima etapa de produto).
+- Conferir se o Gemini pega texto pequeno na tela, como avisos de data e preço.
+- Conferir a nota com perfis maiores (hoje só um perfil de teste com 6 publicações).
+- Conferir se o Gemini pega texto pequeno na tela, como avisos de data e preço.
+- Escolher a licença do código aberto.
+- Escolher o nome definitivo (hoje "Clonador" é provisório).

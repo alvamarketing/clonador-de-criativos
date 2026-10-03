@@ -1,0 +1,88 @@
+import { createWriteStream } from "node:fs"
+import { mkdir, rm } from "node:fs/promises"
+import { dirname, isAbsolute, relative, resolve } from "node:path"
+import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
+import { config } from "./config"
+
+/** Resolve um caminho relativo dentro da pasta de armazenamento e recusa qualquer saída dela. */
+export function caminhoSeguro(relativoAoArmazenamento: string) {
+  const completo = resolve(config.pastaArmazenamento, relativoAoArmazenamento)
+  const rel = relative(config.pastaArmazenamento, completo)
+  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("caminho de mídia fora da pasta de armazenamento")
+  return completo
+}
+
+const DOMINIOS = ["cdninstagram.com", "fbcdn.net", "apifyusercontent.com"]
+
+/** Só baixamos de endereços seguros do Instagram e do Apify. O endereço vem de fora e não é confiável. */
+export function hostPermitido(endereco: string): boolean {
+  try {
+    const u = new URL(endereco)
+    return (
+      u.protocol === "https:" &&
+      !u.username &&
+      !u.password &&
+      DOMINIOS.some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`))
+    )
+  } catch {
+    return false
+  }
+}
+
+export class ErroMidia extends Error {
+  /** O link morreu (o Instagram expira os endereços). Só uma nova coleta resolve. */
+  readonly expirou: boolean
+  constructor(mensagem: string, expirou = false) {
+    super(mensagem)
+    this.expirou = expirou
+  }
+}
+
+const REDIRECIONAMENTOS = new Set([301, 302, 303, 307, 308])
+
+/** Baixa para o disco. Cada redirecionamento é conferido de novo, e o tamanho tem teto. */
+export async function baixarSeguro(
+  endereco: string,
+  destino: string,
+  maxBytes: number,
+  buscar: typeof fetch = fetch,
+): Promise<number> {
+  let atual = endereco
+  for (let salto = 0; salto < 4; salto++) {
+    if (!hostPermitido(atual)) throw new ErroMidia("o endereço da mídia não é do Instagram")
+    const resposta = await buscar(atual, {
+      redirect: "manual",
+      headers: { "User-Agent": "Mozilla/5.0" },
+      signal: AbortSignal.timeout(180_000),
+    })
+    if (REDIRECIONAMENTOS.has(resposta.status)) {
+      const destinoSalto = resposta.headers.get("location")
+      if (!destinoSalto) throw new ErroMidia("redirecionamento sem destino")
+      atual = new URL(destinoSalto, atual).toString()
+      continue
+    }
+    if (!resposta.ok || !resposta.body) {
+      const expirou = [403, 404, 410].includes(resposta.status)
+      throw new ErroMidia(
+        expirou ? "o link da mídia expirou, é preciso coletar o perfil de novo" : `o download respondeu HTTP ${resposta.status}`,
+        expirou,
+      )
+    }
+    await mkdir(dirname(destino), { recursive: true })
+    let total = 0
+    const leitor = Readable.fromWeb(resposta.body as Parameters<typeof Readable.fromWeb>[0])
+    leitor.on("data", (pedaco: Buffer) => {
+      total += pedaco.length
+      if (total > maxBytes) leitor.destroy(new ErroMidia(`a mídia passa de ${Math.round(maxBytes / 1048576)} MB`))
+    })
+    try {
+      await pipeline(leitor, createWriteStream(destino))
+    } catch (e) {
+      await rm(destino, { force: true })
+      throw e
+    }
+    return total
+  }
+  throw new ErroMidia("redirecionamentos demais")
+}

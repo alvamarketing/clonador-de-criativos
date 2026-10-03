@@ -1,0 +1,680 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><title>Clonar criativo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<style>
+  /* Modo produto da marca Alva (escuro). Esta página é uma ferramenta interna e fica no escuro de propósito. */
+  :root{
+    --fundo:#05070B; --superficie:#0A101A; --superficie-2:#0D1625; --tela:#07101F;
+    --tinta:#F7F8FA; --tinta-2:#9AA3AD; --tinta-3:#8591A0;
+    --linha:rgba(255,255,255,.09); --linha-2:rgba(255,255,255,.2);
+    --acento:#286EEA; --acento-texto:#7EA9FF; --acento-suave:rgba(40,110,234,.16);
+    --ok:#80F1A4; --atencao:#FFCF66; --perigo:#FF6767;
+    --ok-suave:rgba(128,241,164,.12); --atencao-suave:rgba(255,207,102,.12); --perigo-suave:rgba(255,103,103,.12);
+    --r-btn:10px; --r-campo:10px; --r-card:15px; --r-moldura:22px;
+    --sombra:0 24px 60px -30px rgba(0,0,0,.8);
+    --sans:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fundo);color:var(--tinta);font-family:var(--sans);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+  :focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+  .pagina{max-width:1180px;margin:0 auto;padding:36px 24px 96px;display:flex;flex-direction:column;gap:44px}
+  .sobrancelha{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--tinta-2);margin:0 0 8px}
+  h1{font-size:clamp(26px,3.6vw,36px);font-weight:600;letter-spacing:-.02em;line-height:1.14;margin:0 0 12px;text-wrap:balance}
+  h2{font-size:20px;font-weight:600;letter-spacing:-.015em;margin:0 0 14px;text-wrap:balance}
+  h3{font-size:15px;font-weight:600;margin:0 0 6px}
+  p{margin:0 0 12px}
+  .lede{color:var(--tinta-2);max-width:68ch;margin:0 0 10px}
+  .lede b{color:var(--tinta);font-weight:600}
+  .grifo{color:var(--tinta);font-weight:600;border-bottom:1.5px solid var(--acento)}
+  .nota-mono{font-family:var(--mono);font-size:11px;color:var(--tinta-3)}
+
+  .btn{font:600 13px/1 var(--sans);border-radius:var(--r-btn);padding:10px 15px;border:1px solid var(--linha);background:var(--superficie-2);color:var(--tinta);cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:transform .2s ease,border-color .2s ease}
+  .btn:hover{border-color:var(--linha-2)}
+  .btn.primario{background:var(--acento);border-color:var(--acento);color:#fff}
+  .btn.primario:hover{transform:translateY(-1px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.icone{padding:8px 9px}
+  .chip{font:500 12px/1 var(--sans);border:1px solid var(--linha);border-radius:999px;padding:7px 12px;color:var(--tinta-2);background:none;cursor:pointer}
+  .chip:hover{border-color:var(--linha-2)}
+  .chip[aria-pressed="true"]{background:var(--acento-suave);border-color:transparent;color:var(--acento-texto)}
+  .tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border-radius:999px;white-space:nowrap}
+  .tag.novo{background:var(--acento-suave);color:var(--acento-texto)}
+  .tag.move{background:var(--atencao-suave);color:var(--atencao)}
+  .tag.fica{border:1px solid var(--linha);color:var(--tinta-3)}
+  .tag.ok{background:var(--ok-suave);color:var(--ok)}
+  .tag.perigo{background:var(--perigo-suave);color:var(--perigo)}
+  [data-dica]{position:relative}
+  [data-dica]:hover::after,[data-dica]:focus-visible::after{content:attr(data-dica);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--tinta);color:var(--fundo);font:500 11px/1.2 var(--sans);padding:4px 8px;border-radius:6px;white-space:nowrap;z-index:50;pointer-events:none}
+
+  .medida{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .numero{border:1px solid var(--linha);border-radius:var(--r-card);background:var(--superficie);padding:16px 18px}
+  .numero .n{font-size:30px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1}
+  .numero .n small{font-size:14px;color:var(--tinta-2);font-weight:500}
+  .numero .r{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta-2);margin-top:6px}
+  .numero .d{font-size:13px;color:var(--tinta-2);margin-top:8px}
+  .numero.grave{border-color:var(--atencao)} .numero.grave .n{color:var(--atencao)}
+
+  .app{border:1px solid var(--linha);border-radius:var(--r-moldura);overflow:hidden;background:var(--tela);box-shadow:var(--sombra)}
+  .app-topo{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;padding:10px 15px;border-bottom:1px solid var(--linha);background:var(--superficie)}
+  .app-marca{display:flex;align-items:baseline;gap:10px}
+  .app-marca .logo{font-family:var(--mono);font-weight:700;font-size:14px;letter-spacing:-.04em}
+  .app-marca .logo::after{content:"_";color:var(--acento)}
+  .app-marca .nome{font-size:13.5px;font-weight:600}
+  .app-marca .passo{font-family:var(--mono);font-size:10.5px;color:var(--tinta-2)}
+  .etapas{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+  .etapas button{font:500 12px/1 var(--sans);color:var(--tinta-2);background:none;border:0;padding:8px 12px;border-radius:9px;cursor:pointer}
+  .etapas button[aria-current="true"]{background:var(--acento-suave);color:var(--acento-texto)}
+  .etapas .traco{width:14px;height:1px;background:var(--linha-2)}
+  .app-corpo{min-height:520px}
+  .app-tela[hidden]{display:none}
+  .ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .app-rodape{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 15px;border-top:1px solid var(--linha);background:var(--superficie);font-size:12px;color:var(--tinta-2)}
+  .duas-colunas{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+  .coluna{padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+  .coluna+.coluna{border-left:1px solid var(--linha)}
+  .campo{display:flex;flex-direction:column;gap:6px}
+  .campo label,.rotulo{font-size:12px;color:var(--tinta-2)}
+  .caixa{border:1px solid var(--linha);border-radius:var(--r-campo);background:var(--superficie-2);padding:10px 12px;font:400 14px/1.45 var(--sans);color:var(--tinta);width:100%}
+  textarea.caixa{resize:vertical;min-height:64px}
+  .linha-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+  .legenda{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  .rolo{overflow-x:auto;border:1px solid var(--linha);border-radius:var(--r-card);background:var(--superficie)}
+  table{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+  th{text-align:left;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta-3);font-weight:600;padding:12px 16px;border-bottom:1px solid var(--linha)}
+  td{padding:12px 16px;border-bottom:1px solid var(--linha);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  td:first-child{font-weight:600}
+  td.porque{color:var(--tinta-2);font-size:13.5px}
+
+  .decisoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+  .decisao{border:1px solid var(--linha);border-radius:var(--r-card);background:var(--superficie);padding:16px 18px}
+  .decisao .q{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta-3)}
+  .decisao .a{font-weight:600;margin-top:6px}
+  .decisao .p{color:var(--tinta-2);font-size:13.5px;margin-top:6px}
+
+  .alvo{position:relative;display:inline-flex}
+  .etiqueta{display:none}
+  body.raiox .alvo{outline:2px dashed var(--acento);outline-offset:3px;border-radius:6px}
+  body.raiox .etiqueta{display:block;position:absolute;top:-12px;left:-2px;z-index:40;background:var(--acento);color:#fff;font:600 9.5px/1.4 var(--mono);padding:2px 6px;border-radius:4px;white-space:nowrap}
+  body.raiox .etiqueta i{font-style:normal;font-weight:400;opacity:.85;margin-left:6px;padding-left:6px;border-left:1px solid rgba(255,255,255,.4)}
+
+  .fora{border:1px solid var(--linha);border-radius:var(--r-card);background:var(--superficie);padding:16px 20px}
+  .fora ul{margin:0;padding-left:18px}
+  .fora li{color:var(--tinta-2);margin-bottom:7px}
+  .fora li b{color:var(--tinta)}
+
+  .opcoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .opcao{border:1px solid var(--linha);border-radius:var(--r-card);background:var(--superficie);overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+  .opcao[data-voto="sim"]{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+  .opcao[data-voto="nao"]{border-color:var(--perigo);opacity:.65}
+  .opcao .vista{padding:14px 14px 4px;color:var(--tinta-2);font-size:13.5px}
+  .opcao .pe{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 14px}
+  .votos{display:flex;gap:4px}
+  .voto{width:34px;height:32px;border:1px solid var(--linha);border-radius:8px;background:var(--superficie-2);color:var(--tinta-2);cursor:pointer;display:grid;place-items:center}
+  .voto[aria-pressed="true"][data-v="sim"]{background:var(--ok-suave);border-color:var(--ok);color:var(--ok)}
+  .voto[aria-pressed="true"][data-v="nao"]{background:var(--perigo-suave);border-color:var(--perigo);color:var(--perigo)}
+  .placar{position:sticky;bottom:0;z-index:30;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--linha);border-radius:var(--r-card);background:var(--superficie);box-shadow:var(--sombra);font-family:var(--mono);font-size:11.5px}
+
+  /* Peças deste desenho */
+  .lam{container-type:inline-size;aspect-ratio:4/5;border-radius:9px;overflow:hidden;position:relative;border:1px solid rgba(255,255,255,.12)}
+  /* O recuo em cqw precisa ficar num filho: no próprio contêiner ele mediria o ancestral. */
+  .lam .in{position:absolute;inset:0;padding:9cqw;display:flex;flex-direction:column;justify-content:space-between}
+  .lam .t{font-weight:700;line-height:1.08;letter-spacing:-.01em;text-wrap:balance}
+  .lam .n{font-family:var(--mono);font-size:7cqw;opacity:.7}
+  .lam.ref{background:#13264D;color:#fff}
+  .lam.ref .t{color:#FFD84D}
+  .lam.clone{background:#B5532F;color:#F4E9D8}
+  .lam.clone .t{color:#FFF6E6}
+  .lam .g{font-size:13cqw}.lam .m{font-size:10cqw}
+  .tira{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+  .tira .item{flex:0 0 86px;border:2px solid transparent;border-radius:11px;padding:2px;background:none;cursor:pointer}
+  .tira .item[aria-pressed="true"]{border-color:var(--acento)}
+  .palco{width:min(100%,300px);align-self:center}
+  .leitura{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13.5px}
+  .leitura dt{color:var(--tinta-3);font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding-top:3px}
+  .leitura dd{margin:0}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .selo{border:1px solid var(--linha);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--tinta-2)}
+  .aviso{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--linha);border-radius:var(--r-card);padding:11px 13px;font-size:13px;color:var(--tinta-2);background:var(--superficie)}
+  .aviso .ic{margin-top:2px;color:var(--acento-texto)}
+  .aviso.perigo{border-color:rgba(255,103,103,.45);background:var(--perigo-suave);color:var(--tinta)}
+  .aviso.perigo .ic{color:var(--perigo)}
+  .aviso.atencao{border-color:rgba(255,207,102,.4);background:var(--atencao-suave);color:var(--tinta)}
+  .aviso.atencao .ic{color:var(--atencao)}
+  .linha-lam{display:grid;grid-template-columns:78px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--linha)}
+  .linha-lam:first-child{border-top:0}
+  .linha-lam .topo{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+  .check{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--tinta-2);cursor:pointer}
+  .check input{accent-color:var(--acento);width:16px;height:16px}
+  .motor{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+  .motor label{border:1px solid var(--linha);border-radius:var(--r-card);background:var(--superficie);padding:13px 14px;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+  .motor label:has(input:checked){border-color:var(--acento);background:var(--acento-suave)}
+  .motor input{position:absolute;opacity:0;pointer-events:none}
+  .motor .preco{font-family:var(--mono);font-size:12px;color:var(--acento-texto)}
+  .conta{display:grid;grid-template-columns:1fr auto;gap:6px 16px;font-size:14px}
+  .conta dt{color:var(--tinta-2)} .conta dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+  .conta .total{border-top:1px solid var(--linha);padding-top:8px;font-weight:600;color:var(--tinta)}
+  .barra{height:8px;border-radius:99px;background:var(--superficie-2);overflow:hidden;display:flex}
+  .barra i{display:block;height:100%}
+  .barra .usado{background:var(--tinta-3)} .barra .novo{background:var(--acento)} .barra .estouro{background:var(--perigo)}
+  .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  .cartao{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .cartao .imagem{position:relative}
+  .cartao .imagem .lam{width:100%}
+  .cartao .fila{position:absolute;inset:0;display:grid;place-items:center;background:rgba(5,7,11,.72);border-radius:9px;font-size:12px;color:var(--tinta-2);text-align:center;padding:8px}
+  .cartao .acoes{display:flex;gap:6px;align-items:center;justify-content:space-between}
+  .cartao[data-aprovado="true"] .lam{box-shadow:0 0 0 2px var(--ok)}
+  .progresso{height:6px;border-radius:99px;background:var(--superficie-2);overflow:hidden}
+  .progresso i{display:block;height:100%;width:0;background:var(--acento);transition:width .4s ease}
+  .resumo-copia{width:100%;min-height:120px;margin-top:10px}
+
+  @media (max-width:760px){
+    .duas-colunas{grid-template-columns:1fr}
+    .coluna+.coluna{border-left:0;border-top:1px solid var(--linha)}
+    .pagina{padding:24px 16px 72px}
+    .linha-lam{grid-template-columns:64px minmax(0,1fr)}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="prancheta">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></symbol>
+  <symbol id="i-seta" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v5M12 17.5v.1"/></symbol>
+  <symbol id="i-chave" viewBox="0 0 24 24"><circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5L19 4M16 7l2.5 2.5M13.5 9.5L15.5 11.5"/></symbol>
+  <symbol id="i-refazer" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/></symbol>
+  <symbol id="i-comparar" viewBox="0 0 24 24"><rect x="3" y="5" width="7" height="14" rx="1.5"/><rect x="14" y="5" width="7" height="14" rx="1.5"/></symbol>
+</svg>
+
+<main class="pagina">
+
+  <header>
+    <p class="sobrancelha">clonador · criar · wireframe 1</p>
+    <h1>Escolha o criativo que funciona. O app troca só o que é seu.</h1>
+    <p class="lede">Hoje o Clonador estuda perfis, mas ainda não cria nada. Você perguntou se vale construir a parte de anúncios antes, ou testar o clone logo. <span class="grifo">A parte de anúncios também está em branco</span>, e a sua dúvida é como juntar tudo. A recomendação está na próxima seção, e o resto da página é a tela de clonar, que você pode usar de verdade: clique nas etapas, edite os textos, troque o motor e veja o custo mudar.</p>
+  </header>
+
+  <section aria-label="Ordem de construção">
+    <h2>A ordem que recomendo</h2>
+    <div class="legenda"><span class="tag novo">azul · entra agora</span><span class="tag move">âmbar · depois</span><span class="tag fica">cinza · por último</span></div>
+    <div class="rolo"><table>
+      <thead><tr><th>Etapa</th><th>O que entrega</th><th>Por que nesta ordem</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag novo">1 · Clonar</span><br>criativo pelo izi</td><td>Do painel de uma publicação até a imagem pronta, com custo na tela e aprovação. Funciona com o que já está lido: imagem e carrossel do orgânico.</td><td class="porque">É a única parte com incerteza de verdade: a conexão com o izi, o custo por imagem, o limite do dia e se o clone sai fiel. Descobrir isso primeiro é barato. Descobrir depois de construir anúncios obrigaria a refazer telas.</td></tr>
+        <tr><td><span class="tag move">2 · Anúncios</span></td><td>Coleta na Biblioteca de Anúncios, leitura, classificação e ranking por dias no ar, no mesmo formato da tela Orgânico.</td><td class="porque">Reaproveita fila, Gemini, Jev e a tela que já funcionam. O risco é baixo. Quando entrar, o botão Clonar já existe e os anúncios viram mais uma fonte de referência.</td></tr>
+        <tr><td><span class="tag fica">3 · Juntar</span></td><td>Uma área Criar que aceita referência de qualquer fonte: orgânico, anúncio ou imagem que você sobe.</td><td class="porque">Só faz sentido com as duas partes de pé. Se a tela de clonar nascer pedindo uma "referência" genérica, juntar vira ligação, não reforma.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section aria-label="A medida">
+    <h2>A medida que manda no desenho</h2>
+    <div class="medida">
+      <div class="numero"><div class="n">5<small> cr</small></div><div class="r">por imagem · modo rápido</div><div class="d">Cotação real do izi em 2 de outubro de 2026, formato 4:5 em 1k. Nada foi gerado para medir.</div></div>
+      <div class="numero"><div class="n">14<small> cr</small></div><div class="r">por imagem · modo Pro</div><div class="d">Mesma cotação, no modelo mais capaz do Lab. Quase o triplo.</div></div>
+      <div class="numero grave"><div class="n">100<small> cr por dia</small></div><div class="r">limite diário da chave de teste</div><div class="d">Um carrossel de 8 lâminas no modo rápido gasta 40 cr. Cabem dois carrosséis e meio por dia, então o custo precisa estar sempre à vista.</div></div>
+    </div>
+  </section>
+
+  <section aria-label="O que li antes de desenhar">
+    <h2>O que li antes de desenhar</h2>
+    <div class="rolo"><table>
+      <thead><tr><th>Achado</th><th>O que muda no desenho</th><th>Fonte</th></tr></thead>
+      <tbody>
+        <tr><td>O izi aceita aplicativo externo por HTTPS, com chave que tem validade e limites por dia e por execução. Cotação, teto e chave de idempotência já existem.</td><td class="porque">O servidor do Clonador chama o izi como chama o Gemini. Configurações ganha um quarto cartão, com o endereço e a chave do izi.</td><td class="porque nota-mono">izi · docs/HANDOFF-CONEXAO-AGENTES.md</td></tr>
+        <tr><td>A referência sobe em duas etapas, com até 15 MB por imagem (JPEG, PNG ou WebP).</td><td class="porque">As lâminas que o app já guarda sobem como referência, sem passar por base64.</td><td class="porque nota-mono">izi · docs/super-apps/AGENTES.md</td></tr>
+        <tr><td>O app Criativos aceita várias referências e uma lista de variações (pedido e proporção). O izi escolhe o motor sozinho.</td><td class="porque">Um carrossel vira uma execução com uma variação por lâmina, e as lâminas saem com a mesma cara.</td><td class="porque nota-mono">protótipo · PROCESSAR_GERACAO.md</td></tr>
+        <tr><td>O limite por execução da chave pode ser menor que o carrossel inteiro.</td><td class="porque">Se passar, a tela divide em lotes e diz quantos. Esse valor aqui é o da chave de teste: você define o seu no izi.</td><td class="porque nota-mono">hipótese · conferir na sua chave</td></tr>
+        <tr><td>Cada lâmina já tem o texto escrito, o papel no roteiro (gancho, conselho, chamada) e a descrição visual.</td><td class="porque">O plano de textos parte do que já foi lido. Não há leitura nova nem custo extra relevante.</td><td class="porque nota-mono">app · leitura do Gemini e do Jev</td></tr>
+        <tr><td>Clone de vídeo ainda não existe no izi.</td><td class="porque">O botão Clonar fica desligado em vídeo, com o motivo escrito.</td><td class="porque nota-mono">protótipo · PROCESSAR_GERACAO.md</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section aria-label="Protótipo">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px">
+      <h2 style="margin:0">Experimente a tela de clonar</h2>
+      <button class="chip" id="raiox" aria-pressed="false">raio-x: ver o que cada botão faz</button>
+    </div>
+    <p class="lede" style="margin-bottom:12px">Os dados são de exemplo: a referência é de um perfil fictício e a marca é Torra Norte, também fictícia. Nada é gerado de verdade. Ao autorizar, a tela simula o andamento.</p>
+    <div class="linha-btns" style="margin-bottom:12px" role="group" aria-label="Estado da tela">
+      <span class="rotulo">ver:</span>
+      <button class="chip" data-estado="normal" aria-pressed="true">tudo certo</button>
+      <button class="chip" data-estado="semchave" aria-pressed="false">sem chave do izi</button>
+      <button class="chip" data-estado="saldo" aria-pressed="false">saldo curto</button>
+      <button class="chip" data-estado="limite" aria-pressed="false">limite do dia</button>
+    </div>
+
+    <div class="app" id="app">
+      <div class="app-topo">
+        <div class="app-marca"><span class="logo">clonador</span><span class="nome">Clonar criativo</span><span class="passo" data-passo>Referência · 1 de 5</span></div>
+        <nav class="etapas" aria-label="Etapas">
+          <button data-etapa="ref" aria-current="true">Referência</button><span class="traco"></span>
+          <button data-etapa="marca">Sua marca</button><span class="traco"></span>
+          <button data-etapa="textos">Textos</button><span class="traco"></span>
+          <button data-etapa="custo">Custo</button><span class="traco"></span>
+          <button data-etapa="resultado">Resultado</button>
+        </nav>
+      </div>
+
+      <div class="app-corpo">
+
+        <!-- 1. Referência -->
+        <div class="app-tela" data-tela="ref">
+          <div class="duas-colunas">
+            <div class="coluna">
+              <div class="palco" id="palco-ref"></div>
+              <div class="tira" id="tira-ref" role="group" aria-label="Lâminas da referência"></div>
+              <p class="nota-mono" id="legenda-ref"></p>
+            </div>
+            <div class="coluna">
+              <div>
+                <p class="sobrancelha">referência escolhida</p>
+                <h3 style="font-size:17px">Carrossel de Café Brasa (exemplo)</h3>
+                <p class="nota-mono">1 de out. de 2026 · 8 lâminas · 4:5</p>
+              </div>
+              <dl class="leitura">
+                <dt>Nota</dt><dd><span class="tag ok">69 de 100</span> comparada aos outros carrosséis do perfil</dd>
+                <dt>Gancho</dt><dd>Título grande na primeira lâmina: "5 erros que deixam seu café amargo"</dd>
+                <dt>Anatomia</dt><dd>Lâmina 1 gancho, lâminas 2 a 6 conselho, lâmina 7 prova, lâmina 8 chamada</dd>
+                <dt>Rótulos</dt><dd class="chips"><span class="selo">Tema: dica prática</span><span class="selo">Abertura: afirmação</span><span class="selo">Por que prende: erro</span><span class="selo">Chamada final: comentar</span></dd>
+              </dl>
+              <div class="aviso"><svg class="ic"><use href="#i-info"/></svg><span>Você clona a <b>estrutura</b>: layout, composição, tipografia e estilo ficam. Marca, oferta e dados são os seus.</span></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">
+                <span class="alvo"><span class="etiqueta">botao-usar-referencia <i>vai para Sua marca</i></span><button class="btn primario" data-ir="marca">Usar esta referência <svg class="ic"><use href="#i-seta"/></svg></button></span>
+                <span class="alvo"><span class="etiqueta">botao-trocar-referencia <i>volta ao perfil para escolher outra</i></span><button class="btn" type="button">Trocar referência</button></span>
+              </div>
+              <div class="aviso"><svg class="ic"><use href="#i-video"/></svg><span>Em uma publicação de <b>vídeo</b>, o botão Clonar aparece desligado: "Clone de vídeo ainda não existe."</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Sua marca -->
+        <div class="app-tela" data-tela="marca" hidden>
+          <div class="duas-colunas">
+            <div class="coluna">
+              <div class="campo"><label for="m-marca">Marca</label>
+                <select class="caixa" id="m-marca"><option>Torra Norte (exemplo)</option><option>Nova marca</option></select></div>
+              <div class="campo"><label for="m-vende">O que vende</label>
+                <textarea class="caixa" id="m-vende" rows="2">Café especial torrado em Belo Horizonte, em assinatura mensal.</textarea></div>
+              <div class="campo"><label for="m-publico">Para quem</label>
+                <input class="caixa" id="m-publico" value="Quem toma café em casa e quer sabor melhor"></div>
+              <div class="campo"><label for="m-oferta">Oferta de agora</label>
+                <input class="caixa" id="m-oferta" value="20% off na primeira caixa"></div>
+              <div class="campo"><label for="m-tom">Tom de voz</label>
+                <input class="caixa" id="m-tom" value="Direto, amigo, sem jargão"></div>
+            </div>
+            <div class="coluna">
+              <div class="campo"><span class="rotulo">Cores da marca</span>
+                <div class="chips"><span class="selo" style="display:inline-flex;gap:7px;align-items:center"><i style="width:12px;height:12px;border-radius:50%;background:#B5532F;display:inline-block"></i>terracota</span><span class="selo" style="display:inline-flex;gap:7px;align-items:center"><i style="width:12px;height:12px;border-radius:50%;background:#F4E9D8;display:inline-block"></i>creme</span><span class="selo" style="display:inline-flex;gap:7px;align-items:center"><i style="width:12px;height:12px;border-radius:50%;background:#2B1D14;border:1px solid var(--linha-2);display:inline-block"></i>café</span></div></div>
+              <div class="campo"><span class="rotulo">Materiais que entram nas imagens</span>
+                <div class="chips"><span class="selo">logo-torra-norte.png · 412 KB</span><span class="selo">caixa-assinatura.jpg · 1,1 MB</span><span class="selo">pacote-250g.jpg · 860 KB</span></div>
+                <span class="alvo" style="align-self:flex-start"><span class="etiqueta">botao-subir-material <i>abre o seletor de arquivos (até 15 MB)</i></span><button class="btn" type="button"><svg class="ic"><use href="#i-mais"/></svg>Subir material</button></span></div>
+              <label class="check"><input type="checkbox" checked id="m-guardar"> Guardar esta marca para os próximos clones</label>
+              <div class="aviso"><svg class="ic"><use href="#i-info"/></svg><span>O app não inventa rosto, resultado nem preço. Se o material não existe, o texto fica sem a informação e você preenche.</span></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">
+                <button class="btn" data-ir="ref" type="button"><svg class="ic"><use href="#i-voltar"/></svg>Voltar</button>
+                <span class="alvo"><span class="etiqueta">botao-continuar-marca <i>vai para Textos e pede a sugestão ao Gemini</i></span><button class="btn primario" data-ir="textos">Continuar <svg class="ic"><use href="#i-seta"/></svg></button></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Textos -->
+        <div class="app-tela" data-tela="textos" hidden>
+          <div class="coluna">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+              <div><h3 style="font-size:17px;margin-bottom:2px">O que vai escrito em cada lâmina</h3>
+                <p class="nota-mono" style="margin:0">Sugestão feita a partir da sua marca e do texto original. Corrija à vontade, ainda não gastou nada com imagem.</p></div>
+              <span class="alvo"><span class="etiqueta">botao-sugerir-de-novo <i>pede nova sugestão ao Gemini · cerca de US$ 0,002</i></span><button class="btn" id="sugerir" type="button"><svg class="ic"><use href="#i-refazer"/></svg>Sugerir de novo · US$ 0,002 (estimado)</button></span>
+            </div>
+            <div id="lista-textos"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center">
+              <button class="btn" data-ir="marca" type="button"><svg class="ic"><use href="#i-voltar"/></svg>Voltar</button>
+              <span class="alvo"><span class="etiqueta">botao-continuar-textos <i>vai para Custo</i></span><button class="btn primario" data-ir="custo"><span id="txt-continuar">Continuar com 8 lâminas</span> <svg class="ic"><use href="#i-seta"/></svg></button></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Custo -->
+        <div class="app-tela" data-tela="custo" hidden>
+          <div class="duas-colunas">
+            <div class="coluna">
+              <div class="campo"><span class="rotulo">Qualidade</span>
+                <div class="motor" id="motor" role="radiogroup" aria-label="Qualidade">
+                  <label><input type="radio" name="motor" value="rapido" checked><span style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>Rápido</b><span class="tag novo">recomendado</span></span><span class="preco">5 cr por imagem</span><span class="nota-mono">O izi escolhe o motor. Bom para testar a estrutura.</span></label>
+                  <label><input type="radio" name="motor" value="pro"><span style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>Pro</b></span><span class="preco">14 cr por imagem</span><span class="nota-mono">Nano Banana Pro. Mais fiel em texto e detalhe.</span></label>
+                </div></div>
+              <div class="campo"><span class="rotulo">Proporção</span>
+                <div class="linha-btns" id="prop" role="group" aria-label="Proporção">
+                  <button class="chip" data-p="4:5" aria-pressed="true">4:5 · igual à referência</button>
+                  <button class="chip" data-p="1:1" aria-pressed="false">1:1</button>
+                  <button class="chip" data-p="9:16" aria-pressed="false">9:16</button>
+                </div></div>
+              <div id="avisos-custo" style="display:flex;flex-direction:column;gap:8px"></div>
+              <div class="aviso"><svg class="ic"><use href="#i-info"/></svg><span>O preço é a cotação do izi no momento de gerar. Se mudar, a tela mostra o valor novo antes de cobrar.</span></div>
+            </div>
+            <div class="coluna">
+              <dl class="conta" id="conta"></dl>
+              <div>
+                <div class="rotulo" style="margin-bottom:6px" id="rot-dia"></div>
+                <div class="barra" id="barra-dia" role="img" aria-label="Uso do limite diário"></div>
+              </div>
+              <label class="check" style="align-items:flex-start"><input type="checkbox" id="autorizo" style="margin-top:2px"> <span id="txt-autorizo">Autorizo gastar até 40 cr do izi nesta geração.</span></label>
+              <span class="alvo" style="display:flex"><span class="etiqueta">botao-autorizar <i>cota, sobe as referências e gera em lotes</i></span><button class="btn primario" id="autorizar" style="width:100%;justify-content:center" disabled>Autorizar e gerar · 40 cr</button></span>
+              <p class="nota-mono" id="motivo-bloqueio" style="margin:0"></p>
+              <button class="btn" data-ir="textos" type="button" style="align-self:flex-start"><svg class="ic"><use href="#i-voltar"/></svg>Voltar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Resultado -->
+        <div class="app-tela" data-tela="resultado" hidden>
+          <div class="duas-colunas">
+            <div class="coluna">
+              <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+                <div><h3 style="font-size:17px;margin-bottom:2px" id="res-titulo">Nada gerado ainda</h3><p class="nota-mono" style="margin:0" id="res-sub">Volte ao Custo e autorize para ver o andamento.</p></div>
+                <span class="alvo"><span class="etiqueta">botao-comparar <i>mostra a referência ao lado de cada clone</i></span><button class="chip" id="comparar" aria-pressed="false"><svg class="ic" style="vertical-align:-3px;margin-right:5px"><use href="#i-comparar"/></svg>comparar com a referência</button></span>
+              </div>
+              <div class="progresso" aria-hidden="true"><i id="prog"></i></div>
+              <div class="grade" id="grade"></div>
+            </div>
+            <div class="coluna">
+              <div><p class="sobrancelha">antes de aprovar</p><h3>Conferência de fidelidade</h3></div>
+              <label class="check" style="align-items:flex-start"><input type="checkbox" class="fid" style="margin-top:2px"> O layout e a composição são os da referência</label>
+              <label class="check" style="align-items:flex-start"><input type="checkbox" class="fid" style="margin-top:2px"> Tipografia e paleta seguem a referência, com as cores da marca</label>
+              <label class="check" style="align-items:flex-start"><input type="checkbox" class="fid" style="margin-top:2px"> Só mudaram marca, oferta e dados</label>
+              <p class="nota-mono" id="fid-txt" style="margin:0">0 de 3 conferidos</p>
+              <div class="aviso atencao"><svg class="ic"><use href="#i-alerta"/></svg><span>Alertas das regras de anúncio aparecem como aviso, nunca mudam o layout. Confira com o cliente antes de publicar.</span></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">
+                <span class="alvo"><span class="etiqueta">botao-baixar-aprovadas <i>baixa as aprovadas em um .zip</i></span><button class="btn primario" id="baixar" disabled><svg class="ic"><use href="#i-baixar"/></svg><span id="txt-baixar">Baixar aprovadas</span></button></span>
+                <span class="alvo"><span class="etiqueta">botao-registrar <i>v2 · salva no histórico do cliente</i></span><button class="btn" disabled>Registrar no cliente · v2</button></span>
+              </div>
+              <p class="nota-mono" id="msg-baixar" style="margin:0"></p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <div class="app-rodape"><span>Cada botão só de ícone explica o que faz ao passar o mouse.</span><span class="nota-mono" id="rodape-estado">simulação do wireframe · nenhuma imagem é gerada</span></div>
+    </div>
+  </section>
+
+  <section aria-label="O que já foi decidido">
+    <h2>O que já foi decidido</h2>
+    <div class="decisoes">
+      <div class="decisao"><div class="q">O clone é fiel?</div><div class="a">Sim, à estrutura</div><div class="p">Layout, composição, tipografia, paleta e estilo ficam. Marca, pessoa, produto, oferta e dados são trocados.</div></div>
+      <div class="decisao"><div class="q">Regra de anúncio trava?</div><div class="a">Não, vira alerta</div><div class="p">O aviso aparece na tela. Quem decide publicar é você, com o cliente.</div></div>
+      <div class="decisao"><div class="q">Quem paga a geração?</div><div class="a">Quem instala, com a chave do izi</div><div class="p">O izi é a geração padrão. A conexão fica numa camada separada, para trocar o gerador no futuro.</div></div>
+      <div class="decisao"><div class="q">Quando gasta?</div><div class="a">Só no clique em Autorizar</div><div class="p">O custo está na tela antes, e o app para no limite do dia.</div></div>
+    </div>
+  </section>
+
+  <section aria-label="Aprovar">
+    <h2>O que aprovar neste desenho</h2>
+    <div class="opcoes" id="opcoes">
+      <div class="opcao" data-id="botao-painel">
+        <div class="vista"><b>Botão Clonar no painel da publicação</b><br>Aparece em imagem e carrossel. Em vídeo fica desligado, com o motivo.</div>
+        <div class="pe"><span class="nota-mono">entrada da tela</span><span class="votos"><button class="voto" data-v="sim" aria-pressed="false" data-dica="Gostei" aria-label="Aprovar"><svg class="ic"><use href="#i-check"/></svg></button><button class="voto" data-v="nao" aria-pressed="false" data-dica="Não gostei" aria-label="Recusar"><svg class="ic"><use href="#i-fechar"/></svg></button></span></div>
+      </div>
+      <div class="opcao" data-id="textos-sugeridos">
+        <div class="vista"><b>Textos sugeridos, lâmina a lâmina, editáveis</b><br>O Gemini propõe a partir da sua marca. Você corrige antes de gastar com imagem.</div>
+        <div class="pe"><span class="nota-mono">etapa 3</span><span class="votos"><button class="voto" data-v="sim" aria-pressed="false" data-dica="Gostei" aria-label="Aprovar"><svg class="ic"><use href="#i-check"/></svg></button><button class="voto" data-v="nao" aria-pressed="false" data-dica="Não gostei" aria-label="Recusar"><svg class="ic"><use href="#i-fechar"/></svg></button></span></div>
+      </div>
+      <div class="opcao" data-id="dois-niveis">
+        <div class="vista"><b>Dois níveis: Rápido e Pro</b><br>O preço de cada um aparece ao lado, e o total muda na hora.</div>
+        <div class="pe"><span class="nota-mono">etapa 4</span><span class="votos"><button class="voto" data-v="sim" aria-pressed="false" data-dica="Gostei" aria-label="Aprovar"><svg class="ic"><use href="#i-check"/></svg></button><button class="voto" data-v="nao" aria-pressed="false" data-dica="Não gostei" aria-label="Recusar"><svg class="ic"><use href="#i-fechar"/></svg></button></span></div>
+      </div>
+      <div class="opcao" data-id="marca-guardada">
+        <div class="vista"><b>Perfil de marca guardado</b><br>Nome, oferta, tom, cores e materiais ficam salvos para o próximo clone.</div>
+        <div class="pe"><span class="nota-mono">etapa 2</span><span class="votos"><button class="voto" data-v="sim" aria-pressed="false" data-dica="Gostei" aria-label="Aprovar"><svg class="ic"><use href="#i-check"/></svg></button><button class="voto" data-v="nao" aria-pressed="false" data-dica="Não gostei" aria-label="Recusar"><svg class="ic"><use href="#i-fechar"/></svg></button></span></div>
+      </div>
+      <div class="opcao" data-id="fidelidade">
+        <div class="vista"><b>Comparar com a referência e conferir a fidelidade</b><br>Três perguntas antes de aprovar cada imagem.</div>
+        <div class="pe"><span class="nota-mono">etapa 5</span><span class="votos"><button class="voto" data-v="sim" aria-pressed="false" data-dica="Gostei" aria-label="Aprovar"><svg class="ic"><use href="#i-check"/></svg></button><button class="voto" data-v="nao" aria-pressed="false" data-dica="Não gostei" aria-label="Recusar"><svg class="ic"><use href="#i-fechar"/></svg></button></span></div>
+      </div>
+      <div class="opcao" data-id="uma-execucao">
+        <div class="vista"><b>Carrossel gerado numa execução só</b><br>Mantém as lâminas com a mesma cara. Se passar do limite da chave, divide em lotes.</div>
+        <div class="pe"><span class="nota-mono">como gera</span><span class="votos"><button class="voto" data-v="sim" aria-pressed="false" data-dica="Gostei" aria-label="Aprovar"><svg class="ic"><use href="#i-check"/></svg></button><button class="voto" data-v="nao" aria-pressed="false" data-dica="Não gostei" aria-label="Recusar"><svg class="ic"><use href="#i-fechar"/></svg></button></span></div>
+      </div>
+    </div>
+    <div class="placar" style="margin-top:16px"><span id="placar">0 aprovados · 0 recusados</span><button class="btn" id="copiarResumo" style="margin-left:auto">Copiar resumo</button></div>
+    <textarea class="caixa resumo-copia" id="resumo-copia" hidden readonly aria-label="Resumo para copiar"></textarea>
+  </section>
+
+  <section aria-label="Fora deste desenho">
+    <h2>Fora deste desenho, e o que não verifiquei</h2>
+    <div class="fora"><ul>
+      <li><b>Anúncios como fonte.</b> É a etapa 2. Esta tela já pede uma "referência" genérica, então ela entra sem refazer nada.</li>
+      <li><b>Vídeo.</b> O izi não clona vídeo ainda. O botão fica desligado e explica.</li>
+      <li><b>Celular.</b> Clonar é trabalho de mesa. No celular o app continua servindo para consultar o que foi gerado.</li>
+      <li><b>Publicar nas redes.</b> A tela entrega a imagem. Nada sai sem você.</li>
+      <li><b>Retocar a imagem gerada.</b> Edição fina fica para o editor, em outra etapa.</li>
+      <li><b>Geração paga de ponta a ponta pelo app.</b> Só a cotação foi conferida no protótipo anterior. A primeira geração real será um ponto de verificação, com o custo mostrado antes.</li>
+      <li><b>Fidelidade entre lâminas.</b> Só se confirma gerando. Por isso a conferência de fidelidade existe na tela.</li>
+      <li><b>Limite por execução, saldo e tempo de geração.</b> Os números desta página são de exemplo. Os reais vêm da cotação e da sua chave.</li>
+    </ul></div>
+  </section>
+
+</main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  /* Referência (fictícia) e textos propostos para a marca Torra Norte */
+  var LAMINAS = [
+    { papel: "Gancho", ref: "5 ERROS QUE DEIXAM SEU CAFÉ AMARGO", novo: "5 ERROS QUE ESTRAGAM O SEU CAFÉ EM CASA", grande: true },
+    { papel: "Conselho", ref: "Erro 1: água fervendo. Acima de 94 °C o grão queima.", novo: "Erro 1: água fervendo. Deixe a chaleira esperar 1 minuto." },
+    { papel: "Conselho", ref: "Erro 2: moagem errada. Fina demais amarga, grossa demais fica fraca.", novo: "Erro 2: moagem errada. Cada método pede a sua." },
+    { papel: "Conselho", ref: "Erro 3: coador velho. Ele guarda óleo e gosto de ontem.", novo: "Erro 3: coador velho. Lave ou troque todo dia." },
+    { papel: "Conselho", ref: "Erro 4: café parado. Depois de 30 dias o aroma já se foi.", novo: "Erro 4: café parado. Compre torra fresca, de até 30 dias." },
+    { papel: "Conselho", ref: "Erro 5: proporção no olho. Use 60 g para 1 litro.", novo: "Erro 5: proporção no olho. 60 g de café para 1 litro." },
+    { papel: "Prova", ref: "Mesmo grão, outro sabor.", novo: "Mesmo grão, outro preparo.",
+      alerta: "A referência compara antes e depois. As plataformas pedem cuidado com promessa de resultado. É um aviso, não muda o layout." },
+    { papel: "Chamada", ref: "Quer o passo a passo? Comente CAFÉ.", novo: "Quer 20% off na primeira caixa? Comente TORRA.",
+      alerta: "Oferta com desconto: confirme o percentual com o cliente antes de publicar." }
+  ];
+  var S = { ref: 0, incluir: LAMINAS.map(function () { return true; }), textos: LAMINAS.map(function (l) { return l.novo; }),
+            motor: "rapido", prop: "4:5", estado: "normal", aprov: {}, gerando: false, feitas: 0, comparar: false, timer: null };
+  var PRECO = { rapido: 5, pro: 14 }, LIMITE_EXEC = 30, LIMITE_DIA = 100;
+  var ESTADOS = { normal: { chave: true, saldo: 312, usado: 0 }, semchave: { chave: false, saldo: 312, usado: 0 },
+                  saldo: { chave: true, saldo: 32, usado: 0 }, limite: { chave: true, saldo: 312, usado: 70 } };
+
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function lamina(texto, i, tipo, grande) {
+    return '<div class="lam ' + tipo + '"><div class="in"><span class="n">' + (i + 1) + ' / 8</span><span class="t ' + (grande ? "g" : "m") + '">' + esc(texto) + '</span></div></div>';
+  }
+  function irEtapa(id) { var b = $('.etapas button[data-etapa="' + id + '"]'); if (b) b.click(); }
+
+  /* etapas */
+  var botoes = $$(".etapas button[data-etapa]");
+  botoes.forEach(function (b, i) {
+    b.addEventListener("click", function () {
+      botoes.forEach(function (o) { o.setAttribute("aria-current", String(o === b)); });
+      $$(".app-tela[data-tela]").forEach(function (t) { t.hidden = t.dataset.tela !== b.dataset.etapa; });
+      $("[data-passo]").textContent = b.textContent + " · " + (i + 1) + " de " + botoes.length;
+      if (b.dataset.etapa === "custo") pintarCusto();
+    });
+  });
+  $$("[data-ir]").forEach(function (b) { b.addEventListener("click", function () { irEtapa(b.dataset.ir); }); });
+
+  /* 1. referência */
+  function pintarRef() {
+    $("#palco-ref").innerHTML = lamina(LAMINAS[S.ref].ref, S.ref, "ref", LAMINAS[S.ref].grande);
+    $("#tira-ref").innerHTML = LAMINAS.map(function (l, i) {
+      return '<button class="item" data-i="' + i + '" aria-pressed="' + (i === S.ref) + '" aria-label="Lâmina ' + (i + 1) + '">' + lamina(l.ref, i, "ref", l.grande) + "</button>";
+    }).join("");
+    $$("#tira-ref .item").forEach(function (b) { b.addEventListener("click", function () { S.ref = +b.dataset.i; pintarRef(); }); });
+    $("#legenda-ref").textContent = "Lâmina " + (S.ref + 1) + " de 8 · papel no roteiro: " + LAMINAS[S.ref].papel.toLowerCase();
+  }
+
+  /* 3. textos */
+  function qtd() { return S.incluir.filter(Boolean).length; }
+  function pintarTextos() {
+    $("#lista-textos").innerHTML = LAMINAS.map(function (l, i) {
+      var editado = S.textos[i] !== l.novo;
+      return '<div class="linha-lam" data-i="' + i + '"><div>' + lamina(l.ref, i, "ref", l.grande) + '</div><div>' +
+        '<div class="topo"><span><span class="tag fica">' + l.papel + '</span> <span class="tag novo" data-ed style="' + (editado ? "" : "display:none") + '">editado</span></span>' +
+        '<span class="alvo"><span class="etiqueta">switch-incluir-lamina <i>entra ou sai do custo</i></span><label class="check"><input type="checkbox" class="inc" ' + (S.incluir[i] ? "checked" : "") + '> Gerar esta lâmina</label></span></div>' +
+        '<p class="nota-mono" style="margin:0 0 6px">Original: ' + esc(l.ref) + '</p>' +
+        '<span class="alvo" style="display:flex"><span class="etiqueta">campo-texto-lamina <i>texto que vai escrito na imagem</i></span><textarea class="caixa txt" rows="2" aria-label="Texto da lâmina ' + (i + 1) + '">' + esc(S.textos[i]) + '</textarea></span>' +
+        (l.alerta ? '<div class="aviso atencao" style="margin-top:8px"><svg class="ic"><use href="#i-alerta"/></svg><span><span class="tag move">alerta · informativo</span> ' + esc(l.alerta) + '</span></div>' : "") +
+        '</div></div>';
+    }).join("");
+    $$("#lista-textos .linha-lam").forEach(function (linha) {
+      var i = +linha.dataset.i;
+      $(".inc", linha).addEventListener("change", function (e) { S.incluir[i] = e.target.checked; atualizarContinuar(); });
+      $(".txt", linha).addEventListener("input", function (e) {
+        S.textos[i] = e.target.value; $("[data-ed]", linha).style.display = S.textos[i] !== LAMINAS[i].novo ? "" : "none";
+      });
+    });
+    atualizarContinuar();
+  }
+  function atualizarContinuar() { $("#txt-continuar").textContent = qtd() ? "Continuar com " + qtd() + " lâmina" + (qtd() > 1 ? "s" : "") : "Escolha ao menos uma lâmina"; }
+  $("#sugerir").addEventListener("click", function () {
+    S.textos = LAMINAS.map(function (l) { return l.novo; }); pintarTextos();
+  });
+
+  /* 4. custo */
+  function pintarCusto() {
+    var e = ESTADOS[S.estado], n = qtd(), preco = PRECO[S.motor], total = n * preco;
+    var porLote = Math.max(1, Math.floor(LIMITE_EXEC / preco)), lotes = Math.ceil(n / porLote);
+    var depois = e.usado + total, estoura = depois > LIMITE_DIA, faltaSaldo = total > e.saldo;
+    $("#conta").innerHTML =
+      "<dt>Imagens</dt><dd>" + n + " de 8 lâminas</dd>" +
+      "<dt>Preço por imagem</dt><dd>" + preco + " cr · " + (S.motor === "rapido" ? "Rápido" : "Pro") + " · " + S.prop + "</dd>" +
+      "<dt>Execuções</dt><dd>" + (lotes > 1 ? lotes + " lotes de até " + porLote + " imagens" : "1 execução") + "</dd>" +
+      "<dt>Seu saldo no izi</dt><dd>" + e.saldo + " cr <span class='nota-mono'>(exemplo)</span></dd>" +
+      "<dt class='total'>Total desta geração</dt><dd class='total'>" + total + " cr</dd>";
+    var pUsado = e.usado, pNovo = Math.min(total, Math.max(0, LIMITE_DIA - e.usado)), pEstouro = Math.max(0, depois - LIMITE_DIA);
+    $("#rot-dia").textContent = "Limite do dia na sua chave: " + Math.min(depois, LIMITE_DIA) + " de " + LIMITE_DIA + " cr (reinicia às 21:00, horário de Brasília)";
+    $("#barra-dia").innerHTML = '<i class="usado" style="width:' + pUsado + '%"></i><i class="novo" style="width:' + pNovo + '%"></i>' + (pEstouro ? '<i class="estouro" style="width:' + Math.min(pEstouro, 100) + '%"></i>' : "");
+    var av = [];
+    if (!e.chave) av.push('<div class="aviso perigo"><svg class="ic"><use href="#i-chave"/></svg><span><b>Falta a chave do izi.</b> Cole o endereço e a chave em Configurações. Sem ela, nada é cotado nem gerado.</span></div>');
+    if (e.chave && faltaSaldo) av.push('<div class="aviso perigo"><svg class="ic"><use href="#i-alerta"/></svg><span><b>Saldo curto.</b> Faltam ' + (total - e.saldo) + ' cr. Tire lâminas, escolha o modo Rápido ou recarregue no izi.</span></div>');
+    if (e.chave && !faltaSaldo && estoura) av.push('<div class="aviso perigo"><svg class="ic"><use href="#i-alerta"/></svg><span><b>Passa do limite do dia em ' + (depois - LIMITE_DIA) + ' cr.</b> Tire ' + Math.ceil((depois - LIMITE_DIA) / preco) + ' lâmina(s) ou gere depois das 21:00.</span></div>');
+    if (e.chave && !faltaSaldo && !estoura && lotes > 1) av.push('<div class="aviso atencao"><svg class="ic"><use href="#i-info"/></svg><span>O limite por execução da chave de teste é ' + LIMITE_EXEC + ' cr, então a geração sai em ' + lotes + ' lotes. As lâminas continuam com a mesma referência.</span></div>');
+    $("#avisos-custo").innerHTML = av.join("");
+    var bloqueado = !e.chave || faltaSaldo || estoura || n === 0;
+    var ok = $("#autorizo").checked;
+    $("#txt-autorizo").textContent = "Autorizo gastar até " + total + " cr do izi nesta geração.";
+    $("#autorizar").textContent = "Autorizar e gerar · " + total + " cr";
+    $("#autorizar").disabled = bloqueado || !ok;
+    $("#motivo-bloqueio").textContent = n === 0 ? "Volte e escolha ao menos uma lâmina." : bloqueado ? "Resolva o aviso acima para liberar o botão." : !ok ? "Marque a autorização para liberar o botão." : "";
+  }
+  $$("#motor input").forEach(function (r) { r.addEventListener("change", function () { S.motor = r.value; pintarCusto(); }); });
+  $$("#prop .chip").forEach(function (c) { c.addEventListener("click", function () {
+    S.prop = c.dataset.p; $$("#prop .chip").forEach(function (o) { o.setAttribute("aria-pressed", String(o === c)); }); pintarCusto(); }); });
+  $("#autorizo").addEventListener("change", pintarCusto);
+  $$("[data-estado]").forEach(function (c) { c.addEventListener("click", function () {
+    S.estado = c.dataset.estado; $$("[data-estado]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === c)); });
+    $("#app").scrollIntoView({ block: "nearest" }); irEtapa("custo"); pintarCusto(); }); });
+
+  /* 5. resultado (simulado) */
+  function indices() { return S.incluir.map(function (v, i) { return v ? i : -1; }).filter(function (i) { return i >= 0; }); }
+  function pintarResultado() {
+    var idx = indices();
+    $("#grade").innerHTML = idx.map(function (i) {
+      var pronta = S.feitas > idx.indexOf(i);
+      var aprovado = !!S.aprov[i];
+      return '<div class="cartao" data-i="' + i + '" data-aprovado="' + aprovado + '"><div class="imagem">' +
+        (S.comparar ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' + lamina(LAMINAS[i].ref, i, "ref", LAMINAS[i].grande) + lamina(S.textos[i], i, "clone", LAMINAS[i].grande) + "</div>" : lamina(S.textos[i], i, "clone", LAMINAS[i].grande)) +
+        (pronta ? "" : '<div class="fila">' + (S.feitas === idx.indexOf(i) ? "gerando..." : "na fila") + "</div>") + '</div>' +
+        '<div class="acoes"><span style="display:flex;gap:6px">' +
+        '<span class="alvo"><span class="etiqueta">botao-baixar <i>baixa esta imagem</i></span><button class="btn icone" data-dica="Baixar" aria-label="Baixar lâmina ' + (i + 1) + '" ' + (pronta ? "" : "disabled") + '><svg class="ic"><use href="#i-baixar"/></svg></button></span>' +
+        '<span class="alvo"><span class="etiqueta">botao-regerar <i>gera de novo por ' + PRECO[S.motor] + ' cr</i></span><button class="btn icone" data-dica="Gerar de novo · ' + PRECO[S.motor] + ' cr" aria-label="Gerar de novo a lâmina ' + (i + 1) + '" ' + (pronta ? "" : "disabled") + '><svg class="ic"><use href="#i-refazer"/></svg></button></span></span>' +
+        '<span class="alvo"><span class="etiqueta">botao-aprovar <i>marca como aprovada</i></span><button class="btn icone aprovar" data-dica="' + (aprovado ? "Tirar aprovação" : "Aprovar") + '" aria-label="Aprovar lâmina ' + (i + 1) + '" aria-pressed="' + aprovado + '" ' + (pronta ? "" : "disabled") + '><svg class="ic"><use href="#i-check"/></svg></button></span></div></div>';
+    }).join("") || '<div class="aviso"><svg class="ic"><use href="#i-info"/></svg><span>Nada gerado ainda. Autorize na etapa Custo.</span></div>';
+    $$("#grade .aprovar").forEach(function (b) { b.addEventListener("click", function () {
+      var i = +b.closest(".cartao").dataset.i; S.aprov[i] = !S.aprov[i]; pintarResultado(); pintarBaixar(); }); });
+    var n = idx.length, gasto = S.feitas * PRECO[S.motor];
+    $("#prog").style.width = n ? (S.feitas / n * 100) + "%" : "0%";
+    if (n && (S.gerando || S.feitas)) {
+      $("#res-titulo").textContent = S.feitas < n ? "Gerando " + (S.feitas + 1) + " de " + n : "Prontas: " + n + " imagens";
+      $("#res-sub").textContent = gasto + " cr gastos de " + n * PRECO[S.motor] + " autorizados · simulação";
+    }
+  }
+  function pintarBaixar() {
+    var k = Object.keys(S.aprov).filter(function (i) { return S.aprov[i]; }).length;
+    $("#baixar").disabled = k === 0; $("#txt-baixar").textContent = k ? "Baixar aprovadas (" + k + ")" : "Baixar aprovadas";
+    var f = $$(".fid").filter(function (c) { return c.checked; }).length;
+    $("#fid-txt").textContent = f + " de 3 conferidos";
+  }
+  $$(".fid").forEach(function (c) { c.addEventListener("change", pintarBaixar); });
+  $("#comparar").addEventListener("click", function () {
+    S.comparar = !S.comparar; this.setAttribute("aria-pressed", String(S.comparar)); pintarResultado(); });
+  $("#baixar").addEventListener("click", function () {
+    $("#msg-baixar").textContent = "No app, isto baixa as imagens aprovadas em um arquivo .zip. Aqui é só o desenho.";
+  });
+  $("#autorizar").addEventListener("click", function () {
+    var n = indices().length; S.gerando = true; S.feitas = 0; S.aprov = {};
+    irEtapa("resultado"); pintarResultado(); pintarBaixar();
+    clearInterval(S.timer);
+    S.timer = setInterval(function () {
+      S.feitas++; if (S.feitas >= n) { clearInterval(S.timer); S.gerando = false; }
+      pintarResultado();
+    }, 650);
+  });
+
+  /* raio-x */
+  var raiox = $("#raiox");
+  raiox.addEventListener("click", function () {
+    var ligado = document.body.classList.toggle("raiox");
+    raiox.setAttribute("aria-pressed", String(ligado));
+    raiox.textContent = ligado ? "raio-x: desligar" : "raio-x: ver o que cada botão faz";
+  });
+
+  /* votação: guarda no navegador quando dá; o resumo é o caminho seguro */
+  var chave = "prancheta:clonar-criativo", votos = {};
+  try { votos = JSON.parse(localStorage.getItem(chave) || "{}"); } catch (e) { votos = {}; }
+  function placar() {
+    var sim = 0, nao = 0;
+    Object.keys(votos).forEach(function (k) { if (votos[k] === "sim") sim++; else if (votos[k] === "nao") nao++; });
+    var total = $$(".opcao[data-id]").length;
+    $("#placar").textContent = sim + " aprovados · " + nao + " recusados · " + (total - sim - nao) + " sem marcar";
+  }
+  $$(".opcao[data-id]").forEach(function (card) {
+    var id = card.dataset.id;
+    function pintar() {
+      if (votos[id]) card.dataset.voto = votos[id]; else delete card.dataset.voto;
+      $$(".voto", card).forEach(function (v) { v.setAttribute("aria-pressed", String(votos[id] === v.dataset.v)); });
+    }
+    $$(".voto", card).forEach(function (v) { v.addEventListener("click", function () {
+      if (votos[id] === v.dataset.v) delete votos[id]; else votos[id] = v.dataset.v;
+      try { localStorage.setItem(chave, JSON.stringify(votos)); } catch (e) {}
+      pintar(); placar(); }); });
+    pintar();
+  });
+  placar();
+  $("#copiarResumo").addEventListener("click", function () {
+    var linhas = $$(".opcao[data-id]").map(function (c) {
+      var nome = (c.querySelector("b") || {}).textContent || c.dataset.id;
+      return (votos[c.dataset.id] === "sim" ? "[sim] " : votos[c.dataset.id] === "nao" ? "[não] " : "[sem voto] ") + nome;
+    });
+    var texto = "Clonar criativo, votos:\n" + linhas.join("\n"), alvo = $("#resumo-copia");
+    function mostrar() { alvo.hidden = false; alvo.value = texto; alvo.focus(); alvo.select(); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto).then(function () { $("#copiarResumo").textContent = "Resumo copiado"; }).catch(mostrar);
+    } else mostrar();
+  });
+
+  pintarRef(); pintarTextos(); pintarCusto(); pintarResultado(); pintarBaixar();
+})();
+</script>
+</body></html>

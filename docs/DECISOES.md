@@ -204,6 +204,19 @@ O Tai vai vender o Clonador por zip: Pesquisa como produto base, Criação como 
 - **Idiomas (pt, en, es):** dicionários planos por módulo (`i18n/{pt,en,es}.ts`), no núcleo, em cada módulo da tela e em cada módulo do servidor, com o motor próprio de `t()` (plural por `_one`/`_other`, valores `{nome}`, marcação `<tag>` pelo componente `Trans`). O português é a fonte. Trocar o idioma recomeça a tela inteira. Primeira abertura: idioma do navegador, guardado no servidor. Testes (`i18n/tela.test.ts`, `i18n/completude.test.ts`) falham se faltar chave, se um `{valor}` sumir, se o código pedir chave que não existe, se sobrar chave sem uso ou se houver travessão. Guia em `docs/modulos/IDIOMAS.md`.
 - **Idioma do que a IA escreve:** escolha separada (o mesmo do app, um idioma fixo ou o da referência).
 
+## Orgânico com várias redes, atualização e agenda (3 de outubro de 2026)
+
+Era o Lote 2 e 2b do plano aprovado, que ainda não tinha sido construído.
+
+- **Perfil acompanhado.** Nova tabela `acompanhados` (marca ou criador), com uma conta por rede em `perfis` (`acompanhado_id`, `foto_caminho`, `seguidores_em`). A migração `0003_redes_e_agenda.sql` transforma cada perfil que já existia num acompanhado de mesmo id. Ensaiada numa cópia do banco real antes de aplicar: o Pedro Sobral e as 6 publicações passaram intactos.
+- **Quatro redes, um adaptador cada** (`redes/`): nome da conta, endereço, estimativa de custo, pedido ao Apify e leitura da resposta. Atores: `apify~instagram-post-scraper` (e `instagram-profile-scraper` para seguidores e foto, US$ 0,0026), `clockworks~tiktok-profile-scraper` (US$ 0,003 por vídeo, mais US$ 0,0013 para baixar o arquivo e mais US$ 0,0013 com filtro de data), `apify~facebook-posts-scraper` (US$ 0,005 por post, US$ 0,001 para iniciar e US$ 0,002 com filtro de data), `streamers~youtube-channel-scraper` (US$ 0,0013 por vídeo). Entradas e saídas conferidas na documentação pública de cada ator em 3 de outubro de 2026. **Nenhum dos três atores novos rodou ao vivo ainda**: o primeiro pedido real em cada rede custa centavos e dirá se algum campo precisa de ajuste.
+- **Leitura por IA onde há arquivo.** Instagram e TikTok (com `shouldDownloadVideos`) são lidos como antes. Facebook lê post de imagem e vídeo que a página entregue com arquivo. YouTube não entrega o arquivo: fica com título, números e capa (`sem_leitor`), sem nota.
+- **Taxa de engajamento** = (curtidas + comentários) ÷ seguidores no dia da coleta (`publicacoes.seguidores_na_coleta`); a do perfil é a mediana das publicações. Sem seguidores guardados, não há taxa (nunca zero inventado). Publicação antiga só ganha taxa depois de uma atualização.
+- **Atualizar** busca a partir da publicação mais nova que já existe, menos 2 dias (as últimas ganham números novos), pelo filtro de data de cada ator. Mostra o custo máximo antes; coleta que já está na fila não se repete.
+- **Atualizar sozinho** (`agendas`): a cada 1, 7, 14 ou 30 dias, de 3 a 50 publicações por conta. Relógio no servidor (confere a cada 10 minutos; a primeira conferência, 30 segundos depois de ligar). Agenda vencida roda uma vez só, mesmo com o servidor desligado por semanas. Cada coleta respeita o limite diário de gasto e espera quando ele estoura. Só roda com o servidor ligado.
+- **Fotos de perfil** guardadas em `storage/fotos/<rede>/<conta>.jpg` e servidas pela API; sem foto, as iniciais.
+- Verificado: 239 testes do servidor com banco (9 novos de ponta a ponta com o Apify simulado), 24 da tela, tipos, lint, as telas no navegador com os dados reais (visão geral por canal, janelas de atualizar, agenda e adicionar TikTok com a estimativa de custo).
+
 ## Pendências
 
 - Criar a chave do izi com permissão de gerar, colar o endereço e a chave em Configurações e fazer a primeira geração real (1 imagem no nível Rápido, 5 créditos).

@@ -1,4 +1,4 @@
-import { Eye, Heart, MessageCircle } from "lucide-react"
+import { Eye, Heart, MessageCircle, Percent } from "lucide-react"
 import {
   Sheet,
   SheetContent,
@@ -8,7 +8,8 @@ import {
 } from "@/components/ui/sheet"
 import type { Publicacao } from "@/modulos/pesquisa/lib/types"
 import { fmtData, fmtNum } from "@/lib/analise"
-import { t } from "@/lib/i18n"
+import { localeAtual, t } from "@/lib/i18n"
+import { formatarTaxa } from "@/modulos/pesquisa/lib/redes"
 import {
   nomeDoFormato,
   nomeDoTrecho,
@@ -96,7 +97,8 @@ export function PostSheet({
 
               {(pub.curtidas !== null ||
                 pub.comentarios !== null ||
-                pub.alcance !== null) && (
+                pub.alcance !== null ||
+                (pub.taxaEngajamento ?? null) !== null) && (
                 <div className="flex flex-wrap items-center gap-4 text-sm tabular-nums">
                   {pub.curtidas !== null && (
                     <span className="inline-flex items-center gap-1.5">
@@ -113,6 +115,17 @@ export function PostSheet({
                       {t("pesquisa.post.comentarios", {
                         count: pub.comentarios,
                         n: fmtNum(pub.comentarios),
+                      })}
+                    </span>
+                  )}
+                  {(pub.taxaEngajamento ?? null) !== null && (
+                    <span
+                      className="inline-flex items-center gap-1.5"
+                      title={t("pesquisa.post.engajamentoDica")}
+                    >
+                      <Percent className="size-4 text-muted-foreground" />
+                      {t("pesquisa.post.engajamento", {
+                        taxa: formatarTaxa(pub.taxaEngajamento ?? null, localeAtual()) ?? "",
                       })}
                     </span>
                   )}

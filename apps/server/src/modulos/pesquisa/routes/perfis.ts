@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator"
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm"
 import { readFile } from "node:fs/promises"
 import { Hono } from "hono"
 import { z } from "zod"
@@ -8,11 +8,12 @@ import { t } from "../../../i18n"
 import { tarefas } from "../../../db/schema"
 import { caminhoSeguro } from "../../../midia"
 import { enfileirar } from "../../../queue"
+import { taxaDeEngajamento } from "../engajamento"
 import { perfis, publicacoes } from "../schema"
 
 const idParam = z.object({ id: z.string().uuid() })
 
-/** Perfis do Instagram, publicações e as capas e lâminas guardadas. */
+/** Contas das redes sociais, publicações e as capas e lâminas guardadas. */
 export const rotasPerfis = new Hono()
 
 rotasPerfis.get("/perfis", async (c) => {
@@ -24,6 +25,8 @@ rotasPerfis.get("/perfis", async (c) => {
       nome: perfis.nome,
       seguidores: perfis.seguidores,
       coletadoEm: perfis.coletadoEm,
+      acompanhadoId: perfis.acompanhadoId,
+      fotoCaminho: perfis.fotoCaminho,
       totalPublicacoes: sql<number>`count(${publicacoes.id})::int`,
       lidas: sql<number>`count(*) filter (where ${publicacoes.statusLeitura} = 'lida')::int`,
       videos: sql<number>`count(*) filter (where ${publicacoes.formato} = 'video')::int`,
@@ -34,10 +37,10 @@ rotasPerfis.get("/perfis", async (c) => {
     .from(perfis)
     .leftJoin(publicacoes, eq(publicacoes.perfilId, perfis.id))
     // Anunciantes da Ad Library (plataforma "meta_ads") aparecem em Anúncios, não aqui.
-    .where(eq(perfis.plataforma, "instagram"))
+    .where(ne(perfis.plataforma, "meta_ads"))
     .groupBy(perfis.id)
     .orderBy(desc(perfis.criadoEm))
-  return c.json(linhas)
+  return c.json(linhas.map(({ fotoCaminho, ...resto }) => ({ ...resto, fotoUrl: fotoCaminho ? `/api/perfis/${resto.id}/foto` : null })))
 })
 
 rotasPerfis.get("/perfis/:id", zValidator("param", idParam), async (c) => {
@@ -61,7 +64,9 @@ rotasPerfis.get("/perfis/:id", zValidator("param", idParam), async (c) => {
     .where(and(inArray(tarefas.status, ["pendente", "rodando"]), sql`${tarefas.carga}->>'perfilId' = ${id}`))
   return c.json({
     ...perfil,
-    publicacoes: pubs,
+    fotoUrl: perfil.fotoCaminho ? `/api/perfis/${perfil.id}/foto` : null,
+    // Interações por seguidor no dia da coleta: sem seguidores guardados, não há taxa.
+    publicacoes: pubs.map((p) => ({ ...p, taxaEngajamento: taxaDeEngajamento(p.curtidas, p.comentarios, p.seguidoresNaColeta) })),
     progresso: {
       emAndamento: fila?.total ?? 0,
       erroColeta: coleta?.status === "falhou" ? (coleta.erro ?? t("pesquisa.perfis.coletaFalhou")) : null,

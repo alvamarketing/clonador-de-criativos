@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Link } from "react-router"
 import { motion } from "motion/react"
 import type { PerfilResumo } from "@/modulos/pesquisa/lib/types"
@@ -16,13 +17,29 @@ export const itemLista = {
   },
 }
 
+/** A foto do perfil, se o servidor guardou uma. Sem foto (ou se ela não carregar), as iniciais. */
 export function Avatar({
   nome,
   tamanho = 44,
+  fotoUrl,
 }: {
   nome: string
   tamanho?: number
+  fotoUrl?: string | null
 }) {
+  const [quebrada, setQuebrada] = useState(false)
+  if (fotoUrl && !quebrada) {
+    return (
+      <img
+        src={fotoUrl}
+        alt=""
+        loading="lazy"
+        onError={() => setQuebrada(true)}
+        className="shrink-0 rounded-full border object-cover"
+        style={{ width: tamanho, height: tamanho }}
+      />
+    )
+  }
   const iniciais = nome
     .split(" ")
     .slice(0, 2)
@@ -47,7 +64,7 @@ export function PerfilCard({ perfil }: { perfil: PerfilResumo }) {
         className="surface surface-hover block space-y-4 p-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <div className="flex items-start gap-3">
-          <Avatar nome={perfil.nome} />
+          <Avatar nome={perfil.nome} fotoUrl={perfil.fotoUrl} />
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">
               {perfil.nome}

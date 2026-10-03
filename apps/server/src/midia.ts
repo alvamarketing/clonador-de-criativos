@@ -14,9 +14,20 @@ export function caminhoSeguro(relativoAoArmazenamento: string) {
   return completo
 }
 
-const DOMINIOS = ["cdninstagram.com", "fbcdn.net", "apifyusercontent.com"]
+const DOMINIOS = [
+  "cdninstagram.com",
+  "fbcdn.net",
+  "apifyusercontent.com",
+  // TikTok, YouTube e as fotos de perfil do Google
+  "tiktokcdn.com",
+  "tiktokcdn-us.com",
+  "tiktokcdn-eu.com",
+  "ytimg.com",
+  "ggpht.com",
+  "googleusercontent.com",
+]
 
-/** Só baixamos de endereços seguros do Instagram e do Apify. O endereço vem de fora e não é confiável. */
+/** Só baixamos de endereços seguros das redes que o app coleta e do Apify. O endereço vem de fora e não é confiável. */
 export function hostPermitido(endereco: string): boolean {
   try {
     const u = new URL(endereco)

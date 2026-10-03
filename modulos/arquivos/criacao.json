@@ -144,8 +144,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/criacao/components/marca-vitrine.tsx",
-      "sha256": "df43f1f067d220d2a5679dbc8ddabc44c10fafb7720f8ce166690c56b7e79888",
-      "bytes": 2682
+      "sha256": "5912ca2cf7f8d288c2fb92f76dde488caa2f9b376ec8d0e3a0c8541a1240542d",
+      "bytes": 4015
     },
     {
       "caminho": "apps/web/src/modulos/criacao/components/materiais-marca.tsx",

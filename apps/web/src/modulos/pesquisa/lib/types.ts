@@ -1,4 +1,5 @@
 import type { Provedor } from "@/lib/types"
+import type { Rede } from "./redes"
 
 export type Formato = "video" | "imagem" | "carrossel"
 
@@ -36,6 +37,8 @@ export interface Publicacao {
   nota: number | null
   curtidas: number | null
   comentarios: number | null
+  /** Interações (curtidas e comentários) por seguidor no dia da coleta. Vazia sem seguidores guardados. */
+  taxaEngajamento?: number | null
   /** Só existe para vídeo. */
   alcance: number | null
   duracaoSeg: number | null
@@ -61,10 +64,14 @@ export interface Perfil {
   id: string
   usuario: string
   nome: string
-  plataforma: "instagram" | "meta_ads"
+  plataforma: Rede | "meta_ads"
   seguidores: number | null
   coletadoEm: string | null
   custoUsd: number | null
+  /** Foto de perfil guardada no servidor (endereço da API). Sem ela, a tela usa as iniciais. */
+  fotoUrl?: string | null
+  /** A quem esta conta pertence. */
+  acompanhadoId?: string | null
   /** Perfil de demonstração, com dados fictícios. */
   exemplo: boolean
   publicacoes: Publicacao[]
@@ -214,4 +221,49 @@ export interface NovoPedido {
   incluirVideos: boolean
   apenasAtivos: boolean
   marcaId?: string
+}
+
+/** Uma conta de rede social dentro de um acompanhado, com as medidas que a visão geral mostra. */
+export interface ContaResumo {
+  id: string
+  plataforma: Rede
+  usuario: string
+  nome: string | null
+  seguidores: number | null
+  seguidoresEm: string | null
+  coletadoEm: string | null
+  fotoUrl: string | null
+  totalPublicacoes: number
+  videos: number
+  imagens: number
+  carrosseis: number
+  notaMedia: number | null
+  /** Mediana da taxa de engajamento das publicações. */
+  taxaEngajamento: number | null
+  /** O formato que mais engaja, quando há publicações suficientes para dizer. */
+  melhorFormato: Formato | null
+  /** Só no detalhe: tarefas desta conta na fila ou rodando. */
+  emAndamento?: number
+  /** Só no detalhe: a última coleta falhou e este é o motivo. */
+  erroColeta?: string | null
+}
+
+export interface AgendaDoAcompanhado {
+  ativa: boolean
+  intervaloDias: number
+  limitePorConta: number
+  proximaEm: string
+  ultimaEm: string | null
+  /** No pior caso: cada rodada traz o máximo de publicações pedido. */
+  estimativaMensalUsd: number
+}
+
+/** Uma marca ou criador que a pessoa acompanha, com uma conta em cada rede. */
+export interface Acompanhado {
+  id: string
+  nome: string
+  fotoUrl: string | null
+  criadoEm: string
+  contas: ContaResumo[]
+  agenda: AgendaDoAcompanhado | null
 }

@@ -24,7 +24,6 @@ import {
   MAX_PALAVRAS,
   palavrasDeBusca,
   quantidadeNaFaixa,
-  usuarioDoInstagram,
   type TipoNovo,
 } from "@/modulos/pesquisa/components/novo-pedido-validacao"
 import { PageHeader } from "@/components/page-header"
@@ -32,13 +31,15 @@ import { PedidosRecentes } from "@/modulos/pesquisa/components/pedidos-recentes"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
+import { SeletorDeRede } from "@/modulos/pesquisa/components/seletor-de-rede"
+import { redeDe, type Rede } from "@/modulos/pesquisa/lib/redes"
 import { ServidorFora } from "@/lib/api"
 import { t } from "@/lib/i18n"
 import { Encaixe } from "@/registro-modulos"
 import type { EstimativaPedido, NovoPedido } from "@/modulos/pesquisa/lib/types"
 
 /** O que vai ao servidor: um pedido de anúncios, ou a análise de um perfil. */
-type Corpo = NovoPedido | { tipo: "perfil"; usuario: string; limite: number }
+type Corpo = NovoPedido | { tipo: "perfil"; usuario: string; limite: number; plataforma: Rede }
 
 /** Mensagem curta para quando o campo principal não serve. */
 function erroDoCampo(tipo: TipoNovo, texto: string): string {
@@ -64,6 +65,7 @@ export function NovoPedidoPage() {
   const [palavras, setPalavras] = useState("")
   const [site, setSite] = useState("")
   const [usuario, setUsuario] = useState("")
+  const [plataforma, setPlataforma] = useState<Rede>("instagram")
   const [quantidades, setQuantidades] = useState<Record<TipoNovo, string>>({
     palavra: String(FAIXA.palavra.padrao),
     site: String(FAIXA.site.padrao),
@@ -80,7 +82,7 @@ export function NovoPedidoPage() {
   const quantidade = quantidadeNaFaixa(quantidades[tipo], faixa.min, faixa.max)
   const listaPalavras = palavrasDeBusca(palavras)
   const dominio = dominioDoSite(site)
-  const perfil = usuarioDoInstagram(usuario)
+  const perfil = redeDe(plataforma).limpar(usuario)
   const textoDoCampo =
     tipo === "palavra" ? palavras : tipo === "site" ? site : usuario
   // O que de fato vai ao servidor: as 3 primeiras palavras, o domínio limpo ou o perfil limpo. Nulo quando não serve.
@@ -103,11 +105,11 @@ export function NovoPedidoPage() {
       "estimativa-novo",
       tipo,
       quantidade,
-      tipo === "perfil" ? null : incluirVideos,
+      tipo === "perfil" ? plataforma : incluirVideos,
     ],
     queryFn: () =>
       tipo === "perfil"
-        ? apiPesquisa.estimarAnalise(quantidade!)
+        ? apiPesquisa.estimarAnalise(quantidade!, plataforma)
         : apiPesquisa.estimarPedido(tipo, quantidade!, incluirVideos),
     enabled: quantidade !== null,
     // O gasto de hoje muda a cada pedido: nada de reaproveitar número velho.
@@ -126,8 +128,17 @@ export function NovoPedidoPage() {
   const pedir = useMutation({
     mutationFn: async (corpo: Corpo) => {
       if (corpo.tipo === "perfil") {
-        const r = await apiPesquisa.iniciarAnalise(corpo.usuario, corpo.limite)
-        return { destino: `/perfil/${r.perfilId}`, lista: "perfis" }
+        const r = await apiPesquisa.iniciarAnalise(
+          corpo.usuario,
+          corpo.limite,
+          corpo.plataforma
+        )
+        return {
+          destino: r.acompanhadoId
+            ? `/organico/${r.acompanhadoId}`
+            : `/perfil/${r.perfilId}`,
+          lista: "perfis",
+        }
       }
       const r = await apiPesquisa.criarPedido(corpo)
       return {
@@ -164,7 +175,7 @@ export function NovoPedidoPage() {
     if (!pronta || situacao.bloqueado) return
     pedir.mutate(
       tipo === "perfil"
-        ? { tipo, usuario: alvo, limite: quantidade }
+        ? { tipo, usuario: alvo, limite: quantidade, plataforma }
         : {
             tipo,
             termo: alvo,
@@ -269,11 +280,21 @@ export function NovoPedidoPage() {
               </Campo>
             )}
             {tipo === "perfil" && (
+              <div className="space-y-2">
+                <p className="eyebrow">{t("pesquisa.novo.rede")}</p>
+                <SeletorDeRede valor={plataforma} aoMudar={setPlataforma} />
+              </div>
+            )}
+            {tipo === "perfil" && (
               <Campo
                 id="pedido-perfil"
-                rotulo={t("pesquisa.novo.tipo.perfil.titulo")}
+                rotulo={t("pesquisa.novo.perfil.rotulo", { rede: redeDe(plataforma).nome })}
                 destaque
-                dica={t("pesquisa.novo.perfil.dica")}
+                dica={
+                  redeDe(plataforma).lePublicacoes
+                    ? t("pesquisa.novo.perfil.dica")
+                    : t("pesquisa.novo.perfil.dicaSemLeitura", { rede: redeDe(plataforma).nome })
+                }
                 erro={tentou ? erroCampo : null}
               >
                 <Input
@@ -281,7 +302,7 @@ export function NovoPedidoPage() {
                   id="pedido-perfil"
                   value={usuario}
                   onChange={(e) => setUsuario(e.target.value)}
-                  placeholder={t("pesquisa.novo.perfil.exemplo")}
+                  placeholder={redeDe(plataforma).exemplo}
                   maxLength={200}
                   autoComplete="off"
                   autoCapitalize="none"

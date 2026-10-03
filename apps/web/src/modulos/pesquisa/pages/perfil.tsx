@@ -23,19 +23,22 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { CountUp } from "@/components/count-up"
 import { EmptyState } from "@/components/empty-state"
 import { MixPanel } from "@/modulos/pesquisa/components/mix-panel"
+import { AtualizarDialog } from "@/modulos/pesquisa/components/atualizar-dialog"
 import { Avatar } from "@/modulos/pesquisa/components/perfil-card"
+import { RedeIcone } from "@/modulos/pesquisa/components/rede-icone"
 import { PostCard } from "@/modulos/pesquisa/components/post-card"
 import { PostSheet } from "@/modulos/pesquisa/components/post-sheet"
 import { StatCard } from "@/components/stat-card"
 import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
 import { ServidorFora } from "@/lib/api"
 import { fmtData, fmtNum, fmtUsd } from "@/lib/analise"
-import { idiomaAtual, t } from "@/lib/i18n"
+import { idiomaAtual, localeAtual, t } from "@/lib/i18n"
 import {
   inter,
   mixPorFormato,
   nomeDoFormato,
 } from "@/modulos/pesquisa/lib/analise"
+import { formatarTaxa, ehRede } from "@/modulos/pesquisa/lib/redes"
 import type { Formato, Publicacao } from "@/modulos/pesquisa/lib/types"
 
 type Filtro = "todos" | Formato
@@ -161,6 +164,11 @@ export function PerfilPage() {
   const interMedia = inters.length
     ? inters.reduce((s, n) => s + n, 0) / inters.length
     : null
+  const taxas = pubs.map((p) => p.taxaEngajamento).filter((n): n is number => typeof n === "number")
+  const taxaMediana = taxas.length
+    ? [...taxas].sort((a, b) => a - b)[Math.floor((taxas.length - 1) / 2)]! / 2 +
+      [...taxas].sort((a, b) => a - b)[Math.ceil((taxas.length - 1) / 2)]! / 2
+    : null
   const lidas = pubs.filter((p) => !p.pendente && !p.semLeitor).length
   const semLeitor = pubs.filter((p) => p.semLeitor).length
   const progresso = perfil.progresso
@@ -169,14 +177,14 @@ export function PerfilPage() {
     <div className="space-y-8">
       <div className="space-y-5">
         <Link
-          to="/organico"
+          to={perfil.acompanhadoId ? `/organico/${perfil.acompanhadoId}` : "/organico"}
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          {t("pesquisa.perfil.todos")}
+          {perfil.acompanhadoId ? t("pesquisa.perfil.voltarAoPerfil") : t("pesquisa.perfil.todos")}
         </Link>
         <div className="flex flex-wrap items-center gap-4">
-          <Avatar nome={perfil.nome} tamanho={56} />
+          <Avatar nome={perfil.nome} tamanho={56} fotoUrl={perfil.fotoUrl} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -188,7 +196,9 @@ export function PerfilPage() {
                 </Badge>
               )}
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
+              {ehRede(perfil.plataforma) && <RedeIcone rede={perfil.plataforma} comNome />}
+              <span>
               @{perfil.usuario}
               {perfil.seguidores !== null &&
                 ` · ${t("pesquisa.perfilCard.seguidores", { n: fmtNum(perfil.seguidores) })}`}
@@ -196,8 +206,16 @@ export function PerfilPage() {
                 ` · ${t("pesquisa.perfil.lidoEm", { data: fmtData(perfil.coletadoEm) })}`}
               {perfil.custoUsd !== null &&
                 ` · ${t("pesquisa.perfil.custoLeitura", { valor: fmtUsd(perfil.custoUsd) })}`}
+              </span>
             </p>
           </div>
+          {!perfil.exemplo && ehRede(perfil.plataforma) && (
+            <AtualizarDialog
+              alvo={{ tipo: "conta", id: perfil.id }}
+              nome={`@${perfil.usuario}`}
+              rotulo={t("pesquisa.atualizar.botaoConta")}
+            />
+          )}
         </div>
       </div>
 
@@ -223,7 +241,7 @@ export function PerfilPage() {
       )}
 
       <motion.div
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-5"
         variants={grade}
         initial="oculto"
         animate="visivel"
@@ -277,6 +295,16 @@ export function PerfilPage() {
               : t("pesquisa.comum.semDado")}
           </StatCard>
         )}
+        <StatCard
+          rotulo={t("pesquisa.perfil.engajamento")}
+          detalhe={
+            taxaMediana === null
+              ? t("pesquisa.perfil.engajamentoFalta")
+              : t("pesquisa.perfil.engajamentoDetalhe")
+          }
+        >
+          {formatarTaxa(taxaMediana, localeAtual()) ?? t("pesquisa.comum.semDado")}
+        </StatCard>
         <StatCard
           rotulo={t("pesquisa.perfil.interacoes")}
           detalhe={

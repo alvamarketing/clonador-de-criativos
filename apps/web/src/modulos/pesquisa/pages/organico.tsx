@@ -7,6 +7,7 @@ import { Trans } from "@/components/trans"
 import { t } from "@/lib/i18n"
 import { AnalisarDialog } from "@/modulos/pesquisa/components/analisar-dialog"
 import { PageHeader } from "@/components/page-header"
+import { AcompanhadoCard } from "@/modulos/pesquisa/components/acompanhado-card"
 import { PerfilCard } from "@/modulos/pesquisa/components/perfil-card"
 import { api } from "@/lib/api"
 import { usePerfis } from "@/modulos/pesquisa/lib/queries"
@@ -100,9 +101,11 @@ export function Organico() {
           initial="oculto"
           animate="visivel"
         >
-          {data?.perfis.map((p) => (
-            <PerfilCard key={p.id} perfil={p} />
-          ))}
+          {data?.modoDemo
+            ? data.perfis.map((p) => <PerfilCard key={p.id} perfil={p} />)
+            : data?.acompanhados.map((a) => (
+                <AcompanhadoCard key={a.id} acompanhado={a} />
+              ))}
         </motion.div>
       )}
     </div>

@@ -11,7 +11,7 @@ Quem instala traz as próprias chaves (OpenRouter, Apify e, se quiser, Jev) e co
 - **Novo pedido** (página inicial): escolhe o tipo de pesquisa (anúncios por palavra, concorrente por site, perfil do Instagram), mostra o custo estimado antes de gastar e pede.
 - **Anúncios:** busca na Meta Ad Library. Cada pedido mostra os anúncios (imagem, carrossel e vídeo) lidos por IA, "Comece por estes", filtros, padrões (rótulos, destinos, textos repetidos) e o painel de cada anúncio. A nota do anúncio é 80% tempo no ar (comparado aos outros do pedido) e 20% clareza da leitura, porque a Meta não mostra curtidas de anúncio comum.
 - **Concorrentes:** o endereço de um site vira a lista de quem anuncia para ele, agrupada por página de destino, com os textos mais usados, o que está há mais tempo no ar e as variações.
-- **Orgânico:** perfis do Instagram, com a nota de cada formato (precisa de pelo menos 3 publicações lidas dele).
+- **Orgânico:** perfis que você acompanha, cada um com uma conta em cada rede (**Instagram, TikTok, Facebook e YouTube**), foto de perfil, seguidores e a **taxa de engajamento** (curtidas mais comentários, divididos pelos seguidores no dia da coleta; a do perfil é a mediana das publicações). A página do perfil compara as redes lado a lado e destaca onde ele engaja mais. **Atualizar** busca só o que é novo desde a última coleta, com o custo máximo à vista antes de gastar, e **Atualizar sozinho** repete isso a cada dia, semana, quinzena ou mês (o servidor precisa estar ligado; respeita o limite diário de gasto). O YouTube traz títulos, números e capas, mas a IA não lê o vídeo (o Apify não entrega o arquivo).
 - **Criativos:** tudo o que já foi clonado, com estado, imagens prontas e custo. "Novo criativo" abre a escolha do que clonar entre o que você já analisou.
 - **Marcas e materiais:** cartões com vitrine de até 3 imagens; clicar abre o editor de dados, cores e materiais da marca.
 - **Clonar:** cinco etapas (referência, sua marca, textos, custo e resultado). Você edita os textos sugeridos, vê o custo antes e autoriza. As imagens saem uma por lâmina, com comparação ao lado da referência, aprovação e download em .zip. Vídeo ainda não clona.
@@ -105,7 +105,7 @@ Para criar uma migração nova num módulo, escreva o próximo arquivo `NNNN_nom
 - `ORCAMENTO_USD_DIA` (padrão US$ 1) pausa a fila quando o dia estoura, sem gastar tentativa.
 - O servidor só aceita conexões da própria máquina (`HOST=127.0.0.1`). Não há login na primeira versão, então não exponha o servidor na internet.
 - Os vídeos e imagens vão ao OpenRouter só dentro do pedido de leitura, sem upload separado guardado por lá.
-- A mídia só é baixada de endereços do Instagram e do Apify (`cdninstagram.com`, `fbcdn.net`, `apifyusercontent.com`), cada redirecionamento é conferido, e há teto de tamanho.
+- A mídia só é baixada de endereços do Instagram, Facebook, TikTok, YouTube e do Apify (`cdninstagram.com`, `fbcdn.net`, `tiktokcdn.com`, `ytimg.com`, `ggpht.com`, `apifyusercontent.com` e parecidos), cada redirecionamento é conferido, e há teto de tamanho.
 - Os links de mídia do Instagram expiram em horas, então o download entra na fila logo depois da coleta.
 
 ## Chaves

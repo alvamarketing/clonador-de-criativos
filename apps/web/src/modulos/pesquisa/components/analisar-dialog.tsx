@@ -24,6 +24,8 @@ import {
 import { Trans } from "@/components/trans"
 import { t } from "@/lib/i18n"
 import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
+import { redeDe, type Rede } from "@/modulos/pesquisa/lib/redes"
+import { SeletorDeRede } from "./seletor-de-rede"
 
 const QUANTIDADES = ["10", "20", "30", "50"]
 
@@ -37,31 +39,34 @@ export function AnalisarDialog({
 }) {
   const [aberto, setAberto] = useState(false)
   const [usuario, setUsuario] = useState("")
+  const [plataforma, setPlataforma] = useState<Rede>("instagram")
   const [limite, setLimite] = useState("20")
   const [erro, setErro] = useState<string | null>(null)
   const navegar = useNavigate()
   const cliente = useQueryClient()
 
   const estimativa = useQuery({
-    queryKey: ["estimativa", limite],
-    queryFn: () => apiPesquisa.estimarAnalise(Number(limite)),
+    queryKey: ["estimativa", limite, plataforma],
+    queryFn: () => apiPesquisa.estimarAnalise(Number(limite), plataforma),
     enabled: aberto,
   })
 
   const analisar = useMutation({
-    mutationFn: () => apiPesquisa.iniciarAnalise(usuario, Number(limite)),
+    mutationFn: () => apiPesquisa.iniciarAnalise(usuario, Number(limite), plataforma),
     onSuccess: (r) => {
       setAberto(false)
       setUsuario("")
       setErro(null)
       void cliente.invalidateQueries({ queryKey: ["perfis"] })
-      navegar(`/perfil/${r.perfilId}`)
+      navegar(r.acompanhadoId ? `/organico/${r.acompanhadoId}` : `/perfil/${r.perfilId}`)
     },
     onError: (e) => setErro(e.message),
   })
 
   const e = estimativa.data
-  const faltaChave = e && (!e.chaves.apify || !e.chaves.openrouter)
+  const rede = redeDe(plataforma)
+  const valida = rede.limpar(usuario) !== null
+  const faltaChave = e && (!e.chaves.apify || (e.leituraUsd > 0 && !e.chaves.openrouter))
 
   if (!habilitado) {
     return (
@@ -92,7 +97,7 @@ export function AnalisarDialog({
           onSubmit={(ev) => {
             ev.preventDefault()
             setErro(null)
-            if (usuario.trim()) analisar.mutate()
+            if (valida) analisar.mutate()
           }}
         >
           <DialogHeader>
@@ -104,6 +109,10 @@ export function AnalisarDialog({
 
           <div className="space-y-3">
             <div className="space-y-1.5">
+              <p className="eyebrow">{t("pesquisa.novo.rede")}</p>
+              <SeletorDeRede valor={plataforma} aoMudar={setPlataforma} desabilitado={analisar.isPending} />
+            </div>
+            <div className="space-y-1.5">
               <label htmlFor="perfil" className="eyebrow">
                 {t("pesquisa.analisar.perfil")}
               </label>
@@ -111,7 +120,7 @@ export function AnalisarDialog({
                 id="perfil"
                 value={usuario}
                 onChange={(ev) => setUsuario(ev.target.value)}
-                placeholder={t("pesquisa.analisar.perfilExemplo")}
+                placeholder={rede.exemplo}
                 autoComplete="off"
                 spellCheck={false}
                 autoFocus
@@ -193,7 +202,7 @@ export function AnalisarDialog({
             <Button
               type="submit"
               disabled={
-                !usuario.trim() ||
+                !valida ||
                 !e ||
                 Boolean(faltaChave) ||
                 analisar.isPending

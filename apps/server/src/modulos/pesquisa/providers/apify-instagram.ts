@@ -13,8 +13,12 @@ export function estimarColetaUsd(limite: number) {
   return Math.round((limite * USD_POR_PUBLICACAO + 0.001) * 10_000) / 10_000
 }
 
-/** Começa a coleta. `tetoUsd` é o limite de gasto: o Apify para sozinho quando chega nele. */
-export async function iniciarColeta(opcoes: { usuario: string; limite: number; tetoUsd: number }) {
+/** Instagram Profile Scraper: seguidores, foto e nome da conta. Cobra por perfil (preço publicado do plano gratuito). */
+const ATOR_PERFIL = "apify~instagram-profile-scraper"
+export const USD_POR_PERFIL = 0.0026
+
+/** Começa a coleta. `tetoUsd` é o limite de gasto: o Apify para sozinho quando chega nele. `desde` pede só o que é mais novo que a data. */
+export async function iniciarColeta(opcoes: { usuario: string; limite: number; tetoUsd: number; desde?: Date | null }) {
   const teto = Math.max(0.01, opcoes.tetoUsd)
   const r = await chamar<{ data: ExecucaoApify }>(`/v2/acts/${ATOR}/runs?maxTotalChargeUsd=${teto}`, {
     method: "POST",
@@ -23,7 +27,16 @@ export async function iniciarColeta(opcoes: { usuario: string; limite: number; t
       resultsLimit: opcoes.limite,
       skipPinnedPosts: false,
       dataDetailLevel: "detailedData",
+      ...(opcoes.desde ? { onlyPostsNewerThan: opcoes.desde.toISOString().slice(0, 10) } : {}),
     }),
+  })
+  return r.data
+}
+
+export async function iniciarPerfil(usuario: string) {
+  const r = await chamar<{ data: ExecucaoApify }>(`/v2/acts/${ATOR_PERFIL}/runs?maxTotalChargeUsd=0.05`, {
+    method: "POST",
+    body: JSON.stringify({ usernames: [usuario] }),
   })
   return r.data
 }

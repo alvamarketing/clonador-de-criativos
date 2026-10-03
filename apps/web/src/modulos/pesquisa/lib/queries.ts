@@ -37,3 +37,14 @@ export function usePedido(id: string | undefined) {
     },
   })
 }
+
+/** Um acompanhado com as contas. Enquanto alguma conta tem coleta ou leitura andando, olha de novo a cada 4 segundos. */
+export function useAcompanhado(id: string | undefined) {
+  return useQuery({
+    queryKey: ["acompanhado", id],
+    queryFn: () => apiPesquisa.obterAcompanhado(id!),
+    enabled: Boolean(id),
+    refetchInterval: (q) =>
+      q.state.data?.contas.some((c) => (c.emAndamento ?? 0) > 0) ? 4000 : false,
+  })
+}

@@ -21,13 +21,14 @@ interface Carga {
 export async function baixarMidia(tarefa: Tarefa) {
   const carga = tarefa.carga as unknown as Carga
   const [linha] = await db
-    .select({ pub: publicacoes, usuario: perfis.usuario })
+    .select({ pub: publicacoes, usuario: perfis.usuario, plataforma: perfis.plataforma })
     .from(publicacoes)
     .innerJoin(perfis, eq(perfis.id, publicacoes.perfilId))
     .where(eq(publicacoes.id, carga.publicacaoId))
   if (!linha) throw new Error(t("pesquisa.publicacoes.naoEncontrada"))
-  const { pub, usuario } = linha
-  const base = `midia/${usuario}/${pub.externoId}`
+  const { pub, usuario, plataforma } = linha
+  // O Instagram guarda no lugar de sempre (já há mídia ali). As outras redes ganham a própria pasta, porque o mesmo nome pode existir em duas.
+  const base = plataforma === "instagram" || plataforma === "meta_ads" ? `midia/${usuario}/${pub.externoId}` : `midia/${plataforma}/${usuario}/${pub.externoId}`
 
   try {
     if (carga.capaUrl && !pub.capaCaminho) {

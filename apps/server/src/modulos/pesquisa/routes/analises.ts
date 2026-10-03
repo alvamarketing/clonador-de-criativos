@@ -4,59 +4,52 @@ import { Hono } from "hono"
 import { z } from "zod"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
-import { limparUsuario } from "../coleta"
+import { and } from "drizzle-orm"
 import { db, ESPACO_PADRAO } from "../../../db"
 import { t } from "../../../i18n"
-import { perfis } from "../schema"
+import { acompanhados, perfis } from "../schema"
 import { gastoDoDia } from "../../../custos"
-import { estimarColetaUsd } from "../providers/apify-instagram"
+import { PLATAFORMAS, redeDe, type Plataforma } from "../redes"
+import { tetoDaColeta } from "../atualizacao"
 import { enfileirar } from "../../../queue"
 import { statusSegredos } from "../../../segredos"
 
-/** Medido: um Reel de 30 s custa cerca de US$ 0,010 na leitura e US$ 0,0004 no Jev. */
-const USD_LEITURA_POR_VIDEO = 0.011
-/** Medido em 2 de outubro de 2026: 4 posts de imagem e carrossel (até 10 lâminas) custaram US$ 0,022 na leitura e no Jev. */
-const USD_LEITURA_POR_IMAGEM = 0.0055
-/** Hipótese para estimar: metade das publicações costuma ser vídeo. */
-const FRACAO_DE_VIDEOS = 0.5
-
-export function estimarAnalise(limite: number) {
-  const coletaUsd = estimarColetaUsd(limite)
-  const porPublicacao = FRACAO_DE_VIDEOS * USD_LEITURA_POR_VIDEO + (1 - FRACAO_DE_VIDEOS) * USD_LEITURA_POR_IMAGEM
-  const leituraUsd = Math.round(limite * porPublicacao * 10_000) / 10_000
-  return { coletaUsd, leituraUsd, totalUsd: Math.round((coletaUsd + leituraUsd) * 10_000) / 10_000 }
+/** Estimativa de analisar uma conta nova: coleta das publicações e leitura por IA, no preço de cada rede. */
+export function estimarAnalise(limite: number, plataforma: Plataforma = "instagram") {
+  return redeDe(plataforma).estimar(limite, false)
 }
 
 const limite = z.number().int().min(1).max(50)
 
 export const analises = new Hono()
 
-analises.get("/estimativa", zValidator("query", z.object({ limite: z.coerce.number().pipe(limite) })), async (c) => {
-  const { limite: n } = c.req.valid("query")
+const plataformaDoPedido = z.enum(PLATAFORMAS as [Plataforma, ...Plataforma[]])
+
+analises.get("/estimativa", zValidator("query", z.object({ limite: z.coerce.number().pipe(limite), plataforma: plataformaDoPedido.default("instagram") })), async (c) => {
+  const { limite: n, plataforma } = c.req.valid("query")
   const chaves = Object.fromEntries((await statusSegredos()).map((s) => [s.provedor, s.configurada]))
   return c.json({
-    ...estimarAnalise(n),
+    ...estimarAnalise(n, plataforma),
     hojeUsd: await gastoDoDia(),
     orcamentoUsdDia: await orcamentoUsdDia(),
     chaves,
   })
 })
 
-const corpo = z.object({ usuario: z.string().max(200), limite: limite.default(20) })
+const corpo = z.object({ usuario: z.string().max(300), limite: limite.default(20), plataforma: plataformaDoPedido.default("instagram") })
 
 analises.post(
   "/",
   zValidator("json", corpo, (r, c) => (r.success ? undefined : c.json({ erro: t("pesquisa.analises.corpoInvalido") }, 400))),
   async (c) => {
-    const { usuario: bruto, limite: n } = c.req.valid("json")
-    const usuario = limparUsuario(bruto)
-    if (!usuario) return c.json({ erro: t("pesquisa.analises.perfilInvalido") }, 400)
+    const { usuario: bruto, limite: n, plataforma } = c.req.valid("json")
+    const usuario = redeDe(plataforma).limparUsuario(bruto)
+    if (!usuario) return c.json({ erro: t("pesquisa.redes.usuarioInvalido", { rede: t(`pesquisa.redes.nome.${plataforma}`) }) }, 400)
 
     const chaves = Object.fromEntries((await statusSegredos()).map((s) => [s.provedor, s.configurada]))
     if (!chaves.apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
-    if (!chaves.openrouter) return c.json({ erro: t("pesquisa.analises.faltaOpenrouter") }, 409)
-
-    const estimativa = estimarAnalise(n)
+    const estimativa = estimarAnalise(n, plataforma)
+    if (estimativa.leituraUsd > 0 && !chaves.openrouter) return c.json({ erro: t("pesquisa.analises.faltaOpenrouter") }, 409)
     const hoje = await gastoDoDia()
     const limiteDoDia = await orcamentoUsdDia()
     if (hoje + estimativa.totalUsd > limiteDoDia) {
@@ -72,18 +65,32 @@ analises.post(
       )
     }
 
-    await db.insert(perfis).values({ espacoId: ESPACO_PADRAO, usuario, nome: usuario }).onConflictDoNothing()
-    const [perfil] = await db.select().from(perfis).where(eq(perfis.usuario, usuario))
+    // Conta nova nasce junto com o acompanhado dela. Conta que já existe só é analisada de novo.
+    let [perfil] = await db.select().from(perfis).where(and(eq(perfis.plataforma, plataforma), eq(perfis.usuario, usuario)))
+    if (!perfil) {
+      const [novo] = await db.insert(acompanhados).values({ espacoId: ESPACO_PADRAO, nome: usuario }).returning()
+      ;[perfil] = await db
+        .insert(perfis)
+        .values({ espacoId: ESPACO_PADRAO, acompanhadoId: novo!.id, plataforma, usuario, nome: usuario })
+        .returning()
+    } else if (!perfil.acompanhadoId) {
+      const [novo] = await db.insert(acompanhados).values({ espacoId: ESPACO_PADRAO, nome: perfil.nome ?? usuario }).returning()
+      await db.update(perfis).set({ acompanhadoId: novo!.id }).where(eq(perfis.id, perfil.id))
+      perfil = { ...perfil, acompanhadoId: novo!.id }
+    }
     const tarefa = await enfileirar("coletar_perfil", {
       perfilId: perfil!.id,
       usuario,
+      plataforma,
       limite: n,
       // O Apify para sozinho neste valor, mesmo que a coleta tente gastar mais.
-      tetoUsd: Math.max(0.05, Math.round(estimativa.coletaUsd * 3 * 1000) / 1000),
+      tetoUsd: tetoDaColeta(plataforma, n, false),
+      desde: null,
     })
     return c.json(
       {
         perfilId: perfil!.id,
+        acompanhadoId: perfil!.acompanhadoId,
         tarefaId: tarefa.id,
         estimativa,
         avisos: chaves.jev ? [] : [t("pesquisa.analises.semJev")],

@@ -18,6 +18,11 @@ export interface Coletada {
   /** Lâminas do carrossel, em ordem (até 10). */
   laminasUrls: string[]
   nomeDoDono: string | null
+  /** Há arquivo para a IA ler (vídeo com arquivo, imagem ou lâminas)? Sem ele, a publicação fica com números e capa, sem leitura. */
+  lerPossivel: boolean
+  /** Seguidores da conta que a própria linha traz (TikTok e YouTube). */
+  seguidoresDaConta?: number | null
+  fotoDaConta?: string | null
 }
 
 const MAX_LAMINAS = 10
@@ -69,6 +74,7 @@ export function normalizarLinha(linha: unknown): Coletada | null {
     videoUrl: formato === "video" ? videoUrl : null,
     laminasUrls,
     nomeDoDono: typeof r.ownerFullName === "string" && r.ownerFullName.trim() ? r.ownerFullName.trim() : null,
+    lerPossivel: true,
   }
 }
 

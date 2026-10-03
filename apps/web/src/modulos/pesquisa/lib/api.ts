@@ -1,4 +1,6 @@
 import type {
+  Acompanhado,
+  AgendaDoAcompanhado,
   Anuncio,
   EstimativaPedido,
   Formato,
@@ -13,6 +15,7 @@ import type {
   TrechoAnatomia,
 } from "./types"
 import type { Provedor } from "@/lib/types"
+import type { Rede } from "./redes"
 import { servidor, ErroApi, ServidorFora } from "@/lib/api"
 import { t } from "@/lib/i18n"
 import { perfisDemo, resumoDe } from "@/modulos/pesquisa/data/demo"
@@ -21,9 +24,11 @@ interface PerfilLista {
   id: string
   usuario: string
   nome: string | null
-  plataforma: "instagram" | "meta_ads"
+  plataforma: Rede | "meta_ads"
   seguidores: number | null
   coletadoEm: string | null
+  acompanhadoId: string | null
+  fotoUrl: string | null
   totalPublicacoes: number
   lidas: number
   videos: number
@@ -46,6 +51,7 @@ interface PublicacaoServidor {
   capaCaminho: string | null
   laminasCaminhos: string[]
   nota: number | null
+  taxaEngajamento?: number | null
   rotulos: string[]
   leitura: {
     resumo?: string
@@ -140,6 +146,7 @@ function dePublicacao(p: PublicacaoServidor): Publicacao {
     gancho: l?.gancho ?? "",
     rotulos: p.rotulos,
     nota: p.nota,
+    taxaEngajamento: p.taxaEngajamento ?? null,
     curtidas: p.curtidas,
     comentarios: p.comentarios,
     alcance: p.alcance,
@@ -187,6 +194,8 @@ function resumoDoServidor(p: PerfilLista): PerfilResumo {
     seguidores: p.seguidores,
     coletadoEm: p.coletadoEm,
     custoUsd: null,
+    fotoUrl: p.fotoUrl,
+    acompanhadoId: p.acompanhadoId,
     exemplo: false,
     totalPublicacoes: p.totalPublicacoes,
     lidas: p.lidas,
@@ -209,7 +218,10 @@ export interface Estimativa {
 }
 
 export interface ListaDePerfis {
+  /** Uma entrada por conta (de qualquer rede). A Criação usa esta lista para escolher o que clonar. */
   perfis: PerfilResumo[]
+  /** As marcas e criadores acompanhados, cada um com as suas contas. A página Orgânico usa esta. */
+  acompanhados: Acompanhado[]
   /** Mostrando perfis fictícios porque ainda não há perfil de verdade. */
   modoDemo: boolean
   servidorFora: boolean
@@ -218,13 +230,21 @@ export interface ListaDePerfis {
 export const apiPesquisa = {
   async listarPerfis(): Promise<ListaDePerfis> {
     try {
-      const reais = (await servidor<PerfilLista[]>("/perfis")).map(
-        resumoDoServidor
-      )
+      const [contas, acompanhados] = await Promise.all([
+        servidor<PerfilLista[]>("/perfis"),
+        servidor<Acompanhado[]>("/acompanhados"),
+      ])
+      const reais = contas.map(resumoDoServidor)
       if (reais.length > 0)
-        return { perfis: reais, modoDemo: false, servidorFora: false }
+        return {
+          perfis: reais,
+          acompanhados,
+          modoDemo: false,
+          servidorFora: false,
+        }
       return {
         perfis: perfisDemo().map(resumoDe),
+        acompanhados: [],
         modoDemo: true,
         servidorFora: false,
       }
@@ -232,6 +252,7 @@ export const apiPesquisa = {
       if (e instanceof ServidorFora)
         return {
           perfis: perfisDemo().map(resumoDe),
+          acompanhados: [],
           modoDemo: true,
           servidorFora: true,
         }
@@ -254,25 +275,82 @@ export const apiPesquisa = {
       seguidores: p.seguidores,
       coletadoEm: p.coletadoEm,
       custoUsd: null,
+      fotoUrl: p.fotoUrl,
+      acompanhadoId: p.acompanhadoId,
       exemplo: false,
       publicacoes: p.publicacoes.map(dePublicacao),
       progresso: p.progresso,
     }
   },
 
-  estimarAnalise: (limite: number) =>
-    servidor<Estimativa>(`/analises/estimativa?limite=${limite}`),
+  estimarAnalise: (limite: number, plataforma: Rede = "instagram") =>
+    servidor<Estimativa>(
+      `/analises/estimativa?limite=${limite}&plataforma=${plataforma}`
+    ),
 
   /** Pedir a análise é o que autoriza o gasto: a tela mostra a estimativa antes. */
-  iniciarAnalise: (usuario: string, limite: number) =>
+  iniciarAnalise: (usuario: string, limite: number, plataforma: Rede = "instagram") =>
     servidor<{
       perfilId: string
+      acompanhadoId: string | null
       estimativa: { totalUsd: number }
       avisos: string[]
     }>("/analises", {
       method: "POST",
-      body: JSON.stringify({ usuario, limite }),
+      body: JSON.stringify({ usuario, limite, plataforma }),
     }),
+
+  obterAcompanhado: (id: string) =>
+    servidor<Acompanhado>(`/acompanhados/${id}`),
+
+  /** Estimativa de adicionar uma rede nova, de atualizar uma conta ou de atualizar todas as de um acompanhado. */
+  estimarAtualizacao: (
+    alvo: { plataforma: Rede } | { acompanhadoId: string } | { contaId: string },
+    limite: number
+  ) => {
+    const q = new URLSearchParams({ limite: String(limite) })
+    for (const [k, v] of Object.entries(alvo)) q.set(k, v)
+    return servidor<Estimativa & { contas: number }>(
+      `/atualizacoes/estimativa?${q}`
+    )
+  },
+
+  /** Busca só o que é novo. `iniciadas` conta as coletas postas na fila; as que já estavam andando não se repetem. */
+  atualizarAcompanhado: (id: string, limite: number) =>
+    servidor<{ iniciadas: number; jaAndando: number }>(
+      `/acompanhados/${id}/atualizar`,
+      { method: "POST", body: JSON.stringify({ limite }) }
+    ),
+
+  atualizarConta: (id: string, limite: number) =>
+    servidor<{ iniciadas: number; jaAndando: number }>(
+      `/perfis/${id}/atualizar`,
+      { method: "POST", body: JSON.stringify({ limite }) }
+    ),
+
+  adicionarConta: (
+    acompanhadoId: string,
+    conta: { plataforma: Rede; usuario: string; limite: number }
+  ) =>
+    servidor<{ perfilId: string; tarefaId: string }>(
+      `/acompanhados/${acompanhadoId}/contas`,
+      { method: "POST", body: JSON.stringify(conta) }
+    ),
+
+  salvarAgenda: (
+    id: string,
+    agenda: { intervaloDias: number; limitePorConta: number; ativa: boolean }
+  ) =>
+    servidor<AgendaDoAcompanhado>(`/acompanhados/${id}/agenda`, {
+      method: "PUT",
+      body: JSON.stringify(agenda),
+    }),
+
+  removerAgenda: (id: string) =>
+    servidor<{ ok: true }>(`/acompanhados/${id}/agenda`, { method: "DELETE" }),
+
+  apagarAcompanhado: (id: string) =>
+    servidor<{ ok: true }>(`/acompanhados/${id}`, { method: "DELETE" }),
 
   estimarPedido: (tipo: TipoPedido, limite: number, incluirVideos: boolean) =>
     servidor<EstimativaPedido>(

@@ -4,6 +4,7 @@ import {
   AvisoDemonstracao,
   SeloDemonstracao,
 } from "./components/aviso-demonstracao"
+import { AcompanhadoPage } from "./pages/acompanhado"
 import { AnunciosPage } from "./pages/anuncios"
 import { PedidoPage } from "./pages/anuncios/pedido"
 import { ConcorrentesPage } from "./pages/concorrentes"
@@ -27,6 +28,7 @@ export const modulo: ModuloWeb = {
     { path: "/concorrentes", elemento: <ConcorrentesPage /> },
     { path: "/concorrentes/:id", elemento: <ConcorrentePage /> },
     { path: "/organico", elemento: <Organico /> },
+    { path: "/organico/:id", elemento: <AcompanhadoPage /> },
     { path: "/perfil/:id", elemento: <PerfilPage /> },
   ],
   menu: [

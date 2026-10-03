@@ -14,20 +14,48 @@ import {
 } from "drizzle-orm/pg-core"
 import { criadoEm, espacos } from "../../db/schema"
 
+/** Uma marca ou criador que a pessoa acompanha. Tem uma conta em cada rede (os `perfis` abaixo) e, se quiser, uma agenda de atualização. */
+export const acompanhados = pgTable("acompanhados", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  espacoId: uuid("espaco_id").notNull().references(() => espacos.id),
+  nome: text("nome").notNull(),
+  /** Foto de perfil guardada na máquina (caminho relativo à pasta de armazenamento). */
+  fotoCaminho: text("foto_caminho"),
+  criadoEm: criadoEm(),
+})
+
+/** instagram, tiktok, facebook e youtube são contas de redes sociais; meta_ads é um anunciante da Ad Library. */
 export const perfis = pgTable(
   "perfis",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     espacoId: uuid("espaco_id").notNull().references(() => espacos.id),
+    /** A quem esta conta pertence. Anunciantes da Ad Library (meta_ads) não têm. */
+    acompanhadoId: uuid("acompanhado_id").references(() => acompanhados.id, { onDelete: "cascade" }),
     plataforma: text("plataforma").notNull().default("instagram"),
     usuario: text("usuario").notNull(),
     nome: text("nome"),
     seguidores: integer("seguidores"),
+    /** Quando o número de seguidores foi lido. */
+    seguidoresEm: timestamp("seguidores_em", { withTimezone: true }),
+    fotoCaminho: text("foto_caminho"),
     coletadoEm: timestamp("coletado_em", { withTimezone: true }),
     criadoEm: criadoEm(),
   },
-  (t) => [unique("perfis_unico").on(t.espacoId, t.plataforma, t.usuario)],
+  (t) => [unique("perfis_unico").on(t.espacoId, t.plataforma, t.usuario), index("perfis_acompanhado_idx").on(t.acompanhadoId)],
 )
+
+/** Atualização automática de um acompanhado, de tantos em tantos dias. Só roda enquanto o servidor está ligado. */
+export const agendas = pgTable("agendas", {
+  acompanhadoId: uuid("acompanhado_id").primaryKey().references(() => acompanhados.id, { onDelete: "cascade" }),
+  intervaloDias: integer("intervalo_dias").notNull(),
+  /** Quantas publicações no máximo pedir por conta a cada atualização. */
+  limitePorConta: integer("limite_por_conta").notNull().default(10),
+  ativa: boolean("ativa").notNull().default(true),
+  proximaEm: timestamp("proxima_em", { withTimezone: true }).notNull(),
+  ultimaEm: timestamp("ultima_em", { withTimezone: true }),
+  criadoEm: criadoEm(),
+})
 
 export type Formato = "video" | "imagem" | "carrossel"
 
@@ -75,6 +103,8 @@ export const publicacoes = pgTable(
     curtidas: integer("curtidas"),
     comentarios: integer("comentarios"),
     alcance: integer("alcance"),
+    /** Seguidores da conta na hora em que os números desta publicação foram coletados. Base da taxa de engajamento. */
+    seguidoresNaColeta: integer("seguidores_na_coleta"),
     duracaoSeg: integer("duracao_seg"),
     slides: integer("slides"),
     /** Caminhos relativos à pasta de armazenamento. Mídia de terceiros nunca sai da máquina. */

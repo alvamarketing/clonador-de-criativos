@@ -1,0 +1,39 @@
+import { useQuery } from "@tanstack/react-query"
+import { idiomaAtual } from "@/lib/i18n"
+import type { TipoPedido } from "./types"
+import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
+
+/**
+ * Lista de perfis. Com o servidor fora do ar, tenta de novo a cada 5 segundos até ele voltar.
+ * O idioma entra na chave porque os perfis de exemplo trazem textos no idioma da tela.
+ */
+export function usePerfis() {
+  return useQuery({
+    queryKey: ["perfis", idiomaAtual()],
+    queryFn: () => apiPesquisa.listarPerfis(),
+    refetchInterval: (q) => (q.state.data?.servidorFora ? 5000 : false),
+  })
+}
+
+/** Lista de pedidos. Enquanto algum ainda está coletando, olha de novo a cada 4 segundos. */
+export function usePedidos(tipo?: TipoPedido) {
+  return useQuery({
+    queryKey: ["pedidos", tipo ?? "todos"],
+    queryFn: () => apiPesquisa.listarPedidos(tipo),
+    refetchInterval: (q) =>
+      q.state.data?.some((p) => p.status === "coletando") ? 4000 : false,
+  })
+}
+
+/** Um pedido com os anúncios e a análise. Atualiza sozinho enquanto a coleta ou a leitura andam. */
+export function usePedido(id: string | undefined) {
+  return useQuery({
+    queryKey: ["pedido", id],
+    queryFn: () => apiPesquisa.obterPedido(id!),
+    enabled: Boolean(id),
+    refetchInterval: (q) => {
+      const p = q.state.data?.progresso
+      return p && (p.coletando || p.emAndamento > 0) ? 4000 : false
+    },
+  })
+}

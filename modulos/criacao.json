@@ -1,0 +1,37 @@
+{
+  "id": "criacao",
+  "nome": "Criação",
+  "versao": "1.0.0",
+  "depende": [
+    "pesquisa"
+  ],
+  "descricao": "Crie as suas peças a partir do que a Pesquisa achou: marcas e materiais, textos novos, imagens e a lista de criativos.",
+  "chaves": [
+    "OpenRouter"
+  ],
+  "telas": [
+    "Criativos",
+    "Marcas e materiais"
+  ],
+  "preenche": [
+    "pesquisa:clonar",
+    "pesquisa:novo-pedido-marca"
+  ],
+  "oferece": [],
+  "traducoes": {
+    "en": {
+      "descricao": "Create your own pieces from what Research found: brands and materials, new texts, images and the list of creatives.",
+      "telas": [
+        "Creatives",
+        "Brands and materials"
+      ]
+    },
+    "es": {
+      "descricao": "Crea tus propias piezas a partir de lo que encontró la Investigación: marcas y materiales, textos nuevos, imágenes y la lista de creatividades.",
+      "telas": [
+        "Creatividades",
+        "Marcas y materiales"
+      ]
+    }
+  }
+}

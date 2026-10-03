@@ -2,6 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { dirname, resolve } from "node:path"
 import { config } from "./config"
+import { t } from "./i18n"
 
 const ALGORITMO = "aes-256-gcm"
 let memoria: Buffer | undefined
@@ -16,7 +17,7 @@ export function chaveMestra(): Buffer {
   if (memoria) return memoria
   if (process.env.CHAVE_MESTRA) {
     const k = Buffer.from(process.env.CHAVE_MESTRA, "base64")
-    if (k.length !== 32) throw new Error("CHAVE_MESTRA deve ter 32 bytes em base64")
+    if (k.length !== 32) throw new Error(t("nucleo.crypto.chaveMestraTamanho"))
     return (memoria = k)
   }
   const arquivo = resolve(config.pastaArmazenamento, ".chave-mestra")
@@ -39,7 +40,7 @@ export function cifrar(texto: string, chave: Buffer = chaveMestra()): string {
 
 export function decifrar(valor: string, chave: Buffer = chaveMestra()): string {
   const [versao, iv, tag, dados] = valor.split(":")
-  if (versao !== "v1" || !iv || !tag || !dados) throw new Error("formato de chave guardada desconhecido")
+  if (versao !== "v1" || !iv || !tag || !dados) throw new Error(t("nucleo.crypto.formatoDesconhecido"))
   const decifra = createDecipheriv(ALGORITMO, chave, Buffer.from(iv, "base64"))
   decifra.setAuthTag(Buffer.from(tag, "base64"))
   return Buffer.concat([decifra.update(Buffer.from(dados, "base64")), decifra.final()]).toString("utf8")

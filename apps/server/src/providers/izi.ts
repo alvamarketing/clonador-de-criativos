@@ -1,3 +1,4 @@
+import { t } from "../i18n"
 import { ErroTemporario } from "../queue"
 import { obterSegredo } from "../segredos"
 
@@ -54,13 +55,13 @@ export class ClienteIzi {
         signal: AbortSignal.timeout(90_000),
       })
     } catch {
-      throw new ErroTemporario("sem conexão com o izi")
+      throw new ErroTemporario(t("nucleo.provedor.semConexao", { servico: "izi" }))
     }
     if (resposta.status === 401 || resposta.status === 403) {
-      throw new ErroIzi("O izi recusou a chave ou o endereço. Confira em Configurações.")
+      throw new ErroIzi(t("nucleo.izi.recusou"))
     }
-    if (resposta.status === 429 || resposta.status >= 500) throw new ErroTemporario(`izi indisponível no momento (HTTP ${resposta.status})`)
-    if (!resposta.ok) throw new ErroIzi(`O izi respondeu HTTP ${resposta.status}`)
+    if (resposta.status === 429 || resposta.status >= 500) throw new ErroTemporario(t("nucleo.provedor.indisponivel", { servico: "izi", status: resposta.status }))
+    if (!resposta.ok) throw new ErroIzi(t("nucleo.izi.respostaHttp", { status: resposta.status }))
     const texto = await resposta.text()
     // Alguns servidores respondem em fluxo de eventos: a mensagem vem na linha "data:".
     const json = texto.trimStart().startsWith("{") ? texto : (texto.split("\n").find((l) => l.startsWith("data:")) ?? "").slice(5)
@@ -68,9 +69,9 @@ export class ClienteIzi {
     try {
       corpo = JSON.parse(json)
     } catch {
-      throw new ErroIzi("O izi respondeu algo que não é JSON. O endereço é o do servidor MCP?")
+      throw new ErroIzi(t("nucleo.izi.naoJson"))
     }
-    if (corpo.error) throw new ErroIzi(corpo.error.message ?? "erro do izi")
+    if (corpo.error) throw new ErroIzi(corpo.error.message ?? t("nucleo.izi.erroGenerico"))
     return corpo.result
   }
 
@@ -86,7 +87,7 @@ export class ClienteIzi {
       content?: { type?: string; text?: string }[]
     }
     const texto = (r?.content ?? []).map((c) => c.text ?? "").join("\n")
-    if (r?.isError) throw new ErroIzi(texto.slice(0, 300) || "O izi recusou o pedido.")
+    if (r?.isError) throw new ErroIzi(texto.slice(0, 300) || t("nucleo.izi.recusouPedido"))
     try {
       return JSON.parse(texto) as T
     } catch {
@@ -98,9 +99,9 @@ export class ClienteIzi {
 /** Cliente com o endereço e a chave guardados em Configurações (ou no ambiente). */
 export async function clienteIziConfigurado(): Promise<ClienteIzi> {
   const [chave, salvo] = await Promise.all([obterSegredo("izi"), obterSegredo("izi_endereco")])
-  if (!chave) throw new ErroIzi("O izi não está configurado. Cole a chave em Configurações.")
+  if (!chave) throw new ErroIzi(t("nucleo.izi.naoConfigurado"))
   const endereco = enderecoEfetivo(salvo)
-  if (!enderecoPermitido(endereco)) throw new ErroIzi("O endereço do izi precisa começar com https://.")
+  if (!enderecoPermitido(endereco)) throw new ErroIzi(t("nucleo.izi.enderecoHttps"))
   return new ClienteIzi(endereco, chave)
 }
 

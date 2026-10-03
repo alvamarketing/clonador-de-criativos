@@ -1,3 +1,4 @@
+import { t } from "../i18n"
 import { ErroTemporario } from "../queue"
 import { obterSegredo } from "../segredos"
 
@@ -37,7 +38,7 @@ export interface RespostaJev {
 
 export async function chamarJev(state: Record<string, unknown>, questions: Record<string, Pergunta>): Promise<RespostaJev> {
   const chave = await obterSegredo("jev")
-  if (!chave) throw new Error("A chave do Jev não está configurada")
+  if (!chave) throw new Error(t("nucleo.provedor.semChave", { servico: "Jev" }))
   let resposta: Response
   try {
     resposta = await fetch(URL_JEV, {
@@ -47,12 +48,14 @@ export async function chamarJev(state: Record<string, unknown>, questions: Recor
       signal: AbortSignal.timeout(120_000),
     })
   } catch {
-    throw new ErroTemporario("sem conexão com o Jev")
+    throw new ErroTemporario(t("nucleo.provedor.semConexao", { servico: "Jev" }))
   }
   if (resposta.status === 429 || resposta.status >= 500) {
-    throw new ErroTemporario(`Jev indisponível no momento (HTTP ${resposta.status})`)
+    throw new ErroTemporario(t("nucleo.provedor.indisponivel", { servico: "Jev", status: resposta.status }))
   }
-  if (!resposta.ok) throw new Error(`Jev respondeu HTTP ${resposta.status}: ${(await resposta.text()).slice(0, 300)}`)
+  if (!resposta.ok) {
+    throw new Error(t("nucleo.provedor.respostaHttp", { servico: "Jev", status: resposta.status, detalhe: (await resposta.text()).slice(0, 300) }))
+  }
   return (await resposta.json()) as RespostaJev
 }
 
@@ -71,11 +74,11 @@ export const PAPEIS: Record<string, string> = {
 
 export function perguntasDePapel(trechos: { id: string }[]): Record<string, Pergunta> {
   return Object.fromEntries(
-    trechos.map((t) => [
-      `papel_${t.id}`,
+    trechos.map((trecho) => [
+      `papel_${trecho.id}`,
       escolha(
-        `Qual é o papel do trecho ${t.id} no roteiro? Use o roteiro inteiro como contexto, mas classifique só este trecho. ` +
-          `O nome da pergunta não é contexto; o trecho alvo é ${t.id}.`,
+        `Qual é o papel do trecho ${trecho.id} no roteiro? Use o roteiro inteiro como contexto, mas classifique só este trecho. ` +
+          `O nome da pergunta não é contexto; o trecho alvo é ${trecho.id}.`,
         PAPEIS,
       ),
     ]),

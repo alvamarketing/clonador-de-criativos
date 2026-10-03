@@ -9,6 +9,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { t } from "@/lib/i18n"
 import { CustoReferencias } from "./custo-referencias"
 
 /** Botão discreto que abre a janelinha com o preço de cada etapa. */
@@ -26,14 +27,14 @@ export function CustoReferenciasDialog({
           className="gap-1.5 px-0 text-muted-foreground hover:text-foreground"
         >
           <CircleDollarSign />
-          Quanto cada etapa custa
+          {t("nucleo.custo.ref.titulo")}
         </Button>
       </DialogTrigger>
       <DialogContent showCloseButton={false} className="sm:max-w-3xl">
         <DialogHeader className="pr-9">
-          <DialogTitle>Quanto cada etapa custa</DialogTitle>
+          <DialogTitle>{t("nucleo.custo.ref.titulo")}</DialogTitle>
           <DialogDescription>
-            O preço de cada passo, para você saber antes de pedir.
+            {t("nucleo.custo.ref.descricao")}
           </DialogDescription>
         </DialogHeader>
         {/* O botão de fechar do componente base vem em inglês, então este é o nosso. */}
@@ -42,8 +43,8 @@ export function CustoReferenciasDialog({
             variant="ghost"
             size="icon-sm"
             className="absolute top-2 right-2"
-            title="Fechar"
-            aria-label="Fechar"
+            title={t("nucleo.comum.fechar")}
+            aria-label={t("nucleo.comum.fechar")}
           >
             <X />
           </Button>

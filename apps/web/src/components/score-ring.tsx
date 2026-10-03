@@ -1,4 +1,5 @@
 import { motion } from "motion/react"
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export function corDaNota(nota: number) {
@@ -27,8 +28,8 @@ export function ScoreRing({
       style={{ width: tamanho, height: tamanho }}
       title={
         nota === null
-          ? "Sem nota ainda: falta coletar curtidas e alcance"
-          : `Nota ${nota} de 100`
+          ? t("nucleo.nota.semNota")
+          : t("nucleo.nota.titulo", { nota })
       }
     >
       <svg width={tamanho} height={tamanho} className="-rotate-90">
@@ -37,7 +38,7 @@ export function ScoreRing({
           cy={tamanho / 2}
           r={raio}
           fill="none"
-          stroke="rgb(255 255 255 / 0.12)"
+          stroke="color-mix(in oklab, var(--foreground) 14%, transparent)"
           strokeWidth="3"
         />
         {nota !== null && (

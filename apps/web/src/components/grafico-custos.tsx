@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { idiomaAtual, localeAtual, t } from "@/lib/i18n"
 import { fmtUsdFino } from "./custo-formato"
 
 const DIAS = 14
@@ -11,8 +12,11 @@ interface Dia {
   usd: number
 }
 
-/** AAAA-MM-DD vira dd/mm sem passar por Date, para o fuso do navegador não mexer na data. */
-const curto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`
+/** AAAA-MM-DD vira dd/mm (mm/dd em inglês) sem passar por Date, para o fuso do navegador não mexer na data. */
+const curto = (dia: string) =>
+  idiomaAtual() === "en"
+    ? `${dia.slice(5, 7)}/${dia.slice(8, 10)}`
+    : `${dia.slice(8, 10)}/${dia.slice(5, 7)}`
 
 /** Os 14 dias que terminam em `fim`, com zero onde não houve gasto. O servidor conta o dia em UTC, e esta conta também. */
 function ultimosDias(fim: string, porDia: Dia[]): Dia[] {
@@ -36,10 +40,10 @@ function escala(maior: number) {
 }
 
 const rotuloEixo = (n: number) =>
-  n.toLocaleString("pt-BR", { maximumFractionDigits: n < 0.01 ? 4 : 3 })
+  n.toLocaleString(localeAtual(), { maximumFractionDigits: n < 0.01 ? 4 : 3 })
 const rotuloBarra = (n: number) =>
   n.toLocaleString(
-    "pt-BR",
+    localeAtual(),
     n >= 0.01
       ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
       : { minimumFractionDigits: 4, maximumFractionDigits: 4 }
@@ -88,8 +92,12 @@ export function GraficoCustos({
   const yDe = (v: number) => MARGEM.topo + areaA * (1 - v / teto)
   const resumo =
     total > 0 && diaMaior
-      ? `Gasto por dia nos últimos 14 dias, em dólares. Total ${fmtUsdFino(total)}. Maior dia: ${curto(diaMaior.dia)}, ${fmtUsdFino(diaMaior.usd)}.`
-      : "Gasto por dia nos últimos 14 dias, em dólares. Sem gasto no período."
+      ? t("nucleo.custo.grafico.resumo", {
+          total: fmtUsdFino(total),
+          dia: curto(diaMaior.dia),
+          valor: fmtUsdFino(diaMaior.usd),
+        })
+      : t("nucleo.custo.grafico.resumoVazio")
 
   return (
     <div className="space-y-3">
@@ -140,7 +148,16 @@ export function GraficoCustos({
               const mostrarData = (DIAS - 1 - i) % passoEixo === 0
               return (
                 <g key={d.dia}>
-                  <title>{`${curto(d.dia)}: ${d.usd > 0 ? fmtUsdFino(d.usd) : "sem gasto"}`}</title>
+                  <title>
+                    {d.usd > 0
+                      ? t("nucleo.custo.grafico.diaComGasto", {
+                          dia: curto(d.dia),
+                          valor: fmtUsdFino(d.usd),
+                        })
+                      : t("nucleo.custo.grafico.diaSemGasto", {
+                          dia: curto(d.dia),
+                        })}
+                  </title>
                   <rect
                     x={x}
                     y={MARGEM.topo}
@@ -195,10 +212,13 @@ export function GraficoCustos({
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
         {total > 0 && diaMaior
-          ? `Total nos 14 dias: ${fmtUsdFino(total)}. Maior dia: ${curto(diaMaior.dia)}, ${fmtUsdFino(diaMaior.usd)}. `
-          : "Nenhum gasto nos últimos 14 dias. "}
-        Valores do eixo em dólares (US$). A barra clara é o dia de hoje. Os dias
-        contam em horário universal (UTC): o dia vira às 21h em Brasília.
+          ? t("nucleo.custo.grafico.legendaTotal", {
+              total: fmtUsdFino(total),
+              dia: curto(diaMaior.dia),
+              valor: fmtUsdFino(diaMaior.usd),
+            })
+          : t("nucleo.custo.grafico.legendaVazio")}{" "}
+        {t("nucleo.custo.grafico.legendaFixa")}
       </p>
     </div>
   )

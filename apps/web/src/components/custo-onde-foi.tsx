@@ -2,13 +2,13 @@ import { useId, useState } from "react"
 import { ChevronDown, Coins } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
+import { t } from "@/lib/i18n"
 import type { CustosResposta } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import {
   fmtUsdFino,
   nomeOperacao,
   nomeProvedor,
-  plural,
   valorDe,
 } from "./custo-formato"
 
@@ -16,7 +16,7 @@ function Barra({ pct, fina = false }: { pct: number; fina?: boolean }) {
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-full bg-white/[0.06]",
+        "overflow-hidden rounded-full bg-foreground/[0.08]",
         fina ? "h-1.5" : "h-2"
       )}
       aria-hidden
@@ -43,8 +43,8 @@ export function OndeFoi({ dados }: { dados: CustosResposta }) {
     return (
       <EmptyState
         icone={<Coins className="size-5" />}
-        titulo="Nada gasto ainda"
-        texto="Quando você pedir uma análise ou autorizar uma geração, o gasto aparece aqui, separado por serviço."
+        titulo={t("nucleo.custo.ondeFoi.vazioTitulo")}
+        texto={t("nucleo.custo.ondeFoi.vazioTexto")}
       />
     )
   }
@@ -67,7 +67,7 @@ export function OndeFoi({ dados }: { dados: CustosResposta }) {
                     {nomeProvedor(p.provedor)}
                   </h3>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    {plural(p.chamadas, "chamada", "chamadas")}
+                    {t("nucleo.custo.ondeFoi.chamadas", { count: p.chamadas })}
                   </p>
                 </div>
                 <p className="shrink-0 font-medium tabular-nums">
@@ -83,13 +83,13 @@ export function OndeFoi({ dados }: { dados: CustosResposta }) {
                         <span className="min-w-0">
                           {nomeOperacao(o.operacao)}
                           <span className="ml-2 text-xs text-muted-foreground tabular-nums">
-                            {plural(o.chamadas, "chamada", "chamadas")}
+                            {t("nucleo.custo.ondeFoi.chamadas", { count: o.chamadas })}
                           </span>
                         </span>
                         <span className="shrink-0 text-muted-foreground tabular-nums">
                           {o.usd > 0 || p.creditos === 0
                             ? fmtUsdFino(o.usd)
-                            : "em créditos"}
+                            : t("nucleo.custo.ondeFoi.emCreditos")}
                         </span>
                       </div>
                       <Barra pct={largura(o.usd)} fina />
@@ -112,12 +112,12 @@ export function OndeFoi({ dados }: { dados: CustosResposta }) {
           <ChevronDown
             className={cn("transition-transform", aberto && "rotate-180")}
           />
-          {aberto ? "Esconder detalhes" : "Ver detalhes"}
+          {aberto
+            ? t("nucleo.custo.ondeFoi.esconder")
+            : t("nucleo.custo.ondeFoi.ver")}
         </Button>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Cada valor foi registrado no momento da chamada, com o que o serviço
-          informou. Se o Apify ainda não tinha fechado a conta, o app anota uma
-          estimativa um pouco mais alta no lugar.
+          {t("nucleo.custo.ondeFoi.nota")}
         </p>
       </div>
     </div>

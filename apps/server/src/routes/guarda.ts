@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono"
+import { t } from "../i18n"
 
 const LOCAIS = new Set(["localhost", "127.0.0.1", "[::1]"])
 const extras = (process.env.HOSTS_PERMITIDOS ?? "").split(",").map((h) => h.trim()).filter(Boolean)
@@ -11,7 +12,7 @@ const permitido = (host: string) => LOCAIS.has(host) || extras.includes(host)
  */
 export const guardaLocal: MiddlewareHandler = async (c, next) => {
   const host = (c.req.header("host") ?? "").replace(/:\d+$/, "")
-  if (!permitido(host)) return c.json({ erro: "endereço não permitido" }, 403)
+  if (!permitido(host)) return c.json({ erro: t("nucleo.guarda.enderecoNaoPermitido") }, 403)
   const origem = c.req.header("origin")
   if (origem) {
     let hostOrigem = ""
@@ -19,9 +20,9 @@ export const guardaLocal: MiddlewareHandler = async (c, next) => {
       hostOrigem = new URL(origem).hostname
       if (hostOrigem.includes(":")) hostOrigem = `[${hostOrigem}]`
     } catch {
-      return c.json({ erro: "origem inválida" }, 403)
+      return c.json({ erro: t("nucleo.guarda.origemInvalida") }, 403)
     }
-    if (!permitido(hostOrigem)) return c.json({ erro: "origem não permitida" }, 403)
+    if (!permitido(hostOrigem)) return c.json({ erro: t("nucleo.guarda.origemNaoPermitida") }, 403)
   }
   await next()
 }

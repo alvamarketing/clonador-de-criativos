@@ -1,0 +1,47 @@
+{
+  "id": "pesquisa",
+  "nome": "Pesquisa",
+  "versao": "1.0.0",
+  "depende": [],
+  "descricao": "Espie concorrentes e perfis: anúncios da Meta Ad Library, concorrentes por site e perfis orgânicos do Instagram, com leitura por IA e padrões do que funciona.",
+  "base": true,
+  "chaves": [
+    "OpenRouter",
+    "Apify",
+    "Jev (opcional)"
+  ],
+  "telas": [
+    "Novo pedido",
+    "Anúncios",
+    "Concorrentes",
+    "Orgânico"
+  ],
+  "preenche": [
+    "cabecalho",
+    "menu-rodape"
+  ],
+  "oferece": [
+    "pesquisa:clonar",
+    "pesquisa:novo-pedido-marca"
+  ],
+  "traducoes": {
+    "en": {
+      "descricao": "Spy on competitors and profiles: ads from the Meta Ad Library, competitors by website and organic Instagram profiles, read by AI, with the patterns that work.",
+      "telas": [
+        "New request",
+        "Ads",
+        "Competitors",
+        "Organic"
+      ]
+    },
+    "es": {
+      "descricao": "Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores por sitio web y perfiles orgánicos de Instagram, leídos por IA, con los patrones que funcionan.",
+      "telas": [
+        "Nuevo pedido",
+        "Anuncios",
+        "Competidores",
+        "Orgánico"
+      ]
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { and, eq, lte, sql } from "drizzle-orm"
 import { db, ESPACO_PADRAO } from "./db"
+import { t } from "./i18n"
 import { tarefas } from "./db/schema"
 
 export type Tarefa = typeof tarefas.$inferSelect
@@ -68,7 +69,7 @@ export async function recuperarTravadas() {
 async function executar(tarefa: Tarefa, handlers: Record<string, Handler>) {
   const handler = handlers[tarefa.tipo]
   try {
-    if (!handler) throw new Error(`tipo de tarefa desconhecido: ${tarefa.tipo}`)
+    if (!handler) throw new Error(t("nucleo.fila.tipoDesconhecido", { tipo: tarefa.tipo }))
     await handler(tarefa)
     await db
       .update(tarefas)

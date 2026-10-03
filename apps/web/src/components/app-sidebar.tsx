@@ -1,14 +1,5 @@
 import { NavLink, useLocation } from "react-router"
-import {
-  CirclePlus,
-  Coins,
-  Images,
-  Megaphone,
-  Radar,
-  Settings,
-  Sprout,
-  WandSparkles,
-} from "lucide-react"
+import { Coins, Settings } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -20,98 +11,115 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { usePerfis } from "@/lib/queries"
-import { Logo } from "./logo"
+import {
+  Encaixe,
+  MODULOS,
+  temEncaixe,
+  type ItemDeMenu,
+} from "@/registro-modulos"
+import { t } from "@/lib/i18n"
+import { useAparencia } from "./aparencia-provider"
+import { MarcaLogo } from "./marca"
 
-const GRUPOS = [
-  {
-    rotulo: "Pesquisar",
+interface Grupo {
+  rotulo: string
+  ordem: number
+  itens: ItemDeMenu[]
+}
+
+/** O menu nasce dos módulos instalados: cada um traz seus itens, o núcleo só acrescenta Ajustes. */
+function montarMenu() {
+  const itensMenu = MODULOS.flatMap((m) => m.menu)
+  const destaques = itensMenu.filter((i) => i.destaque || !i.grupo)
+  const grupos = new Map<string, Grupo>()
+  for (const i of itensMenu) {
+    if (i.destaque || !i.grupo) continue
+    const g = grupos.get(i.grupo) ?? {
+      rotulo: i.grupo,
+      ordem: i.ordemGrupo ?? 50,
+      itens: [],
+    }
+    g.itens.push(i)
+    grupos.set(i.grupo, g)
+  }
+  const ajustes: Grupo = {
+    rotulo: "nucleo.menu.ajustes",
+    ordem: 1000,
     itens: [
-      { para: "/anuncios", texto: "Anúncios", icone: Megaphone },
-      { para: "/concorrentes", texto: "Concorrentes", icone: Radar },
-      {
-        para: "/organico",
-        texto: "Orgânico",
-        icone: Sprout,
-        tambem: "/perfil",
-      },
+      { para: "/custos", texto: "nucleo.menu.custos", icone: Coins },
+      { para: "/config", texto: "nucleo.menu.configuracoes", icone: Settings },
     ],
-  },
-  {
-    rotulo: "Criar",
-    itens: [
-      {
-        para: "/criativos",
-        texto: "Criativos",
-        icone: WandSparkles,
-        tambem: "/clonar",
-      },
-      { para: "/marcas", texto: "Marcas e materiais", icone: Images },
-    ],
-  },
-  {
-    rotulo: "Ajustes",
-    itens: [
-      { para: "/custos", texto: "Custos", icone: Coins },
-      { para: "/config", texto: "Configurações", icone: Settings },
-    ],
-  },
-]
+  }
+  return {
+    destaques,
+    grupos: [...grupos.values(), ajustes].sort((a, b) => a.ordem - b.ordem),
+  }
+}
+
+/** O ícone do item aberto ganha a cor do produto, e os outros ficam neutros. */
+const CLASSE_ICONE_ATIVO = "[&_svg]:transition-colors data-[active=true]:[&_svg]:text-brand-soft"
+
+const MENU = montarMenu()
+const TEM_RODAPE = temEncaixe("menu-rodape")
 
 export function AppSidebar() {
   const { pathname } = useLocation()
-  const { data } = usePerfis()
-  const ativo = (para: string, tambem?: string) =>
-    pathname === para ||
-    pathname.startsWith(`${para}/`) ||
-    (tambem !== undefined && pathname.startsWith(tambem))
+  const { nome } = useAparencia()
+  const ativo = ({ para, tambem }: ItemDeMenu) =>
+    para === "/"
+      ? pathname === "/"
+      : pathname === para ||
+        pathname.startsWith(`${para}/`) ||
+        (tambem !== undefined && pathname.startsWith(tambem))
 
   // Recolhido, o menu vira uma faixa estreita só com os ícones; o nome da página aparece numa dica ao passar o mouse.
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="px-4 py-5 group-data-[collapsible=icon]:px-2">
         <div className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center">
-          <Logo />
-          <span className="text-[17px] font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
-            Clonador
+          <MarcaLogo />
+          <span className="truncate text-[17px] font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+            {nome}
           </span>
         </div>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                asChild
-                tooltip="Novo pedido"
-                isActive={pathname === "/"}
-                className="bg-brand/15 font-medium text-foreground hover:bg-brand/25"
-              >
-                <NavLink to="/">
-                  <CirclePlus />
-                  <span>Novo pedido</span>
-                </NavLink>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
-        {GRUPOS.map((g) => (
+        {MENU.destaques.length > 0 && (
+          <SidebarGroup>
+            <SidebarMenu>
+              {MENU.destaques.map((i) => (
+                <SidebarMenuItem key={i.para}>
+                  <SidebarMenuButton
+                    asChild
+                    tooltip={t(i.texto)}
+                    isActive={ativo(i)}
+                    className={CLASSE_ICONE_ATIVO + " bg-brand/15 font-medium text-foreground hover:bg-brand/25"}
+                  >
+                    <NavLink to={i.para}>
+                      <i.icone />
+                      <span>{t(i.texto)}</span>
+                    </NavLink>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
+        {MENU.grupos.map((g) => (
           <SidebarGroup key={g.rotulo}>
-            <SidebarGroupLabel>{g.rotulo}</SidebarGroupLabel>
+            <SidebarGroupLabel>{t(g.rotulo)}</SidebarGroupLabel>
             <SidebarMenu>
               {g.itens.map((i) => (
                 <SidebarMenuItem key={i.para}>
                   <SidebarMenuButton
                     asChild
-                    tooltip={i.texto}
-                    isActive={ativo(
-                      i.para,
-                      "tambem" in i ? i.tambem : undefined
-                    )}
+                    tooltip={t(i.texto)}
+                    isActive={ativo(i)}
+                    className={CLASSE_ICONE_ATIVO}
                   >
                     <NavLink to={i.para}>
                       <i.icone />
-                      <span>{i.texto}</span>
+                      <span>{t(i.texto)}</span>
                     </NavLink>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -120,16 +128,9 @@ export function AppSidebar() {
           </SidebarGroup>
         ))}
       </SidebarContent>
-      {data?.modoDemo && (
+      {TEM_RODAPE && (
         <SidebarFooter className="p-3 group-data-[collapsible=icon]:hidden">
-          <div className="rounded-lg border bg-accent/40 p-3 text-xs leading-relaxed text-muted-foreground">
-            <p className="mb-1 font-medium text-foreground">
-              Modo demonstração
-            </p>
-            {data.servidorFora
-              ? "O servidor está desligado. Você está vendo perfis fictícios."
-              : "Você ainda não tem perfis analisados. No Orgânico, os perfis são fictícios."}
-          </div>
+          <Encaixe nome="menu-rodape" props={{}} />
         </SidebarFooter>
       )}
     </Sidebar>

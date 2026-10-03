@@ -1,7 +1,7 @@
 {
   "name": "clonador-de-criativos",
   "private": true,
-  "version": "0.0.1",
+  "version": "1.0.0",
   "type": "module",
   "packageManager": "pnpm@11.21.0",
   "engines": {
@@ -15,6 +15,9 @@
     "build": "pnpm --filter web build",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "modulo": "pnpm --filter server exec tsx src/scripts/modulo/index.ts",
+    "pacotes": "pnpm --filter server exec tsx src/scripts/modulo/index.ts empacotar",
+    "pacotes:testar": "pnpm --filter server exec tsx src/scripts/modulo/testar-instalacao.ts"
   }
 }

@@ -1,9 +1,7 @@
-import { readFile, stat } from "node:fs/promises"
 import { config } from "../config"
-import { tipoDaImagem } from "../imagem"
+import { t } from "../i18n"
 import { ErroTemporario } from "../queue"
 import { obterSegredo } from "../segredos"
-import { interpretarLeitura, PROMPT_LEITURA, PROMPT_LEITURA_IMAGEM, type Leitura } from "./leitura"
 
 /** Dólares por 1 milhão de tokens (entrada, saída). Só vale quando a resposta não traz o custo real. */
 export const PRECOS: Record<string, { entrada: number; saida: number }> = {
@@ -13,7 +11,7 @@ const MODELO_PADRAO = "google/gemini-3.5-flash-lite"
 
 export function calcularCusto(modelo: string, tokensEntrada: number, tokensSaida: number) {
   const preco = PRECOS[modelo]
-  if (!preco) throw new Error(`modelo sem preço cadastrado: ${modelo}`)
+  if (!preco) throw new Error(t("nucleo.openrouter.modeloSemPreco", { modelo }))
   return (tokensEntrada / 1e6) * preco.entrada + (tokensSaida / 1e6) * preco.saida
 }
 
@@ -42,7 +40,7 @@ interface RespostaChat {
   error?: { code?: number | string; message?: string }
 }
 
-type Conteudo = Record<string, unknown>
+export type Conteudo = Record<string, unknown>
 
 async function falhaHttp(resposta: Response): Promise<never> {
   const texto = await resposta.text()
@@ -53,12 +51,12 @@ async function falhaHttp(resposta: Response): Promise<never> {
   } catch {
     // corpo que não é JSON: fica o começo do texto
   }
-  if (resposta.status === 401) throw new Error("O OpenRouter não aceitou a chave. Confira em Configurações.")
-  if (resposta.status === 402) {
-    throw new Error("O OpenRouter está sem créditos. Adicione saldo em openrouter.ai/credits ou escolha outra opção.")
+  if (resposta.status === 401) throw new Error(t("nucleo.openrouter.naoAceitouChave"))
+  if (resposta.status === 402) throw new Error(t("nucleo.openrouter.semCreditos"))
+  if (TEMPORARIOS.has(resposta.status)) {
+    throw new ErroTemporario(t("nucleo.provedor.indisponivel", { servico: "OpenRouter", status: resposta.status }))
   }
-  if (TEMPORARIOS.has(resposta.status)) throw new ErroTemporario(`OpenRouter indisponível no momento (HTTP ${resposta.status})`)
-  throw new Error(`O OpenRouter respondeu HTTP ${resposta.status}: ${detalhe}`)
+  throw new Error(t("nucleo.openrouter.respostaHttp", { status: resposta.status, detalhe }))
 }
 
 /** O OpenRouter às vezes devolve 200 com o erro do provedor dentro do corpo. */
@@ -66,16 +64,16 @@ function conferirCorpo(dados: RespostaChat) {
   const erro = dados.error ?? dados.choices?.[0]?.error
   if (!erro) return
   const codigo = Number(erro.code)
-  const mensagem = String(erro.message ?? "erro sem detalhe").slice(0, 300)
-  if (TEMPORARIOS.has(codigo)) throw new ErroTemporario(`OpenRouter indisponível no momento (HTTP ${codigo})`)
-  if (codigo === 402) throw new Error("O OpenRouter está sem créditos. Adicione saldo em openrouter.ai/credits ou escolha outra opção.")
-  throw new Error(`O OpenRouter recusou o pedido: ${mensagem}`)
+  const mensagem = String(erro.message ?? t("nucleo.openrouter.erroSemDetalhe")).slice(0, 300)
+  if (TEMPORARIOS.has(codigo)) throw new ErroTemporario(t("nucleo.provedor.indisponivel", { servico: "OpenRouter", status: codigo }))
+  if (codigo === 402) throw new Error(t("nucleo.openrouter.semCreditos"))
+  throw new Error(t("nucleo.openrouter.recusouPedido", { motivo: mensagem }))
 }
 
 /** Uma conversa com o modelo. Todas as chamadas do app passam por aqui: chave, erros e custo ficam num lugar só. */
 export async function conversar(corpo: Record<string, unknown>): Promise<RespostaChat> {
   const chave = await obterSegredo("openrouter")
-  if (!chave) throw new Error("A chave do OpenRouter não está configurada")
+  if (!chave) throw new Error(t("nucleo.provedor.semChave", { servico: "OpenRouter" }))
   let resposta: Response
   try {
     resposta = await fetch(`${config.openrouter.base}/chat/completions`, {
@@ -85,7 +83,7 @@ export async function conversar(corpo: Record<string, unknown>): Promise<Respost
       signal: AbortSignal.timeout(300_000),
     })
   } catch {
-    throw new ErroTemporario("Não consegui falar com o OpenRouter agora")
+    throw new ErroTemporario(t("nucleo.openrouter.semConexaoAgora"))
   }
   if (!resposta.ok) await falhaHttp(resposta)
   const dados = (await resposta.json()) as RespostaChat
@@ -97,16 +95,8 @@ function textoDe(dados: RespostaChat) {
   return dados.choices?.[0]?.message?.content ?? ""
 }
 
-export interface ResultadoLeitura {
-  leitura: Leitura
-  modelo: string
-  tokensEntrada: number
-  tokensSaida: number
-  usd: number
-}
-
 /** Pede ao modelo uma resposta em JSON. `reasoning` baixo: a leitura não precisa de raciocínio longo. */
-async function pedirJson(conteudo: Conteudo[]) {
+export async function pedirJson(conteudo: Conteudo[]) {
   const modelo = config.openrouter.modeloLeitura
   const dados = await conversar({
     model: modelo,
@@ -121,57 +111,6 @@ async function pedirJson(conteudo: Conteudo[]) {
     tokensSaida: dados.usage?.completion_tokens ?? 0,
     usd: custoDe(dados.usage, modelo),
   }
-}
-
-async function lerConteudo(conteudo: Conteudo[]): Promise<ResultadoLeitura> {
-  const { texto, ...medidas } = await pedirJson(conteudo)
-  const interpretada = interpretarLeitura(texto)
-  if (!interpretada.ok) throw new ErroTemporario(interpretada.erro)
-  return { leitura: interpretada.leitura, ...medidas }
-}
-
-/** O vídeo vai dentro do pedido, em base64 (cresce cerca de um terço). Acima disso o envio direto é recusado. */
-export const MAX_BYTES_VIDEO = 14 * 1024 * 1024
-
-/** Envia o vídeo inteiro e devolve fala, texto na tela, descrição visual e anatomia. */
-export async function lerVideo(caminho: string): Promise<ResultadoLeitura> {
-  const { size } = await stat(caminho)
-  if (size > MAX_BYTES_VIDEO) {
-    const mb = (size / 1024 / 1024).toFixed(1)
-    throw new Error(`O vídeo tem ${mb} MB e passa do limite de ${MAX_BYTES_VIDEO / 1024 / 1024} MB para envio direto ao OpenRouter.`)
-  }
-  const bytes = await readFile(caminho)
-  return lerConteudo([
-    { type: "video_url", video_url: { url: `data:video/mp4;base64,${bytes.toString("base64")}` } },
-    { type: "text", text: PROMPT_LEITURA },
-  ])
-}
-
-/** Teto das imagens embutidas no mesmo pedido. */
-const MAX_BYTES_IMAGENS = 12 * 1024 * 1024
-
-/**
- * Lê uma imagem ou as lâminas de um carrossel, em ordem. As imagens vão dentro do próprio pedido.
- * Se somarem mais que o limite, as últimas lâminas ficam de fora.
- */
-export async function lerImagens(caminhos: string[]): Promise<ResultadoLeitura & { lidas: number }> {
-  const conteudo: Conteudo[] = []
-  let lidas = 0
-  let total = 0
-  for (const [i, caminho] of caminhos.entries()) {
-    const { size } = await stat(caminho)
-    if (total + size > MAX_BYTES_IMAGENS) break
-    const bytes = await readFile(caminho)
-    const tipo = tipoDaImagem(bytes)
-    if (!tipo) throw new Error(`o arquivo ${i + 1} não é uma imagem reconhecida`)
-    total += size
-    lidas++
-    conteudo.push({ type: "text", text: caminhos.length > 1 ? `Lâmina ${lidas}:` : "Imagem:" })
-    conteudo.push({ type: "image_url", image_url: { url: `data:${tipo};base64,${bytes.toString("base64")}` } })
-  }
-  if (lidas === 0) throw new Error("nenhuma imagem para ler")
-  conteudo.push({ type: "text", text: PROMPT_LEITURA_IMAGEM })
-  return { ...(await lerConteudo(conteudo)), lidas }
 }
 
 export interface RespostaTexto {
@@ -218,5 +157,6 @@ export async function gerarImagem(opcoes: { modelo: string; conteudo: Conteudo[]
   }
   const motivo = escolha?.finish_reason && !["stop", "STOP"].includes(escolha.finish_reason) ? ` (${escolha.finish_reason})` : ""
   const conversa = (escolha?.message?.content ?? "").trim().slice(0, 200)
-  throw new Error(`O modelo não devolveu imagem${motivo}.${conversa ? ` Ele respondeu: ${conversa}` : ""}`)
+  if (conversa) throw new Error(t("nucleo.openrouter.semImagemResposta", { motivo, conversa }))
+  throw new Error(t("nucleo.openrouter.semImagem", { motivo }))
 }

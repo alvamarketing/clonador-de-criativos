@@ -10,6 +10,23 @@
       content="Estude o que funciona nos perfis e anúncios da concorrência e use isso para criar os seus."
     />
     <title>Clonador</title>
+    <script>
+      // Antes da primeira pintura: aplica o tema, a cor de destaque e o nome já guardados, para a tela não piscar.
+      ;(function () {
+        try {
+          var d = document.documentElement
+          var tema = localStorage.getItem("clonador-tema") || "dark"
+          var escuro = tema === "dark" || (tema === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
+          d.classList.add(escuro ? "dark" : "light")
+          var m = JSON.parse(localStorage.getItem("clonador-marca") || "null")
+          if (m && typeof m.nome === "string") document.title = m.nome
+          if (m && /^#[0-9a-f]{6}$/i.test(m.cor || "")) {
+            d.style.setProperty("--brand", m.cor)
+            if (/^#[0-9a-f]{6}$/i.test(m.sobre || "")) d.style.setProperty("--on-brand", m.sobre)
+          }
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

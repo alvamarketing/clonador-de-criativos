@@ -9,6 +9,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { fmtUsd } from "@/lib/analise"
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export interface LinhaDeCusto {
@@ -43,8 +44,8 @@ export function DetalheDoCusto({
       <DialogTrigger asChild>
         <button
           type="button"
-          title="Ver como o custo é calculado"
-          aria-label="Ver como o custo é calculado"
+          title={t("nucleo.custo.detalhe.abrir")}
+          aria-label={t("nucleo.custo.detalhe.abrir")}
           className="inline-grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <CircleDollarSign className="size-4" aria-hidden />
@@ -52,10 +53,9 @@ export function DetalheDoCusto({
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Como o custo é calculado</DialogTitle>
+          <DialogTitle>{t("nucleo.custo.detalhe.titulo")}</DialogTitle>
           <DialogDescription>
-            É uma estimativa. O valor real aparece em Custos, depois que o app
-            gasta.
+            {t("nucleo.custo.detalhe.descricao")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5 rounded-lg border bg-accent/40 p-3 text-sm">
@@ -66,7 +66,7 @@ export function DetalheDoCusto({
             </div>
           ))}
           <div className="flex justify-between gap-3 border-t pt-1.5 font-medium">
-            <span>Estimativa total</span>
+            <span>{t("nucleo.custo.detalhe.estimativaTotal")}</span>
             <span className="tabular-nums">{fmtUsd(totalUsd)}</span>
           </div>
         </div>
@@ -75,19 +75,21 @@ export function DetalheDoCusto({
         </p>
         <div className="space-y-1.5">
           <p className="text-xs text-muted-foreground">
-            Hoje o app já gastou {fmtUsd(hojeUsd)} do limite de{" "}
-            {fmtUsd(orcamentoUsdDia)} por dia.
+            {t("nucleo.custo.detalhe.gastoHoje", {
+              gasto: fmtUsd(hojeUsd),
+              limite: fmtUsd(orcamentoUsdDia),
+            })}
             {passaDoDia && (
               <b className="font-medium text-foreground">
                 {" "}
-                Este pedido passa do limite.
+                {t("nucleo.custo.detalhe.passaDoLimite")}
               </b>
             )}
           </p>
           <div
             className="flex h-2 overflow-hidden rounded-full bg-accent"
             role="img"
-            aria-label="Uso do limite do dia, com este pedido"
+            aria-label={t("nucleo.custo.detalhe.usoDoLimite")}
           >
             <i
               className="block h-full bg-muted-foreground/60"
@@ -105,7 +107,7 @@ export function DetalheDoCusto({
             to="/custos"
             className="inline-block text-xs text-brand-soft underline-offset-4 hover:underline"
           >
-            Mudar o limite do dia, em Custos
+            {t("nucleo.custo.detalhe.mudarLimite")}
           </Link>
         </div>
       </DialogContent>
@@ -126,7 +128,7 @@ export function CustoCompacto({ desatualizado, ...detalhe }: Props) {
       )}
       aria-busy={desatualizado}
     >
-      <span>Custo estimado</span>
+      <span>{t("nucleo.custo.detalhe.custoEstimado")}</span>
       <b className="font-semibold text-foreground tabular-nums">
         {fmtUsd(detalhe.totalUsd)}
       </b>

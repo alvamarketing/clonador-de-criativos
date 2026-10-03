@@ -11,6 +11,7 @@ import { GraficoCustos } from "@/components/grafico-custos"
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { t } from "@/lib/i18n"
 import { useCustos } from "@/lib/queries"
 import type { CustosResposta } from "@/lib/types"
 
@@ -57,25 +58,31 @@ function Conteudo({ dados }: { dados: CustosResposta }) {
         animate="visivel"
       >
         <CartaoHoje hojeUsd={dados.hojeUsd} orcamento={dados.orcamentoUsdDia} />
-        <StatCard rotulo="Este mês" detalhe="Desde o primeiro dia do mês">
+        <StatCard
+          rotulo={t("nucleo.paginaCustos.mes")}
+          detalhe={t("nucleo.paginaCustos.mesDetalhe")}
+        >
           <CountUp valor={dados.mesUsd} formatar={fmtUsdFino} />
         </StatCard>
       </motion.div>
 
-      <Secao titulo="Gasto por dia (últimos 14 dias)">
+      <Secao titulo={t("nucleo.paginaCustos.porDia")}>
         <div className="surface p-4 sm:p-5">
           <GraficoCustos porDia={dados.porDia} hoje={hoje} />
         </div>
       </Secao>
 
       <Secao
-        titulo="Onde o dinheiro foi"
-        descricao="Total por serviço, desde o início."
+        titulo={t("nucleo.paginaCustos.ondeFoi")}
+        descricao={t("nucleo.paginaCustos.ondeFoiDescricao")}
       >
         <OndeFoi dados={visiveis} />
       </Secao>
 
-      <Secao titulo="Últimos gastos" descricao="Com o horário da sua tela.">
+      <Secao
+        titulo={t("nucleo.paginaCustos.ultimos")}
+        descricao={t("nucleo.paginaCustos.ultimosDescricao")}
+      >
         <UltimosGastos recentes={visiveis.recentes} />
       </Secao>
     </>
@@ -100,9 +107,9 @@ export function CustosPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Ajustes"
-        titulo="Quanto o app já gastou"
-        descricao="O app só gasta quando você pede uma análise ou autoriza uma geração."
+        eyebrow={t("nucleo.menu.ajustes")}
+        titulo={t("nucleo.paginaCustos.titulo")}
+        descricao={t("nucleo.paginaCustos.descricao")}
         acao={
           data && (
             <CustoReferenciasDialog orcamentoUsdDia={data.orcamentoUsdDia} />

@@ -8,8 +8,7 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:gerar": "drizzle-kit generate",
-    "importar-local": "tsx src/scripts/importar-local.ts",
+    "importar-local": "tsx src/modulos/pesquisa/scripts/importar-local.ts",
     "semear-teste": "tsx src/scripts/semear-teste.ts"
   },
   "dependencies": {
@@ -22,7 +21,6 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.0",
-    "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^5.0.3"

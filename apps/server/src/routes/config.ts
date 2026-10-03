@@ -1,7 +1,8 @@
 import { zValidator } from "@hono/zod-validator"
 import { Hono } from "hono"
 import { z } from "zod"
-import { enfileirarClassificacoesPendentes } from "../jobs/classificar-publicacao"
+import { t } from "../i18n"
+import { executarGanchos } from "../servicos"
 import { clienteIziConfigurado, enderecoPermitido } from "../providers/izi"
 import { guardarSegredo, NOMES_PROVEDORES, removerSegredo, statusSegredos } from "../segredos"
 import { validarChave } from "../validacao"
@@ -23,19 +24,20 @@ configuracoes.put(
   "/:provedor",
   zValidator("param", parametro),
   // Resposta de erro genérica de propósito: a mensagem padrão de validação poderia repetir o que foi enviado.
-  zValidator("json", corpo, (r, c) => (r.success ? undefined : c.json({ erro: "Cole a chave completa." }, 400))),
+  zValidator("json", corpo, (r, c) => (r.success ? undefined : c.json({ erro: t("nucleo.config.chaveCompleta") }, 400))),
   async (c) => {
     const { provedor } = c.req.valid("param")
     const { valor, endereco } = c.req.valid("json")
     if (provedor === "izi" && endereco && !enderecoPermitido(endereco)) {
-      return c.json({ erro: "O endereço do izi precisa começar com https://." }, 400)
+      return c.json({ erro: t("nucleo.izi.enderecoHttps") }, 400)
     }
     const teste = await validarChave(provedor, valor, endereco)
     if (!teste.ok) return c.json({ erro: teste.motivo }, teste.temporario ? 502 : 422)
     await guardarSegredo(provedor, valor)
     if (provedor === "izi" && endereco) await guardarSegredo("izi_endereco", endereco)
-    // Com o Jev recém-configurado, o que já foi lido passa a ser classificado.
-    const classificacoesNaFila = provedor === "jev" ? await enfileirarClassificacoesPendentes() : 0
+    // Quem se interessa pela chave nova (a Pesquisa, com o Jev) reage pelo gancho. O que já foi lido passa a ser classificado.
+    const reacoes = await executarGanchos("chave.salva", provedor)
+    const classificacoesNaFila = reacoes.reduce((soma, r) => soma + (r?.classificacoesNaFila ?? 0), 0)
     return c.json({ ok: true, provedor, configurada: true, fonte: "app", classificacoesNaFila })
   },
 )
@@ -61,6 +63,6 @@ configuracoes.get("/izi/saldo", async (c) => {
       limitePorExecucao: r.limits?.per_run ?? null,
     })
   } catch (e) {
-    return c.json({ erro: e instanceof Error ? e.message : "Não consegui consultar o saldo." }, 502)
+    return c.json({ erro: e instanceof Error ? e.message : t("nucleo.config.saldoFalhou") }, 502)
   }
 })

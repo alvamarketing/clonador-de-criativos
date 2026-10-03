@@ -10,23 +10,32 @@ import { Check, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
+import { t } from "@/lib/i18n"
 import { useAjustes } from "@/lib/queries"
 import { fmtLimite } from "./custo-formato"
+import { Trans } from "./trans"
 
 type Leitura = { ok: true; valor: number } | { ok: false; erro: string }
 
 /** Lê o que a pessoa digitou. O servidor guarda centavos, então o valor já sai arredondado. */
 function lerLimite(texto: string, minimo: number, maximo: number): Leitura {
   const limpo = texto.trim().replace(",", ".")
-  if (limpo === "") return { ok: false, erro: "Digite um valor em dólar." }
+  if (limpo === "")
+    return { ok: false, erro: t("nucleo.custo.limite.erroVazio") }
   const n = Number(limpo)
   if (!Number.isFinite(n))
-    return { ok: false, erro: "Digite só números, por exemplo 2 ou 2,5." }
+    return { ok: false, erro: t("nucleo.custo.limite.erroNumero") }
   const valor = Math.round(n * 100) / 100
   if (valor < minimo)
-    return { ok: false, erro: `O mínimo é ${fmtLimite(minimo)}.` }
+    return {
+      ok: false,
+      erro: t("nucleo.custo.limite.minimo", { valor: fmtLimite(minimo) }),
+    }
   if (valor > maximo)
-    return { ok: false, erro: `O máximo é ${fmtLimite(maximo)}.` }
+    return {
+      ok: false,
+      erro: t("nucleo.custo.limite.maximo", { valor: fmtLimite(maximo) }),
+    }
   return { ok: true, valor }
 }
 
@@ -74,8 +83,8 @@ export function LimiteDoDia({
   // A confirmação some sozinha.
   useEffect(() => {
     if (!salvo) return
-    const t = window.setTimeout(() => setSalvo(false), 6000)
-    return () => window.clearTimeout(t)
+    const espera = window.setTimeout(() => setSalvo(false), 6000)
+    return () => window.clearTimeout(espera)
   }, [salvo])
 
   function abrir() {
@@ -97,14 +106,14 @@ export function LimiteDoDia({
     return (
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="text-sm text-muted-foreground">
-          Não consegui abrir o ajuste do limite.
+          {t("nucleo.custo.limite.erroAbrir")}
         </p>
         <Button
           variant="ghost"
           size="sm"
           onClick={() => void ajustes.refetch()}
         >
-          Tentar de novo
+          {t("nucleo.comum.tentarDeNovo")}
         </Button>
       </div>
     )
@@ -133,7 +142,7 @@ export function LimiteDoDia({
         className="space-y-2"
       >
         <label htmlFor="limite-dia" className="text-sm">
-          Novo limite do dia, em dólar
+          {t("nucleo.custo.limite.rotulo")}
         </label>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-36">
@@ -141,7 +150,7 @@ export function LimiteDoDia({
               aria-hidden
               className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground"
             >
-              US$
+              {t("nucleo.custo.simboloUsd")}
             </span>
             <Input
               id="limite-dia"
@@ -166,7 +175,9 @@ export function LimiteDoDia({
             />
           </div>
           <Button type="submit" disabled={salvar.isPending}>
-            {salvar.isPending ? "Salvando…" : "Salvar"}
+            {salvar.isPending
+              ? t("nucleo.custo.limite.salvando")
+              : t("nucleo.comum.salvar")}
           </Button>
           <Button
             type="button"
@@ -174,12 +185,14 @@ export function LimiteDoDia({
             onClick={fechar}
             disabled={salvar.isPending}
           >
-            Cancelar
+            {t("nucleo.comum.cancelar")}
           </Button>
         </div>
         <p id="limite-dia-dica" className="text-xs text-muted-foreground">
-          De {fmtLimite(dados.minimo)} a {fmtLimite(dados.maximo)}. Vale na
-          hora.
+          {t("nucleo.custo.limite.faixa", {
+            minimo: fmtLimite(dados.minimo),
+            maximo: fmtLimite(dados.maximo),
+          })}
         </p>
         {erro && (
           <p
@@ -198,18 +211,17 @@ export function LimiteDoDia({
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="text-sm">
-          Limite do dia:{" "}
-          <span className="font-medium tabular-nums">
-            {fmtLimite(orcamento)}
-          </span>
+          <Trans
+            chave="nucleo.custo.limite.atual"
+            params={{ valor: fmtLimite(orcamento) }}
+            componentes={{ destaque: <span className="font-medium tabular-nums" /> }}
+          />
           {dados && (
             <span className="text-xs text-muted-foreground">
               {" "}
-              (
               {dados.origem === "app"
-                ? "definido por você"
-                : "valor padrão do servidor"}
-              )
+                ? t("nucleo.custo.limite.origemApp")
+                : t("nucleo.custo.limite.origemServidor")}
             </span>
           )}
         </p>
@@ -219,10 +231,10 @@ export function LimiteDoDia({
           size="sm"
           onClick={abrir}
           disabled={!dados}
-          title="Mudar o limite de gasto por dia"
+          title={t("nucleo.custo.limite.mudarTitulo")}
         >
           <Pencil />
-          Mudar limite
+          {t("nucleo.custo.limite.mudar")}
         </Button>
       </div>
       {salvo && (
@@ -231,11 +243,11 @@ export function LimiteDoDia({
           className="flex items-center gap-1.5 text-xs font-medium text-ok"
         >
           <Check className="size-3.5" />
-          Limite salvo. Vale na hora.
+          {t("nucleo.custo.limite.salvo")}
         </p>
       )}
       <p className="text-xs leading-relaxed text-muted-foreground">
-        O dia conta em horário universal (UTC) e vira às 21h em Brasília.
+        {t("nucleo.custo.limite.fusoDia")}
       </p>
     </div>
   )

@@ -4,12 +4,13 @@ import { dirname, isAbsolute, relative, resolve } from "node:path"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { config } from "./config"
+import { t } from "./i18n"
 
 /** Resolve um caminho relativo dentro da pasta de armazenamento e recusa qualquer saída dela. */
 export function caminhoSeguro(relativoAoArmazenamento: string) {
   const completo = resolve(config.pastaArmazenamento, relativoAoArmazenamento)
   const rel = relative(config.pastaArmazenamento, completo)
-  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("caminho de mídia fora da pasta de armazenamento")
+  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(t("nucleo.midia.foraDaPasta"))
   return completo
 }
 
@@ -50,7 +51,7 @@ export async function baixarSeguro(
 ): Promise<number> {
   let atual = endereco
   for (let salto = 0; salto < 4; salto++) {
-    if (!hostPermitido(atual)) throw new ErroMidia("o endereço da mídia não é do Instagram")
+    if (!hostPermitido(atual)) throw new ErroMidia(t("nucleo.midia.enderecoNaoInstagram"))
     const resposta = await buscar(atual, {
       redirect: "manual",
       headers: { "User-Agent": "Mozilla/5.0" },
@@ -58,14 +59,14 @@ export async function baixarSeguro(
     })
     if (REDIRECIONAMENTOS.has(resposta.status)) {
       const destinoSalto = resposta.headers.get("location")
-      if (!destinoSalto) throw new ErroMidia("redirecionamento sem destino")
+      if (!destinoSalto) throw new ErroMidia(t("nucleo.midia.redirecionamentoSemDestino"))
       atual = new URL(destinoSalto, atual).toString()
       continue
     }
     if (!resposta.ok || !resposta.body) {
       const expirou = [403, 404, 410].includes(resposta.status)
       throw new ErroMidia(
-        expirou ? "o link da mídia expirou, é preciso coletar o perfil de novo" : `o download respondeu HTTP ${resposta.status}`,
+        expirou ? t("nucleo.midia.linkExpirou") : t("nucleo.midia.downloadHttp", { status: resposta.status }),
         expirou,
       )
     }
@@ -74,7 +75,7 @@ export async function baixarSeguro(
     const leitor = Readable.fromWeb(resposta.body as Parameters<typeof Readable.fromWeb>[0])
     leitor.on("data", (pedaco: Buffer) => {
       total += pedaco.length
-      if (total > maxBytes) leitor.destroy(new ErroMidia(`a mídia passa de ${Math.round(maxBytes / 1048576)} MB`))
+      if (total > maxBytes) leitor.destroy(new ErroMidia(t("nucleo.midia.passaDeMb", { mb: Math.round(maxBytes / 1048576) })))
     })
     try {
       await pipeline(leitor, createWriteStream(destino))
@@ -84,5 +85,5 @@ export async function baixarSeguro(
     }
     return total
   }
-  throw new ErroMidia("redirecionamentos demais")
+  throw new ErroMidia(t("nucleo.midia.redirecionamentosDemais"))
 }

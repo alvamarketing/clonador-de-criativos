@@ -6,29 +6,40 @@ import { z } from "zod"
 import { orcamentoUsdDia } from "../ajustes"
 import { config } from "../config"
 import { db } from "../db"
-import { custos, perfis, publicacoes, tarefas } from "../db/schema"
-import { gastoDoDia } from "../jobs/ler-publicacao"
+import { custos, tarefas } from "../db/schema"
+import { gastoDoDia } from "../custos"
 import { caminhoSeguro } from "../midia"
 import { enfileirar } from "../queue"
 import { statusSegredos } from "../segredos"
-import { analises } from "./analises"
-import { rotasClones } from "./clones"
 import { configuracoes } from "./config"
 import { rotasAjustes } from "./ajustes"
-import { rotasMarcas } from "./marcas"
-import { rotasPedidos } from "./pedidos"
+import { rotasAparencia } from "./aparencia"
+import type { ModuloCarregado } from "../modulos"
 import { guardaLocal } from "./guarda"
 
 const idParam = z.object({ id: z.string().uuid() })
 
 export const api = new Hono()
 api.use("*", guardaLocal)
+
+const instalados: ModuloCarregado[] = []
+
+/** Põe as rotas de cada módulo dentro de /api (atrás da guarda local). Chamar de novo com o mesmo módulo não monta duas vezes. */
+export function montarApi(modulos: ModuloCarregado[]) {
+  for (const m of modulos) {
+    if (instalados.some((i) => i.id === m.id)) continue
+    instalados.push(m)
+    if (m.rotas) api.route("/", m.rotas)
+  }
+  return api
+}
+
+/** Quais módulos estão instalados. A tela usa isto para montar o menu e esconder o que depende de módulo que não existe. */
+api.get("/modulos", (c) => c.json(instalados.map(({ id, nome, versao, descricao, depende }) => ({ id, nome, versao, descricao, depende }))))
 api.route("/config", configuracoes)
-api.route("/analises", analises)
-api.route("/", rotasMarcas)
-api.route("/", rotasClones)
-api.route("/", rotasPedidos)
 api.route("/", rotasAjustes)
+api.route("/", rotasAparencia)
+// As rotas dos módulos instalados entram aqui, montadas pelo carregador (index.ts), já atrás da guarda local.
 
 api.get("/saude", async (c) => {
   await db.execute(sql`select 1`)
@@ -38,120 +49,6 @@ api.get("/saude", async (c) => {
     modeloLeitura: config.openrouter.modeloLeitura,
     orcamentoUsdDia: await orcamentoUsdDia(),
   })
-})
-
-api.get("/perfis", async (c) => {
-  const linhas = await db
-    .select({
-      id: perfis.id,
-      plataforma: perfis.plataforma,
-      usuario: perfis.usuario,
-      nome: perfis.nome,
-      seguidores: perfis.seguidores,
-      coletadoEm: perfis.coletadoEm,
-      totalPublicacoes: sql<number>`count(${publicacoes.id})::int`,
-      lidas: sql<number>`count(*) filter (where ${publicacoes.statusLeitura} = 'lida')::int`,
-      videos: sql<number>`count(*) filter (where ${publicacoes.formato} = 'video')::int`,
-      imagens: sql<number>`count(*) filter (where ${publicacoes.formato} = 'imagem')::int`,
-      carrosseis: sql<number>`count(*) filter (where ${publicacoes.formato} = 'carrossel')::int`,
-      notaMedia: sql<number | null>`avg(${publicacoes.nota})::float`,
-    })
-    .from(perfis)
-    .leftJoin(publicacoes, eq(publicacoes.perfilId, perfis.id))
-    // Anunciantes da Ad Library (plataforma "meta_ads") aparecem em Anúncios, não aqui.
-    .where(eq(perfis.plataforma, "instagram"))
-    .groupBy(perfis.id)
-    .orderBy(desc(perfis.criadoEm))
-  return c.json(linhas)
-})
-
-api.get("/perfis/:id", zValidator("param", idParam), async (c) => {
-  const { id } = c.req.valid("param")
-  const [perfil] = await db.select().from(perfis).where(eq(perfis.id, id))
-  if (!perfil) return c.json({ erro: "perfil não encontrado" }, 404)
-  const pubs = await db
-    .select()
-    .from(publicacoes)
-    .where(eq(publicacoes.perfilId, id))
-    .orderBy(desc(publicacoes.publicadoEm))
-  const [coleta] = await db
-    .select({ status: tarefas.status, erro: tarefas.erro })
-    .from(tarefas)
-    .where(and(eq(tarefas.tipo, "coletar_perfil"), sql`${tarefas.carga}->>'perfilId' = ${id}`))
-    .orderBy(desc(tarefas.criadoEm))
-    .limit(1)
-  const [fila] = await db
-    .select({ total: sql<number>`count(*)::int` })
-    .from(tarefas)
-    .where(and(inArray(tarefas.status, ["pendente", "rodando"]), sql`${tarefas.carga}->>'perfilId' = ${id}`))
-  return c.json({
-    ...perfil,
-    publicacoes: pubs,
-    progresso: {
-      emAndamento: fila?.total ?? 0,
-      erroColeta: coleta?.status === "falhou" ? (coleta.erro ?? "A coleta falhou.") : null,
-      falhas: pubs.filter((p) => p.statusLeitura === "falhou").length,
-    },
-  })
-})
-
-api.get(
-  "/publicacoes/:id/lamina/:n",
-  zValidator("param", z.object({ id: z.string().uuid(), n: z.coerce.number().int().min(1).max(10) })),
-  async (c) => {
-    const { id, n } = c.req.valid("param")
-    const [pub] = await db.select({ laminas: publicacoes.laminasCaminhos }).from(publicacoes).where(eq(publicacoes.id, id))
-    const caminho = pub?.laminas[n - 1]
-    if (!caminho) return c.json({ erro: "lâmina não encontrada" }, 404)
-    try {
-      const bytes = await readFile(caminhoSeguro(caminho))
-      return c.body(new Uint8Array(bytes), 200, {
-        "Content-Type": "image/jpeg",
-        "Cache-Control": "private, max-age=86400",
-        "X-Content-Type-Options": "nosniff",
-      })
-    } catch {
-      return c.json({ erro: "lâmina não encontrada" }, 404)
-    }
-  },
-)
-
-api.get("/publicacoes/:id/capa", zValidator("param", idParam), async (c) => {
-  const { id } = c.req.valid("param")
-  const [pub] = await db.select({ capa: publicacoes.capaCaminho }).from(publicacoes).where(eq(publicacoes.id, id))
-  if (!pub?.capa) return c.json({ erro: "sem capa" }, 404)
-  try {
-    const bytes = await readFile(caminhoSeguro(pub.capa))
-    return c.body(new Uint8Array(bytes), 200, {
-      "Content-Type": "image/jpeg",
-      "Cache-Control": "private, max-age=86400",
-      "X-Content-Type-Options": "nosniff",
-    })
-  } catch {
-    return c.json({ erro: "capa não encontrada" }, 404)
-  }
-})
-
-api.post("/publicacoes/:id/ler", zValidator("param", idParam), async (c) => {
-  const { id } = c.req.valid("param")
-  const [pub] = await db
-    .select({ id: publicacoes.id, perfilId: publicacoes.perfilId })
-    .from(publicacoes)
-    .where(eq(publicacoes.id, id))
-  if (!pub) return c.json({ erro: "publicação não encontrada" }, 404)
-  const tarefa = await enfileirar("ler_publicacao", { perfilId: pub.perfilId, publicacaoId: id, forcar: true })
-  return c.json({ tarefaId: tarefa.id }, 202)
-})
-
-api.post("/publicacoes/:id/classificar", zValidator("param", idParam), async (c) => {
-  const { id } = c.req.valid("param")
-  const [pub] = await db
-    .select({ id: publicacoes.id, perfilId: publicacoes.perfilId })
-    .from(publicacoes)
-    .where(eq(publicacoes.id, id))
-  if (!pub) return c.json({ erro: "publicação não encontrada" }, 404)
-  const tarefa = await enfileirar("classificar_publicacao", { perfilId: pub.perfilId, publicacaoId: id })
-  return c.json({ tarefaId: tarefa.id }, 202)
 })
 
 api.get("/fila", async (c) => {

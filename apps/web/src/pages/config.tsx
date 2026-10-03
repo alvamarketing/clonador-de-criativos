@@ -1,65 +1,91 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { motion } from "motion/react"
+import { useSearchParams } from "react-router"
 import {
   Check,
   ExternalLink,
   KeyRound,
   LoaderCircle,
+  Palette,
   ServerOff,
   ShieldCheck,
+  Tag,
   Trash2,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { PageHeader } from "@/components/page-header"
+import { Trans } from "@/components/trans"
+import { moedaUsd } from "@/lib/analise"
 import { api, ServidorFora } from "@/lib/api"
 import { PROVEDORES_ESCONDIDOS } from "@/lib/escondidos"
+import { localeAtual, t } from "@/lib/i18n"
 import type { Provedor, StatusChave } from "@/lib/types"
+import { AbaAparencia } from "./config-aparencia"
+import { AbaMarca } from "./config-marca"
 
-const SOBRE: Record<
-  Provedor,
-  { para: string; custo: string; onde?: { texto: string; url: string } }
-> = {
-  openrouter: {
-    para: "Lê os vídeos e as imagens, escreve os textos do clone e gera as imagens novas. Uma chave só para tudo isso.",
-    custo:
-      "Cerca de US$ 0,01 por Reel de 30 segundos na leitura e de US$ 0,03 a US$ 0,14 por imagem gerada. Você põe saldo na sua conta do OpenRouter.",
-    onde: {
-      texto: "Criar chave no OpenRouter",
-      url: "https://openrouter.ai/keys",
-    },
-  },
-  jev: {
-    para: "Classifica cada publicação (abertura, tema, chamada final) e dá o papel de cada trecho do roteiro.",
-    custo: "Uma fração de centavo por publicação.",
-  },
-  apify: {
-    para: "Coleta as publicações de um perfil, com curtidas, comentários e alcance.",
-    custo:
-      "Cerca de US$ 0,0027 por publicação. O plano gratuito traz US$ 5 por mês.",
-    onde: {
-      texto: "Criar token no Apify",
-      url: "https://console.apify.com/settings/integrations",
-    },
-  },
-  izi: {
-    para: "Opcional. Gera as imagens do clone com os créditos que você já tem no Easy App, no lugar do OpenRouter.",
-    custo:
-      "Cerca de 5 créditos por imagem no nível Rápido e 14 no Pro. Crie a chave em Conta, Conectar agentes, com permissão de gerar e limites folgados, e cole só ela aqui.",
-    onde: { texto: "Abrir o Easy App", url: "https://easyapp.com.br" },
-  },
+interface Sobre {
+  para: string
+  custo: string
+  onde?: { texto: string; url: string }
+}
+
+/** O que cada serviço faz e quanto custa. Função, e não tabela no topo do arquivo, para o texto sair no idioma de agora. */
+function sobre(provedor: Provedor): Sobre {
+  switch (provedor) {
+    case "openrouter":
+      return {
+        para: t("nucleo.config.chaves.openrouterPara"),
+        custo: t("nucleo.config.chaves.openrouterCusto", {
+          leitura: moedaUsd(0.01, 2),
+          de: moedaUsd(0.03, 2),
+          ate: moedaUsd(0.14, 2),
+        }),
+        onde: {
+          texto: t("nucleo.config.chaves.openrouterOnde"),
+          url: "https://openrouter.ai/keys",
+        },
+      }
+    case "jev":
+      return {
+        para: t("nucleo.config.chaves.jevPara"),
+        custo: t("nucleo.config.chaves.jevCusto"),
+      }
+    case "apify":
+      return {
+        para: t("nucleo.config.chaves.apifyPara"),
+        custo: t("nucleo.config.chaves.apifyCusto", {
+          valor: moedaUsd(0.0027, 4),
+          gratis: moedaUsd(5, 0),
+        }),
+        onde: {
+          texto: t("nucleo.config.chaves.apifyOnde"),
+          url: "https://console.apify.com/settings/integrations",
+        },
+      }
+    case "izi":
+      return {
+        para: t("nucleo.config.chaves.iziPara"),
+        custo: t("nucleo.config.chaves.iziCusto"),
+        onde: {
+          texto: t("nucleo.config.chaves.iziOnde"),
+          url: "https://easyapp.com.br",
+        },
+      }
+  }
 }
 
 function Estado({ chave }: { chave: StatusChave }) {
   if (!chave.configurada)
-    return <Badge variant="outline">Não configurada</Badge>
+    return <Badge variant="outline">{t("nucleo.config.chaves.naoConfigurada")}</Badge>
   return (
     <Badge variant="outline" className="gap-1 text-ok">
       <Check />
-      Configurada
+      {t("nucleo.config.chaves.configurada")}
     </Badge>
   )
 }
@@ -78,7 +104,7 @@ function CartaoChave({ chave }: { chave: StatusChave }) {
     tipo: "ok" | "erro"
     texto: string
   } | null>(null)
-  const sobre = SOBRE[chave.provedor]
+  const textos = sobre(chave.provedor)
 
   const salvar = useMutation({
     mutationFn: (v: string) => api.salvarChave(chave.provedor, v),
@@ -90,8 +116,10 @@ function CartaoChave({ chave }: { chave: StatusChave }) {
         tipo: "ok",
         texto:
           r.classificacoesNaFila > 0
-            ? `Chave salva. Ela não aparece mais por aqui. ${r.classificacoesNaFila} publicação(ões) já lida(s) entraram na fila para classificar.`
-            : "Chave salva. Ela não aparece mais por aqui.",
+            ? t("nucleo.config.chaves.salvaComFila", {
+                count: r.classificacoesNaFila,
+              })
+            : t("nucleo.config.chaves.salva"),
       })
       void cliente.invalidateQueries({ queryKey: ["chaves"] })
     },
@@ -101,7 +129,7 @@ function CartaoChave({ chave }: { chave: StatusChave }) {
   const remover = useMutation({
     mutationFn: () => api.removerChave(chave.provedor),
     onSuccess: () => {
-      setMensagem({ tipo: "ok", texto: "Chave removida." })
+      setMensagem({ tipo: "ok", texto: t("nucleo.config.chaves.removida") })
       void cliente.invalidateQueries({ queryKey: ["chaves"] })
     },
     onError: (e) => setMensagem({ tipo: "erro", texto: e.message }),
@@ -128,23 +156,23 @@ function CartaoChave({ chave }: { chave: StatusChave }) {
             <KeyRound className="size-4 text-brand-soft" />
             <h2 className="text-lg font-medium">{chave.nome}</h2>
           </div>
-          <p className="max-w-xl text-sm text-muted-foreground">{sobre.para}</p>
+          <p className="max-w-xl text-sm text-muted-foreground">{textos.para}</p>
         </div>
         <Estado chave={chave} />
       </div>
 
       <p className="text-xs text-muted-foreground">
-        {sobre.custo}
-        {sobre.onde && (
+        {textos.custo}
+        {textos.onde && (
           <>
             {" "}
             <a
-              href={sobre.onde.url}
+              href={textos.onde.url}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-brand-soft underline-offset-4 hover:underline"
             >
-              {sobre.onde.texto}
+              {textos.onde.texto}
               <ExternalLink className="size-3" />
             </a>
           </>
@@ -159,15 +187,15 @@ function CartaoChave({ chave }: { chave: StatusChave }) {
           onChange={(e) => setValor(e.target.value)}
           placeholder={
             chave.configurada
-              ? "Cole uma nova chave para trocar"
-              : "Cole a chave aqui"
+              ? t("nucleo.config.chaves.colarNova")
+              : t("nucleo.config.chaves.colarAqui")
           }
           autoComplete="off"
           spellCheck={false}
           data-1p-ignore
           disabled={ocupado}
           className="min-w-[240px] flex-1"
-          aria-label={`Chave do ${chave.nome}`}
+          aria-label={t("nucleo.config.chaves.rotuloCampo", { nome: chave.nome })}
         />
         <Button
           type="submit"
@@ -175,7 +203,9 @@ function CartaoChave({ chave }: { chave: StatusChave }) {
           className="gap-2"
         >
           {salvar.isPending && <LoaderCircle className="size-4 animate-spin" />}
-          {salvar.isPending ? "Conferindo" : "Salvar"}
+          {salvar.isPending
+            ? t("nucleo.config.chaves.conferindo")
+            : t("nucleo.comum.salvar")}
         </Button>
         {chave.fonte === "app" && (
           <Button
@@ -186,37 +216,46 @@ function CartaoChave({ chave }: { chave: StatusChave }) {
             className="gap-2"
           >
             <Trash2 className="size-4" />
-            Remover
+            {t("nucleo.config.chaves.remover")}
           </Button>
         )}
       </div>
 
       {ehIzi && chave.configurada && saldo.data && (
         <p className="text-xs text-muted-foreground">
-          Saldo disponível: {saldo.data.disponivel ?? "?"} créditos
-          {saldo.data.limiteDia != null &&
-            ` · limite do dia da chave: ${saldo.data.limiteDia}`}
-          {saldo.data.limitePorExecucao != null &&
-            ` · por execução: ${saldo.data.limitePorExecucao}`}
+          {[
+            t("nucleo.config.chaves.saldo", {
+              valor: saldo.data.disponivel ?? "?",
+            }),
+            saldo.data.limiteDia != null &&
+              t("nucleo.config.chaves.saldoLimiteDia", {
+                valor: saldo.data.limiteDia,
+              }),
+            saldo.data.limitePorExecucao != null &&
+              t("nucleo.config.chaves.saldoPorExecucao", {
+                valor: saldo.data.limitePorExecucao,
+              }),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           .
         </p>
       )}
       {chave.fonte === "ambiente" && (
         <p className="text-xs text-muted-foreground">
-          Esta chave vem do ambiente do servidor. Se você colar uma aqui, a do
-          app passa a valer no lugar dela.
+          {t("nucleo.config.chaves.doAmbiente")}
         </p>
       )}
       {chave.fonte === "app" && chave.atualizadoEm && (
         <p className="text-xs text-muted-foreground">
-          Guardada pelo app em{" "}
-          {new Date(chave.atualizadoEm).toLocaleString("pt-BR", {
-            day: "2-digit",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
+          {t("nucleo.config.chaves.guardadaEm", {
+            data: new Date(chave.atualizadoEm).toLocaleString(localeAtual(), {
+              day: "2-digit",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
           })}
-          .
         </p>
       )}
       {mensagem && (
@@ -235,7 +274,7 @@ function CartaoChave({ chave }: { chave: StatusChave }) {
   )
 }
 
-export function Configuracoes() {
+function AbaChaves() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["chaves"],
     queryFn: () => api.listarChaves(),
@@ -243,25 +282,28 @@ export function Configuracoes() {
   })
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow="Configurações"
-        titulo="Suas chaves"
-        descricao="Cole cada chave uma vez. O app confere se ela funciona, guarda cifrada no seu servidor e nunca mais mostra o valor."
-      />
+    <div className="space-y-6">
+      <div className="space-y-1">
+        <h2 className="text-lg font-medium">{t("nucleo.config.chaves.titulo")}</h2>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          {t("nucleo.config.chaves.descricao")}
+        </p>
+      </div>
 
       {error ? (
         <div className="flex items-start gap-3 rounded-xl border bg-accent/40 p-4 text-sm leading-relaxed text-muted-foreground">
           <ServerOff className="mt-0.5 size-4 shrink-0 text-brand-soft" />
           <div>
             {error instanceof ServidorFora ? (
-              <>
-                O servidor está desligado. Rode{" "}
-                <code className="rounded bg-background/60 px-1.5 py-0.5 text-foreground">
-                  pnpm dev:all
-                </code>{" "}
-                na pasta do projeto e recarregue esta página.
-              </>
+              <Trans
+                chave="nucleo.config.chaves.servidorDesligado"
+                params={{ comando: "pnpm dev:all" }}
+                componentes={{
+                  codigo: (
+                    <code className="rounded bg-background/60 px-1.5 py-0.5 text-foreground" />
+                  ),
+                }}
+              />
             ) : (
               error.message
             )}
@@ -294,15 +336,59 @@ export function Configuracoes() {
       <div className="flex items-start gap-3 text-xs leading-relaxed text-muted-foreground">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-soft" />
         <p>
-          As chaves ficam cifradas no banco do seu servidor. A chave que as
-          protege mora em{" "}
-          <code className="rounded bg-background/60 px-1 py-0.5">
-            storage/.chave-mestra
-          </code>
-          , legível só por você. Faça backup desse arquivo junto com o banco:
-          sem ele, as chaves salvas precisam ser coladas de novo.
+          <Trans
+            chave="nucleo.config.chaves.rodape"
+            params={{ arquivo: "storage/.chave-mestra" }}
+            componentes={{
+              codigo: <code className="rounded bg-background/60 px-1 py-0.5" />,
+            }}
+          />
         </p>
       </div>
+    </div>
+  )
+}
+
+const ABAS = ["chaves", "aparencia", "marca"] as const
+type Aba = (typeof ABAS)[number]
+
+export function Configuracoes() {
+  const [busca, setBusca] = useSearchParams()
+  const pedida = busca.get("aba")
+  const aba: Aba = ABAS.includes(pedida as Aba) ? (pedida as Aba) : "chaves"
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow={t("nucleo.menu.configuracoes")}
+        titulo={t("nucleo.config.pagina.titulo")}
+        descricao={t("nucleo.config.pagina.descricao")}
+      />
+      <Tabs value={aba} onValueChange={(v) => setBusca({ aba: v }, { replace: true })} className="gap-6">
+        <TabsList className="h-auto flex-wrap">
+          <TabsTrigger value="chaves" className="gap-1.5">
+            <KeyRound />
+            {t("nucleo.config.abas.chaves")}
+          </TabsTrigger>
+          <TabsTrigger value="aparencia" className="gap-1.5">
+            <Palette />
+            {t("nucleo.config.abas.aparencia")}
+          </TabsTrigger>
+          <TabsTrigger value="marca" className="gap-1.5">
+            <Tag />
+            {t("nucleo.config.abas.marca")}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="chaves">
+          <AbaChaves />
+        </TabsContent>
+        <TabsContent value="aparencia">
+          <AbaAparencia />
+        </TabsContent>
+        <TabsContent value="marca">
+          <AbaMarca />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

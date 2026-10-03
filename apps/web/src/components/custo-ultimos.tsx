@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Coins } from "lucide-react"
 import { EmptyState } from "@/components/empty-state"
 import { Button } from "@/components/ui/button"
+import { t } from "@/lib/i18n"
 import type { CustosResposta } from "@/lib/types"
 import { fmtHora, nomeOperacao, nomeProvedor, valorDe } from "./custo-formato"
 
@@ -18,8 +19,8 @@ export function UltimosGastos({
     return (
       <EmptyState
         icone={<Coins className="size-5" />}
-        titulo="Nenhum gasto registrado"
-        texto="Cada chamada paga entra nesta lista, com dia, hora e valor."
+        titulo={t("nucleo.custo.ultimos.vazioTitulo")}
+        texto={t("nucleo.custo.ultimos.vazioTexto")}
       />
     )
   }
@@ -49,8 +50,8 @@ export function UltimosGastos({
         <div className="px-3 pt-2 pb-1">
           <Button variant="ghost" size="sm" onClick={() => setTodos(!todos)}>
             {todos
-              ? `Mostrar só os ${LIMITE_RECENTES} mais novos`
-              : `Ver todos (${recentes.length})`}
+              ? t("nucleo.custo.ultimos.mostrarMenos", { n: LIMITE_RECENTES })
+              : t("nucleo.custo.ultimos.verTodos", { n: recentes.length })}
           </Button>
         </div>
       )}

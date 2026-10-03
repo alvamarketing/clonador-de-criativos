@@ -1,0 +1,217 @@
+import type { Provedor } from "@/lib/types"
+
+export type Formato = "video" | "imagem" | "carrossel"
+
+/** Papel de um trecho no roteiro. Os quatro primeiros também aparecem nos dados de exemplo. */
+export type TipoTrecho =
+  | "gancho"
+  | "desenvolvimento"
+  | "prova"
+  | "cta"
+  | "contexto"
+  | "problema"
+  | "conselho"
+  | "desfecho"
+  | "oferta"
+  | "chamada"
+  | "outro"
+
+export interface TrechoAnatomia {
+  /** Marca de tempo (vídeo) ou número do slide (carrossel). */
+  t: string
+  tipo: TipoTrecho
+  texto: string
+}
+
+export interface Publicacao {
+  id: string
+  formato: Formato
+  publicadoEm: string | null
+  legenda: string
+  resumo: string
+  gancho: string
+  /** Rótulos no formato "grupo: valor", por exemplo "abertura: pergunta". */
+  rotulos: string[]
+  /** Nota de 0 a 100. Fica vazia até a coleta trazer curtidas e alcance. */
+  nota: number | null
+  curtidas: number | null
+  comentarios: number | null
+  /** Só existe para vídeo. */
+  alcance: number | null
+  duracaoSeg: number | null
+  slides: number | null
+  /** Cor da capa gerada (0 a 360). Com a coleta, a capa passa a ser a imagem da publicação. */
+  matiz: number
+  anatomia: TrechoAnatomia[]
+  /** Ainda sem leitura do conteúdo. */
+  /** Vídeo ainda na fila de leitura. */
+  pendente?: boolean
+  /** Imagem ou carrossel: ainda não há leitura para esses formatos. */
+  semLeitor?: boolean
+  /** Capa guardada no servidor (endereço da API). Sem ela, a tela desenha uma capa por cor. */
+  capa?: string
+  /** Quantas lâminas de carrossel estão guardadas no servidor. */
+  laminas?: number
+  fala?: string
+  textoNaTela?: string
+  descricaoVisual?: string
+}
+
+export interface Perfil {
+  id: string
+  usuario: string
+  nome: string
+  plataforma: "instagram" | "meta_ads"
+  seguidores: number | null
+  coletadoEm: string | null
+  custoUsd: number | null
+  /** Perfil de demonstração, com dados fictícios. */
+  exemplo: boolean
+  publicacoes: Publicacao[]
+  /** Andamento da coleta e da leitura. Perfis de exemplo não têm. */
+  progresso?: { emAndamento: number; erroColeta: string | null; falhas: number }
+}
+
+export type PerfilResumo = Omit<Perfil, "publicacoes"> & {
+  totalPublicacoes: number
+  lidas: number
+  notaMedia: number | null
+  /** Participação de cada formato no conteúdo, em porcentagem. */
+  mix: { formato: Formato; pct: number }[]
+}
+
+export type TipoPedido = "palavra" | "site"
+
+export type StatusPedido = "coletando" | "coletado" | "falhou"
+
+/** O que só um anúncio tem. Vem do servidor como está. */
+export interface DadosAnuncio {
+  pageId: string
+  pageName: string | null
+  pageUrl: string | null
+  /** ISO. */
+  inicio: string | null
+  fim: string | null
+  ativo: boolean
+  plataformas: string[]
+  destino: string | null
+  /** Domínio de destino, sem "www". */
+  dominio: string | null
+  dominioExibido: string | null
+  titulo: string
+  texto: string
+  cta: string
+  formatoMeta: string | null
+  /** Variações iguais do mesmo anúncio. */
+  duplicados: number
+  grupoId: string | null
+}
+
+/** Um anúncio já pronto para a tela: a publicação (mesma leitura e painel do Orgânico) mais os dados de anúncio. */
+export interface Anuncio extends Publicacao {
+  /** Perfil do anunciante, o mesmo id que o clone usa. */
+  perfilId: string
+  /** Página deste anúncio na Meta Ad Library. */
+  bibliotecaUrl: string | null
+  anunciante: string
+  anuncio: DadosAnuncio
+  diasNoAr: number | null
+  /** Tempo no ar (80) e clareza da leitura (20). Vazia até a leitura terminar e haver 3 anúncios para comparar. */
+  notaAnuncio: number | null
+  /** A leitura deste anúncio falhou. */
+  falhou: boolean
+}
+
+export interface PedidoResumo {
+  id: string
+  tipo: TipoPedido
+  /** Palavras separadas por vírgula, ou o domínio do concorrente. */
+  termo: string
+  limite: number
+  incluirVideos: boolean
+  apenasAtivos: boolean
+  marcaId: string | null
+  marcaNome: string | null
+  status: StatusPedido
+  erro: string | null
+  estimativaUsd: number | null
+  criadoEm: string
+  total: number
+  lidas: number
+  falhas: number
+  ativos: number
+  anunciantes: number
+}
+
+export interface ResumoAnuncios {
+  total: number
+  ativos: number
+  comVariacoes: number
+  variacoesTotal: number
+  porFormato: Record<Formato, number>
+  porPlataforma: Record<string, number>
+  mediaDiasNoAr: number | null
+}
+
+export interface GrupoDestino {
+  chave: string
+  destino: string
+  dominio: string
+  anuncios: number
+  ativos: number
+  maisAntigoDias: number | null
+  anunciantes: string[]
+}
+
+export interface TextoRepetido {
+  texto: string
+  anuncios: number
+  maisAntigoDias: number | null
+}
+
+export interface Anunciante {
+  pageId: string
+  nome: string
+  anuncios: number
+  ativos: number
+}
+
+export interface PedidoDetalhe {
+  pedido: Omit<
+    PedidoResumo,
+    "total" | "lidas" | "falhas" | "ativos" | "anunciantes"
+  >
+  anuncios: Anuncio[]
+  progresso: {
+    coletando: boolean
+    emAndamento: number
+    lidas: number
+    falhas: number
+    erroColeta: string | null
+  }
+  resumo: ResumoAnuncios
+  destinos: GrupoDestino[]
+  titulosRepetidos: TextoRepetido[]
+  textosRepetidos: TextoRepetido[]
+  anunciantes: Anunciante[]
+  /** Ids dos anúncios mais bem avaliados, do melhor para baixo (até 5). */
+  sugeridos: string[]
+}
+
+export interface EstimativaPedido {
+  coletaUsd: number
+  leituraUsd: number
+  totalUsd: number
+  hojeUsd: number
+  orcamentoUsdDia: number
+  chaves: Record<Provedor, boolean>
+}
+
+export interface NovoPedido {
+  tipo: TipoPedido
+  termo: string
+  limite: number
+  incluirVideos: boolean
+  apenasAtivos: boolean
+  marcaId?: string
+}

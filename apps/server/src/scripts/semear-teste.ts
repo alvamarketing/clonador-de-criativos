@@ -21,7 +21,7 @@ if (!/\/clonador_teste(\?|$)/.test(process.env.DATABASE_URL ?? "")) {
 process.env.STORAGE_DIR ??= "/tmp/clonador-teste-storage"
 
 const { cliente, db, ESPACO_PADRAO, prepararBanco } = await import("../db")
-const schema = await import("../db/schema")
+const { esquemasTodos: schema } = await import("./esquemas-todos")
 const { guardarSegredo } = await import("../segredos")
 
 await prepararBanco()

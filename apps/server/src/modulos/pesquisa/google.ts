@@ -45,18 +45,19 @@ export const PAGINAS_POR_LEITURA_MAX = 15
 export const PAGINAS_ESCOLHIDAS_PADRAO = 10
 
 /**
- * Preços em dólares. Busca, anúncios pagos e leitura de página vêm da tabela pública do Apify (outubro de 2026, plano gratuito).
- * O resto é custo do modelo e do Jev, medido por página em leituras comuns. Servem para a estimativa à vista; o gasto real
- * entra em Custos quando a coleta termina.
+ * Preços em dólares. Busca e anúncios pagos vêm da tabela pública do Apify (outubro de 2026, plano gratuito) e foram conferidos
+ * numa busca real. Leitura de página, descrição, classificação e síntese foram MEDIDOS em 12 páginas reais em 4 de outubro de 2026
+ * (Apify US$ 0,0025 por página, modelo US$ 0,0016, Jev US$ 0,00013, síntese US$ 0,043) e arredondados para cima. Servem para a
+ * estimativa à vista; o gasto real entra em Custos quando a coleta termina.
  */
 export const USD = {
   inicioBusca: 0.001,
   paginaDeResultados: 0.0045,
   anunciosPagosPorPagina: 0.0065,
-  leituraDePagina: 0.008,
-  descricaoDePagina: 0.004,
-  classificacaoDePagina: 0.0003,
-  sintese: 0.08,
+  leituraDePagina: 0.003,
+  descricaoDePagina: 0.002,
+  classificacaoDePagina: 0.00015,
+  sintese: 0.045,
 } as const
 
 const arredonda = (n: number) => Math.round(n * 10_000) / 10_000
@@ -140,10 +141,12 @@ export function enderecoDoAnuncio(exibido: string): string | null {
 
 /**
  * Texto do anúncio pago, limpo. Na saída do Apify o texto vem com o título, o nome do anunciante e o endereço colados na frente
- * (separados do texto de verdade por vários espaços) e, às vezes, com um bloco de JavaScript da página do Google no meio ou com o
- * começo de outro anúncio colado no fim. Fica o texto de verdade; o que sobrar de outro anúncio é cortado no endereço dele.
+ * (separados do texto de verdade por vários espaços) e, às vezes, com um bloco de JavaScript da página do Google no meio, com os
+ * títulos dos links extras do anúncio colados no fim ou com o começo de outro anúncio colado no fim.
+ * Fica o texto de verdade. `linksExtras` são os títulos dos links extras do próprio anúncio: saem do fim do texto.
+ * `vizinhos` são os títulos dos outros anúncios da mesma busca: se o começo de um deles ficou colado na última palavra, sai.
  */
-export function limparTextoDeAnuncio(bruto: string, max = 400): string {
+export function limparTextoDeAnuncio(bruto: string, max = 400, { linksExtras = [], vizinhos = [] }: { linksExtras?: string[]; vizinhos?: string[] } = {}): string {
   let s = bruto
   const script = s.lastIndexOf(FIM_DO_SCRIPT)
   if (script >= 0) s = s.slice(script + FIM_DO_SCRIPT.length)
@@ -155,7 +158,44 @@ export function limparTextoDeAnuncio(bruto: string, max = 400): string {
   const outro = corpo.search(/\S*https?:\/\//i)
   if (outro > 0) corpo = corpo.slice(0, outro)
   else if (outro === 0) corpo = ""
-  return corpo.replace(/\u200e/g, " ").replace(/\s+/g, " ").trim().slice(0, max)
+  corpo = corpo.replace(/\u200e/g, " ").replace(/\s+/g, " ").trim()
+  // Os links extras do anúncio vêm no fim do texto, às vezes separados por " · " e às vezes colados. Sai um por vez, só do fim: um
+  // título de link extra pode ser igual a palavras do meio da frase ("Harmonização Orofacial") e essas ficam.
+  const extras = linksExtras.map((m) => m.replace(/\s+/g, " ").trim()).filter((m) => m.length >= 6)
+  for (let mudou = true; mudou; ) {
+    mudou = false
+    corpo = corpo.replace(/[\s·]+$/, "")
+    for (const marca of extras) {
+      if (corpo.endsWith(marca) && corpo.length > marca.length + 15) {
+        corpo = corpo.slice(0, corpo.length - marca.length)
+        mudou = true
+        break
+      }
+    }
+  }
+  // O começo do título do próximo anúncio pode ter ficado colado na última palavra ("Matricule-se AgoraHarmonização").
+  for (const marca of vizinhos.map((m) => m.trim()).filter((m) => m.length >= 12)) {
+    for (let k = marca.length - 1; k >= 6; k--) {
+      if (corpo.endsWith(marca.slice(0, k)) && corpo.length > k + 10) {
+        corpo = corpo.slice(0, corpo.length - k).trim()
+        break
+      }
+    }
+  }
+  return corpo.slice(0, max).trim()
+}
+
+/**
+ * Um título que veio com o título de outro anúncio da mesma busca colado no fim volta a ser só o dele. "Colado" quer dizer sem
+ * espaço antes ("JaneiroHarmonização"): um título que só termina igual ("Curso de Harmonização Orofacial") fica como está.
+ */
+export function separarTitulo(titulo: string, outros: string[]): string {
+  for (const outro of outros) {
+    if (outro === titulo || outro.length < 8 || !titulo.endsWith(outro)) continue
+    const antes = titulo[titulo.length - outro.length - 1]
+    if (antes !== undefined && !/\s/.test(antes)) return titulo.slice(0, titulo.length - outro.length).trim()
+  }
+  return titulo
 }
 
 export interface PaginaDaBusca {
@@ -183,6 +223,7 @@ export function normalizarBusca(linhas: unknown[], limite: number): { paginas: P
   const vistas = new Set<string>()
   const anuncios: AnuncioPagoGoogle[] = []
   const anunciosVistos = new Set<string>()
+  const pagos: Record<string, unknown>[] = []
 
   for (const linha of ordenadas) {
     for (const r of lista(linha.organicResults)) {
@@ -194,16 +235,22 @@ export function normalizarBusca(linhas: unknown[], limite: number): { paginas: P
       vistas.add(chave)
       paginas.push({ posicao: paginas.length + 1, url, dominio, titulo: texto(r.title, 300), trecho: texto(r.description, 600) })
     }
-    for (const r of lista(linha.paidResults)) {
-      const exibido = enderecoDoAnuncio(typeof r.displayedUrl === "string" ? r.displayedUrl : "")
-      const dominio = exibido ? dominioDe(exibido) : null
-      const titulo = texto(r.title, 300)
-      if (!exibido || !dominio || !titulo) continue
-      const chave = `${dominio}|${titulo.toLowerCase()}`
-      if (anunciosVistos.has(chave)) continue
-      anunciosVistos.add(chave)
-      anuncios.push({ posicao: anuncios.length + 1, titulo, descricao: limparTextoDeAnuncio(typeof r.description === "string" ? r.description : ""), url: exibido, dominio })
-    }
+    pagos.push(...lista(linha.paidResults))
+  }
+
+  // Anúncios que o Google agrupa chegam colados uns nos outros: os títulos dos outros e dos links extras servem de ponto de corte.
+  const titulosDosPagos = pagos.map((r) => texto(r.title, 300)).filter(Boolean)
+  for (const r of pagos) {
+    const exibido = enderecoDoAnuncio(typeof r.displayedUrl === "string" ? r.displayedUrl : "")
+    const dominio = exibido ? dominioDe(exibido) : null
+    const titulo = separarTitulo(texto(r.title, 300), titulosDosPagos)
+    if (!exibido || !dominio || !titulo) continue
+    const chave = `${dominio}|${titulo.toLowerCase()}`
+    if (anunciosVistos.has(chave)) continue
+    anunciosVistos.add(chave)
+    const extras = lista(r.siteLinks).map((l) => texto(l.title, 200))
+    const descricao = limparTextoDeAnuncio(typeof r.description === "string" ? r.description : "", 400, { linksExtras: extras, vizinhos: titulosDosPagos.filter((x) => x !== titulo) })
+    anuncios.push({ posicao: anuncios.length + 1, titulo, descricao, url: exibido, dominio })
   }
   return { paginas, anuncios }
 }

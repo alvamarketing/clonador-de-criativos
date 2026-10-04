@@ -1,13 +1,8 @@
-import { Fragment } from "react"
-import { Link } from "react-router"
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, BookOpen, Check, KeyRound, LoaderCircle } from "lucide-react"
-import { Aviso } from "@/components/aviso"
-import { CustoCompacto } from "@/components/custo-compacto"
-import { Trans } from "@/components/trans"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { AlertTriangle, Check, LoaderCircle } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { fmtUsd } from "@/lib/analise"
+import { cn } from "@/lib/utils"
 import { t } from "@/lib/i18n"
 import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
 import { PAGINAS_POR_LEITURA_MAX, type BuscaDetalhe, type PaginaDaBusca } from "@/modulos/pesquisa/lib/google"
@@ -50,7 +45,7 @@ function EstadoBadge({ p }: { p: PaginaDaBusca }) {
   return null
 }
 
-/** As páginas que o Google mostrou: a pessoa marca quais ler, vê o custo e manda ler. */
+/** As páginas que o Google mostrou. A pessoa marca quais ler; o botão de ler fica na faixa de ação, no topo da busca. */
 export function GooglePaginas({ detalhe, aoAbrir }: { detalhe: BuscaDetalhe; aoAbrir: (id: string) => void }) {
   const cliente = useQueryClient()
   const id = detalhe.busca.id
@@ -58,10 +53,6 @@ export function GooglePaginas({ detalhe, aoAbrir }: { detalhe: BuscaDetalhe; aoA
   const marcadas = paginas.filter((p) => p.escolhida && mudavel(p))
   const aindaAbertas = paginas.filter(mudavel)
 
-  const aoMudarEscolha = () => {
-    void cliente.invalidateQueries({ queryKey: ["busca-google", id] })
-    void cliente.invalidateQueries({ queryKey: ["estimativa-leitura", id] })
-  }
   const escolher = useMutation({
     mutationFn: (ids: string[]) => apiGoogle.escolherPaginas(id, ids),
     onMutate: (ids) => {
@@ -70,7 +61,10 @@ export function GooglePaginas({ detalhe, aoAbrir }: { detalhe: BuscaDetalhe; aoA
         antigo ? { ...antigo, paginas: antigo.paginas.map((p) => (mudavel(p) ? { ...p, escolhida: ids.includes(p.id) } : p)) } : antigo
       )
     },
-    onSettled: aoMudarEscolha,
+    onSettled: () => {
+      void cliente.invalidateQueries({ queryKey: ["busca-google", id] })
+      void cliente.invalidateQueries({ queryKey: ["estimativa-leitura", id] })
+    },
   })
   const alternar = (p: PaginaDaBusca) => {
     const ids = new Set(marcadas.map((x) => x.id))
@@ -86,29 +80,6 @@ export function GooglePaginas({ detalhe, aoAbrir }: { detalhe: BuscaDetalhe; aoA
         .map((p) => p.id)
     )
 
-  const estimativa = useQuery({
-    queryKey: ["estimativa-leitura", id],
-    queryFn: () => apiGoogle.estimarLeitura(id),
-    placeholderData: keepPreviousData,
-    retry: false,
-  })
-  const ler = useMutation({
-    mutationFn: () => apiGoogle.lerPaginas(id),
-    onSuccess: () => {
-      void cliente.invalidateQueries({ queryKey: ["busca-google", id] })
-      void cliente.invalidateQueries({ queryKey: ["buscas-google"] })
-      void cliente.invalidateQueries({ queryKey: ["estimativa-leitura", id] })
-    },
-  })
-
-  const e = estimativa.data
-  const chavesFaltando = e ? [...(e.chaves.apify ? [] : ["Apify"]), ...(e.chaves.openrouter ? [] : ["OpenRouter"])] : []
-  const estouraDia = e ? e.hojeUsd + e.totalUsd > e.orcamentoUsdDia : false
-  const passaDoMaximo = marcadas.length > PAGINAS_POR_LEITURA_MAX
-  const calculando = estimativa.isPlaceholderData || escolher.isPending
-  const podeLer =
-    Boolean(e) && !calculando && marcadas.length > 0 && !passaDoMaximo && chavesFaltando.length === 0 && !estouraDia && !ler.isPending
-
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -123,7 +94,7 @@ export function GooglePaginas({ detalhe, aoAbrir }: { detalhe: BuscaDetalhe; aoA
 
       <ul className="surface divide-y overflow-hidden">
         {paginas.map((p) => (
-          <li key={p.id} id={`pagina-${p.id}`} className={`flex gap-3 p-3.5 sm:p-4 ${p.tipo === "fora_do_assunto" ? "opacity-60" : ""}`}>
+          <li key={p.id} id={`pagina-${p.id}`} className={cn("flex gap-3 p-3.5 sm:p-4", p.tipo === "fora_do_assunto" && "opacity-60")}>
             <input
               type="checkbox"
               checked={p.escolhida && mudavel(p)}
@@ -151,62 +122,6 @@ export function GooglePaginas({ detalhe, aoAbrir }: { detalhe: BuscaDetalhe; aoA
           </li>
         ))}
       </ul>
-
-      <div className="surface max-w-2xl space-y-4 p-5">
-        <div className="flex items-center gap-2">
-          <BookOpen className="size-4 text-brand-soft" aria-hidden />
-          <h3 className="font-medium">{t("pesquisa.google.ler.titulo")}</h3>
-        </div>
-        {e ? (
-          <CustoCompacto
-            totalUsd={e.totalUsd}
-            linhas={[
-              { rotulo: t("pesquisa.google.ler.custoAbrir"), usd: e.coletaUsd },
-              { rotulo: t("pesquisa.google.ler.custoDescrever"), usd: e.leituraUsd },
-              ...(e.sinteseUsd > 0 ? [{ rotulo: t("pesquisa.google.ler.custoSintese"), usd: e.sinteseUsd }] : []),
-            ]}
-            explicacao={t("pesquisa.google.ler.explicacao")}
-            hojeUsd={e.hojeUsd}
-            orcamentoUsdDia={e.orcamentoUsdDia}
-            desatualizado={calculando}
-          />
-        ) : (
-          <p className="text-xs text-muted-foreground">{t("pesquisa.comum.calculandoCusto")}</p>
-        )}
-        {chavesFaltando.length > 0 && (
-          <Aviso icone={<KeyRound className="size-4" />} tom="perigo">
-            <Trans
-              chave="pesquisa.chaves.falta"
-              params={{ count: chavesFaltando.length, um: chavesFaltando[0] ?? "", dois: chavesFaltando[1] ?? "" }}
-              componentes={{ b: <Fragment />, link: <Link to="/config" className="underline underline-offset-4" /> }}
-            />
-          </Aviso>
-        )}
-        {passaDoMaximo && (
-          <Aviso icone={<AlertTriangle className="size-4" />} tom="atencao">
-            {t("pesquisa.google.ler.passaDoMaximo", { max: PAGINAS_POR_LEITURA_MAX })}
-          </Aviso>
-        )}
-        {estouraDia && e && (
-          <Aviso icone={<AlertTriangle className="size-4" />} tom="perigo">
-            <Trans
-              chave="pesquisa.google.passaLimite"
-              params={{ valor: fmtUsd(e.hojeUsd + e.totalUsd - e.orcamentoUsdDia) }}
-              componentes={{ b: <b className="font-medium" />, link: <Link to="/custos" className="underline underline-offset-4" /> }}
-            />
-          </Aviso>
-        )}
-        {ler.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {ler.error.message}
-          </p>
-        )}
-        <Button type="button" disabled={!podeLer} onClick={() => ler.mutate()} className="w-full gap-2">
-          {ler.isPending ? <LoaderCircle className="size-4 animate-spin" /> : <BookOpen className="size-4" />}
-          {t("pesquisa.google.ler.botao", { count: marcadas.length })}
-        </Button>
-        <p className="text-xs leading-relaxed text-muted-foreground">{t("pesquisa.google.ler.autoriza")}</p>
-      </div>
     </div>
   )
 }

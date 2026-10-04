@@ -85,6 +85,7 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/server/src/modulos/pesquisa/index.ts`
 - `apps/server/src/modulos/pesquisa/instrucao-de-escrita.ts`
 - `apps/server/src/modulos/pesquisa/integracao.test.ts`
+- `apps/server/src/modulos/pesquisa/json-da-resposta.ts`
 - `apps/server/src/modulos/pesquisa/nota.ts`
 - `apps/server/src/modulos/pesquisa/pagina-leitura.ts`
 - `apps/server/src/modulos/pesquisa/perguntas-pagina.ts`
@@ -182,6 +183,7 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/web/src/modulos/pesquisa/components/google-busca-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-pagina-sheet.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-paginas.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-painel.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-sintese.tsx`
 - `apps/web/src/modulos/pesquisa/components/mix-panel.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-custo.tsx`
@@ -252,7 +254,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 131 files.
+Total: 133 files.
 
 ## If something goes wrong
 

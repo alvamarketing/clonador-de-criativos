@@ -21,6 +21,7 @@ import {
   PAISES_BUSCA,
   RESULTADOS_MAX,
   RESULTADOS_MIN,
+  USD,
   type ClassificacaoDaPagina,
 } from "../google"
 import { buscasGoogle, paginasGoogle, publicacoes } from "../schema"
@@ -323,12 +324,12 @@ rotasGoogle.post("/buscas-google/:id/sintese", zValidator("param", idParam), asy
     .where(and(eq(paginasGoogle.buscaId, id), eq(paginasGoogle.statusLeitura, "lida")))
   if (lidas < 2) return c.json({ erro: t("pesquisa.google.poucasPaginas") }, 409)
   if (!(await chavesConfiguradas()).openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
-  const passou = await conferirLimite(0.08)
+  const passou = await conferirLimite(USD.sintese)
   if (passou) {
-    return c.json({ erro: t("pesquisa.google.limiteDoDiaLeitura", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: "0.08" }) }, 409)
+    return c.json({ erro: t("pesquisa.google.limiteDoDiaLeitura", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: USD.sintese.toFixed(2) }) }, 409)
   }
   await db.update(buscasGoogle).set({ sinteseStatus: "gerando", sinteseErro: null, atualizadoEm: new Date() }).where(eq(buscasGoogle.id, id))
-  await enfileirar("sintetizar_google", { buscaId: id })
+  await enfileirar("sintetizar_google", { buscaId: id }, { maxTentativas: 2 })
   return c.json({ ok: true }, 202)
 })
 

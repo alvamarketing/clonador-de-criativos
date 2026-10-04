@@ -85,6 +85,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/pesquisa/index.ts`
 - `apps/server/src/modulos/pesquisa/instrucao-de-escrita.ts`
 - `apps/server/src/modulos/pesquisa/integracao.test.ts`
+- `apps/server/src/modulos/pesquisa/json-da-resposta.ts`
 - `apps/server/src/modulos/pesquisa/nota.ts`
 - `apps/server/src/modulos/pesquisa/pagina-leitura.ts`
 - `apps/server/src/modulos/pesquisa/perguntas-pagina.ts`
@@ -182,6 +183,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/pesquisa/components/google-busca-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-pagina-sheet.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-paginas.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-painel.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-sintese.tsx`
 - `apps/web/src/modulos/pesquisa/components/mix-panel.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-custo.tsx`
@@ -252,7 +254,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 131 archivos.
+Total: 133 archivos.
 
 ## Si algo sale mal
 

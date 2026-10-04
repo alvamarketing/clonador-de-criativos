@@ -169,5 +169,6 @@ export async function verificarFimDaLeitura(buscaId: string) {
     .set({ sinteseStatus: "gerando", sinteseErro: null, atualizadoEm: new Date() })
     .where(and(eq(buscasGoogle.id, buscaId), inArray(buscasGoogle.sinteseStatus, ["nenhuma", "falhou"])))
     .returning({ id: buscasGoogle.id })
-  if (pegou) await enfileirar("sintetizar_google", { buscaId })
+  // Cada tentativa da síntese é paga (o modelo forte): no máximo 2.
+  if (pegou) await enfileirar("sintetizar_google", { buscaId }, { maxTentativas: 2 })
 }

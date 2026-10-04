@@ -12,6 +12,7 @@ import {
   limparTermo,
   limparTextoDeAnuncio,
   normalizarBusca,
+  separarTitulo,
   recortarTexto,
 } from "./google"
 import { interpretarDescricaoPagina } from "./pagina-leitura"
@@ -30,8 +31,8 @@ describe("estimativas", () => {
 
   it("a leitura soma coleta, descrição e síntese; sem páginas não há síntese", () => {
     const e = estimarLeituraDePaginas(10)
-    expect(e.coletaUsd).toBeCloseTo(0.08, 6)
-    expect(e.sinteseUsd).toBe(0.08)
+    expect(e.coletaUsd).toBeCloseTo(0.03, 6)
+    expect(e.sinteseUsd).toBe(0.045)
     expect(e.totalUsd).toBeCloseTo(e.coletaUsd + e.leituraUsd + e.sinteseUsd, 4)
     expect(estimarLeituraDePaginas(0).totalUsd).toBe(0)
     expect(estimarLeituraDePaginas(5, false).sinteseUsd).toBe(0)
@@ -132,7 +133,36 @@ describe("anúncios pagos do Google (amostras reais do Apify, 4 de outubro de 20
 
   it("corta o começo de outro anúncio colado no fim", () => {
     const bruto = "Especialização HOF | Presencial no Rio de Janeiroinstitutoelainegranato.com.brhttps://www.institutoelainegranato.com.brinstitutoelainegranato.com.brhttps://www.institutoelainegranato.com.br        Curso 100% voltado para profissionais da área. Matricule-se Agora Harmonização OrofacialUnyleyahttps://www.unyleya.edu.br        Formação online."
-    expect(limparTextoDeAnuncio(bruto)).toBe("Curso 100% voltado para profissionais da área. Matricule-se Agora Harmonização")
+    expect(limparTextoDeAnuncio(bruto, 400, { vizinhos: ["Harmonização Orofacial"] })).toBe("Curso 100% voltado para profissionais da área. Matricule-se Agora")
+  })
+
+  it("o texto acaba onde começam os títulos dos links extras do anúncio, e o texto da frase não é cortado à toa", () => {
+    const bruto = "Harmonização OrofacialUnyleyahttps://www.unyleya.edu.brUnyleyahttps://www.unyleya.edu.br        Formação online e pensada para sua evolução profissional. Conheça a Pós-Graduação EAD em Harmonização Orofacial da Faculdade Unyleya.Pós 100% OnlineAtenção Individual Metodologia ExclusivaPós-Graduação OnlineÁrea da Saúde Reconhecido Pelo MEC"
+    const limpo = limparTextoDeAnuncio(bruto, 400, {
+      linksExtras: ["Pós 100% OnlineAtenção Individual Metodologia Exclusiva", "Pós-Graduação OnlineÁrea da Saúde Reconhecido Pelo MEC"],
+      vizinhos: ["Harmonização Orofacial"],
+    })
+    // "Harmonização Orofacial" aparece no meio da frase e fica; só os links extras do fim saem
+    expect(limpo).toBe("Formação online e pensada para sua evolução profissional. Conheça a Pós-Graduação EAD em Harmonização Orofacial da Faculdade Unyleya.")
+  })
+
+  it("links extras separados por pontos no fim saem um a um, mesmo quando um deles repete palavras do meio da frase", () => {
+    const bruto = "Pós-Graduação EAD em Harmonização Orofacial | Faculdade...Unyleyahttps://www.unyleya.edu.brUnyleyahttps://www.unyleya.edu.br        Conheça a Pós-Graduação EAD em Harmonização Orofacial da Faculdade Unyleya. Formação online e pensada para sua evolução profissional. Reconhecido pelo MEC.\u200ePós 100% Online · \u200ePós-Graduação Online · \u200eReconhecidos Pelo MEC · \u200eHarmonização Orofacial"
+    expect(limparTextoDeAnuncio(bruto, 400, { linksExtras: ["Pós 100% Online", "Pós-Graduação Online", "Reconhecidos Pelo MEC", "Harmonização Orofacial"] })).toBe(
+      "Conheça a Pós-Graduação EAD em Harmonização Orofacial da Faculdade Unyleya. Formação online e pensada para sua evolução profissional. Reconhecido pelo MEC."
+    )
+  })
+
+  it("tira do fim do texto o começo do título do anúncio vizinho que ficou colado na última palavra", () => {
+    const bruto = "Curso do Instituto exemploinstituto.com.brhttps://www.instituto.com.br        Curso 100% voltado para profissionais da área. Matricule-se AgoraHarmonização"
+    expect(limparTextoDeAnuncio(bruto, 400, { vizinhos: ["Harmonização Orofacial"] })).toBe("Curso 100% voltado para profissionais da área. Matricule-se Agora")
+  })
+
+  it("separa do título o título de outro anúncio que veio colado no fim", () => {
+    expect(separarTitulo("Especialização HOF | Presencial no Rio de JaneiroHarmonização Orofacial", ["Harmonização Orofacial", "Outro"])).toBe("Especialização HOF | Presencial no Rio de Janeiro")
+    expect(separarTitulo("Harmonização Orofacial", ["Harmonização Orofacial"])).toBe("Harmonização Orofacial")
+    // título que só termina igual (com espaço antes) não é colagem: fica inteiro
+    expect(separarTitulo("Curso de Harmonização Orofacial", ["Harmonização Orofacial"])).toBe("Curso de Harmonização Orofacial")
   })
 
   it("texto sem cabeçalho colado fica como está, e texto enorme é cortado", () => {
@@ -311,6 +341,27 @@ describe("síntese", () => {
     expect(r.sintese.geradaEm).toBe("2026-10-04T12:00:00.000Z")
     expect(r.sintese.paginasLidas).toBe(3)
     expect(r.sintese.paginas).toEqual([{ indice: 1, posicao: 1, dominio: "a.com", url: "https://a.com/" }])
+  })
+
+  it("aceita citação em formatos tortos (\"A1\", \"#2\", \"[3]\"), descarta só o achado torto e não falha a síntese inteira", () => {
+    const r = interpretarSintese(
+      JSON.stringify({
+        padroesVencedores: [{ titulo: "Bom", descricao: "d", paginas: ["#1", "[2]", 3, "nenhuma", null, 2.5], confianca: "alta" }, "texto solto", { titulo: "Sem descrição" }, 42],
+        mensagensDosAnunciosPagos: [{ titulo: "Aula grátis", descricao: "d", paginas: ["A1", "A2"], confianca: "baixa" }],
+        ressalvas: ["só 3 páginas", 7, null],
+      }),
+      { paginasLidas: 3, anunciosPagos: 2, modelo: "m" }
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.sintese.padroesVencedores).toEqual([{ titulo: "Bom", descricao: "d", paginas: [1, 2, 3], confianca: "media" }])
+    expect(r.sintese.mensagensDosAnunciosPagos[0]!.paginas).toEqual([1, 2])
+    expect(r.sintese.ressalvas).toEqual(["só 3 páginas"])
+  })
+
+  it("acha o JSON mesmo quando o modelo escreve uma frase antes ou depois", () => {
+    const r = interpretarSintese('Claro! Aqui está a síntese:\n```json\n{"ofertas":[{"titulo":"T","descricao":"D","paginas":[1],"confianca":"baixa"}]}\n```\nEspero que ajude.', { paginasLidas: 2, anunciosPagos: 0, modelo: "m" })
+    expect(r.ok && r.sintese.ofertas).toHaveLength(1)
   })
 
   it("sem anúncios pagos, a lista de mensagens fica vazia mesmo que o modelo invente", () => {

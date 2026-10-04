@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { t } from "../../i18n"
+import { jsonDaResposta } from "./json-da-resposta"
 import { instrucaoDeEscrita } from "./instrucao-de-escrita"
 import type { DescricaoPagina } from "./google-tipos"
 
@@ -58,10 +59,9 @@ export const descricaoPaginaSchema = z.object({
 
 /** Aceita a resposta do modelo com ou sem cerca de código e confere o formato. */
 export function interpretarDescricaoPagina(resposta: string): { ok: true; descricao: DescricaoPagina } | { ok: false; erro: string } {
-  const limpo = resposta.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
   let bruto: unknown
   try {
-    bruto = JSON.parse(limpo)
+    bruto = jsonDaResposta(resposta)
   } catch {
     return { ok: false, erro: t("pesquisa.leitura.jsonInvalido") }
   }

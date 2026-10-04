@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { t } from "../../i18n"
+import { jsonDaResposta } from "./json-da-resposta"
 import { nomeDoIdiomaParaEscrever } from "../../idioma"
 import type { ContagemDePadrao } from "./google"
 import type { AchadoDaSintese, AnuncioPagoGoogle, DescricaoPagina, SinteseGoogle, TipoDePagina } from "./google-tipos"
@@ -89,13 +90,27 @@ ${FORMATO}`
 }
 
 const confianca = z.enum(["alta", "media", "baixa"]).catch("baixa")
+
+/** Número de página citado: aceita 3, "3", "#3", "[3]" e "A3" (o modelo cita os anúncios pagos assim). Qualquer outra coisa some. */
+const numeroCitado = (v: unknown): number[] => {
+  if (typeof v === "number") return Number.isInteger(v) ? [v] : []
+  const achado = typeof v === "string" ? /\d+/.exec(v) : null
+  return achado ? [Number(achado[0])] : []
+}
+
 const achado = z.object({
   titulo: z.string().default("").transform((s) => s.trim().slice(0, 160)),
   descricao: z.string().default("").transform((s) => s.trim().slice(0, 700)),
-  paginas: z.array(z.coerce.number().int()).default([]),
+  paginas: z.array(z.unknown()).default([]).transform((itens) => itens.flatMap(numeroCitado)),
   confianca,
 })
-const lista = z.array(achado).default([])
+/** Um achado torto some sozinho: não derruba a síntese inteira (e não faz pagar o modelo de novo). */
+const lista = z.array(z.unknown()).default([]).transform((itens) =>
+  itens.flatMap((i) => {
+    const r = achado.safeParse(i)
+    return r.success ? [r.data] : []
+  })
+)
 
 const sinteseSchema = z.object({
   padroesVencedores: lista,
@@ -104,7 +119,7 @@ const sinteseSchema = z.object({
   objecoes: lista,
   gaps: lista,
   mensagensDosAnunciosPagos: lista,
-  ressalvas: z.array(z.string()).default([]),
+  ressalvas: z.array(z.unknown()).default([]).transform((itens) => itens.filter((x): x is string => typeof x === "string")),
 })
 
 /**
@@ -115,18 +130,17 @@ export function interpretarSintese(
   resposta: string,
   base: { paginasLidas: number; paginas?: SinteseGoogle["paginas"]; anunciosPagos: number; modelo: string; agora?: Date },
 ): { ok: true; sintese: SinteseGoogle; descartados: number } | { ok: false; erro: string } {
-  const limpo = resposta.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
   let bruto: unknown
   try {
-    bruto = JSON.parse(limpo)
+    bruto = jsonDaResposta(resposta)
   } catch {
     return { ok: false, erro: t("pesquisa.google.sinteseJsonInvalido") }
   }
   const r = sinteseSchema.safeParse(bruto)
-  if (!r.success) return { ok: false, erro: t("pesquisa.google.sinteseFormatoInesperado") }
+  if (!r.success) return { ok: false, erro: `${t("pesquisa.google.sinteseFormatoInesperado")} (${r.error.issues[0]?.path.join(".") || "raiz"})` }
 
   let descartados = 0
-  const limpar = (itens: z.infer<typeof achado>[], limiteDePaginas: number, exigirPagina: boolean): AchadoDaSintese[] => {
+  const limpar = (itens: z.output<typeof achado>[], limiteDePaginas: number, exigirPagina: boolean): AchadoDaSintese[] => {
     const saida: AchadoDaSintese[] = []
     for (const a of itens.slice(0, 6)) {
       const paginas = [...new Set(a.paginas)].filter((n) => n >= 1 && n <= limiteDePaginas).sort((x, y) => x - y)

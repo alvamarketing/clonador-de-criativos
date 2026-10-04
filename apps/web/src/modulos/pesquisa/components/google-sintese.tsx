@@ -49,7 +49,17 @@ export function GooglePadroes({ padroes, total }: { padroes: Record<string, Cont
   )
 }
 
-function Achado({ a, indice, citar }: { a: AchadoDaSintese; indice: number; citar: (n: number) => ReactNode }) {
+/** O modelo cita as páginas no texto como [3]. Na tela, a página tem o número que o Google deu (#4), o mesmo da lista: troca. */
+export function comCitacoes(texto: string, paginas: { indice: number; posicao: number }[]): string {
+  return texto
+    .replace(/\[A(\d+)\]/g, (_, n: string) => `(${t("pesquisa.google.sintese.anuncioN", { n: Number(n) }).toLowerCase()})`)
+    .replace(/\[(\d+)\]/g, (inteiro, n: string) => {
+      const p = paginas.find((x) => x.indice === Number(n))
+      return p ? `(#${p.posicao})` : inteiro
+    })
+}
+
+function Achado({ a, indice, citar, paginas }: { a: AchadoDaSintese; indice: number; citar: (n: number) => ReactNode; paginas: { indice: number; posicao: number }[] }) {
   return (
     <li className="surface space-y-1.5 p-4" key={indice}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -58,13 +68,13 @@ function Achado({ a, indice, citar }: { a: AchadoDaSintese; indice: number; cita
           {t(`pesquisa.google.confianca.${a.confianca}`)}
         </Badge>
       </div>
-      <p className="text-sm leading-relaxed text-muted-foreground">{a.descricao}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{comCitacoes(a.descricao, paginas)}</p>
       {a.paginas.length > 0 && <div className="flex flex-wrap items-center gap-1.5 pt-0.5">{a.paginas.map((n) => citar(n))}</div>}
     </li>
   )
 }
 
-function Bloco({ titulo, nota, achados, citar }: { titulo: string; nota?: string; achados: AchadoDaSintese[]; citar: (n: number) => ReactNode }) {
+function Bloco({ titulo, nota, achados, citar, paginas }: { titulo: string; nota?: string; achados: AchadoDaSintese[]; citar: (n: number) => ReactNode; paginas: { indice: number; posicao: number }[] }) {
   if (achados.length === 0) return null
   return (
     <section className="space-y-2.5">
@@ -74,7 +84,7 @@ function Bloco({ titulo, nota, achados, citar }: { titulo: string; nota?: string
       </div>
       <ul className="grid gap-3 md:grid-cols-2">
         {achados.map((a, i) => (
-          <Achado key={i} a={a} indice={i} citar={citar} />
+          <Achado key={i} a={a} indice={i} citar={citar} paginas={paginas} />
         ))}
       </ul>
     </section>
@@ -169,12 +179,12 @@ export function GoogleSintese({ detalhe, aoAbrirPagina }: { detalhe: BuscaDetalh
         </Aviso>
       )}
       {vazia && <p className="text-sm text-muted-foreground">{t("pesquisa.google.sintese.vazia")}</p>}
-      <Bloco titulo={t("pesquisa.google.sintese.padroes")} nota={t("pesquisa.google.sintese.padroesNota")} achados={s.padroesVencedores} citar={citarPagina} />
-      <Bloco titulo={t("pesquisa.google.sintese.ofertas")} achados={s.ofertas} citar={citarPagina} />
-      <Bloco titulo={t("pesquisa.google.sintese.provas")} achados={s.provasSociais} citar={citarPagina} />
-      <Bloco titulo={t("pesquisa.google.sintese.objecoes")} achados={s.objecoes} citar={citarPagina} />
-      <Bloco titulo={t("pesquisa.google.sintese.gaps")} nota={t("pesquisa.google.sintese.gapsNota")} achados={s.gaps} citar={citarPagina} />
-      <Bloco titulo={t("pesquisa.google.sintese.anuncios")} achados={s.mensagensDosAnunciosPagos} citar={citarAnuncio} />
+      <Bloco titulo={t("pesquisa.google.sintese.padroes")} nota={t("pesquisa.google.sintese.padroesNota")} achados={s.padroesVencedores} citar={citarPagina} paginas={s.paginas} />
+      <Bloco titulo={t("pesquisa.google.sintese.ofertas")} achados={s.ofertas} citar={citarPagina} paginas={s.paginas} />
+      <Bloco titulo={t("pesquisa.google.sintese.provas")} achados={s.provasSociais} citar={citarPagina} paginas={s.paginas} />
+      <Bloco titulo={t("pesquisa.google.sintese.objecoes")} achados={s.objecoes} citar={citarPagina} paginas={s.paginas} />
+      <Bloco titulo={t("pesquisa.google.sintese.gaps")} nota={t("pesquisa.google.sintese.gapsNota")} achados={s.gaps} citar={citarPagina} paginas={s.paginas} />
+      <Bloco titulo={t("pesquisa.google.sintese.anuncios")} achados={s.mensagensDosAnunciosPagos} citar={citarAnuncio} paginas={s.paginas} />
       {s.ressalvas.length > 0 && (
         <Aviso icone={<Info className="size-4" />}>
           <p className="font-medium text-foreground">{t("pesquisa.google.sintese.ressalvas")}</p>

@@ -170,7 +170,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     const escolha = d.paginas.filter((p) => ["escolaa.com.br", "blog.com", "escolab.com.br"].includes(p.dominio)).map((p) => p.id)
     expect((await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: escolha }) })).status).toBe(200)
     const estimativa = await json<{ paginas: number; coletaUsd: number; sinteseUsd: number; totalUsd: number }>(await pedir(`/buscas-google/${id}/estimativa-leitura`))
-    expect(estimativa).toMatchObject({ paginas: 3, coletaUsd: 0.024, sinteseUsd: 0.08 })
+    expect(estimativa).toMatchObject({ paginas: 3, coletaUsd: 0.009, sinteseUsd: 0.045 })
 
     // 4. A leitura: uma execução só do Apify; texto e links ficam guardados; uma página que não abriu falha com motivo.
     mocks.conjuntos["ds-paginas"] = [

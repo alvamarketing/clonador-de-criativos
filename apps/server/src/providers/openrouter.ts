@@ -6,6 +6,7 @@ import { obterSegredo } from "../segredos"
 /** Dólares por 1 milhão de tokens (entrada, saída). Só vale quando a resposta não traz o custo real. */
 export const PRECOS: Record<string, { entrada: number; saida: number }> = {
   "google/gemini-3.5-flash-lite": { entrada: 0.3, saida: 2.5 },
+  "anthropic/claude-sonnet-5.5": { entrada: 2, saida: 10 },
 }
 const MODELO_PADRAO = "google/gemini-3.5-flash-lite"
 
@@ -95,14 +96,17 @@ function textoDe(dados: RespostaChat) {
   return dados.choices?.[0]?.message?.content ?? ""
 }
 
-/** Pede ao modelo uma resposta em JSON. `reasoning` baixo: a leitura não precisa de raciocínio longo. */
-export async function pedirJson(conteudo: Conteudo[]) {
-  const modelo = config.openrouter.modeloLeitura
+/**
+ * Pede ao modelo uma resposta em JSON. `reasoning` baixo por padrão: a leitura não precisa de raciocínio longo.
+ * A síntese de várias páginas usa o modelo mais forte e mais raciocínio.
+ */
+export async function pedirJson(conteudo: Conteudo[], opcoes: { modelo?: string; esforco?: "low" | "medium" | "high" } = {}) {
+  const modelo = opcoes.modelo ?? config.openrouter.modeloLeitura
   const dados = await conversar({
     model: modelo,
     messages: [{ role: "user", content: conteudo }],
     response_format: { type: "json_object" },
-    reasoning: { effort: "low" },
+    reasoning: { effort: opcoes.esforco ?? "low" },
   })
   return {
     texto: textoDe(dados),
@@ -121,9 +125,14 @@ export interface RespostaTexto {
   usd: number
 }
 
-/** Pede um JSON ao modelo de texto (o mesmo da leitura). Serve para o plano de textos do clone. */
+/** Pede um JSON ao modelo de texto (o mesmo da leitura). Serve para o plano de textos do clone e para descrever páginas. */
 export async function gerarJson(prompt: string): Promise<RespostaTexto> {
   return pedirJson([{ type: "text", text: prompt }])
+}
+
+/** Pede um JSON ao modelo forte, o que junta várias leituras numa conclusão. */
+export async function gerarSintese(prompt: string): Promise<RespostaTexto> {
+  return pedirJson([{ type: "text", text: prompt }], { modelo: config.openrouter.modeloSintese, esforco: "medium" })
 }
 
 export interface ImagemGerada {

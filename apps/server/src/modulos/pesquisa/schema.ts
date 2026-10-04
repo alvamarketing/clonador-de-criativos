@@ -7,12 +7,23 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core"
 import { criadoEm, espacos } from "../../db/schema"
+import type {
+  AnuncioPagoGoogle,
+  DescricaoPagina,
+  LinksDaPagina,
+  SinteseGoogle,
+  StatusBuscaGoogle,
+  StatusLeituraPagina,
+  StatusSintese,
+  TipoDePagina,
+} from "./google-tipos"
 
 /** Uma marca ou criador que a pessoa acompanha. Tem uma conta em cada rede (os `perfis` abaixo) e, se quiser, uma agenda de atualização. */
 export const acompanhados = pgTable("acompanhados", {
@@ -166,4 +177,61 @@ export const pedidoAnuncios = pgTable(
     posicao: integer("posicao").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.pedidoId, t.publicacaoId] })],
+)
+
+/** Uma busca por palavra no Google: as páginas que aparecem, o que a pessoa escolheu ler e a síntese do que elas têm em comum. */
+export const buscasGoogle = pgTable(
+  "buscas_google",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    espacoId: uuid("espaco_id").notNull().references(() => espacos.id),
+    termo: text("termo").notNull(),
+    /** Código do país da busca (br, us, pt...) e idioma da página do Google. */
+    pais: text("pais").notNull(),
+    idioma: text("idioma").notNull(),
+    /** Quantos resultados orgânicos foram pedidos (a busca vem de 10 em 10). */
+    resultados: integer("resultados").notNull(),
+    comAnuncios: boolean("com_anuncios").notNull().default(true),
+    /** Para qual marca é a busca. Sem chave estrangeira de propósito: a marca é do módulo Criação. */
+    marcaId: uuid("marca_id"),
+    status: text("status").$type<StatusBuscaGoogle>().notNull().default("buscando"),
+    erro: text("erro"),
+    estimativaUsd: numeric("estimativa_usd", { precision: 10, scale: 4 }),
+    /** Anúncios pagos que o Google mostrou para a palavra, na hora da busca. */
+    anunciosPagos: jsonb("anuncios_pagos").$type<AnuncioPagoGoogle[]>().notNull().default(sql`'[]'::jsonb`),
+    sinteseStatus: text("sintese_status").$type<StatusSintese>().notNull().default("nenhuma"),
+    sintese: jsonb("sintese").$type<SinteseGoogle>(),
+    sinteseErro: text("sintese_erro"),
+    criadoEm: criadoEm(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("buscas_google_criado_idx").on(t.criadoEm)],
+)
+
+/** Uma página que o Google listou para a busca. A posição é a do Google e só vale como indício, nunca como resultado de venda. */
+export const paginasGoogle = pgTable(
+  "paginas_google",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    buscaId: uuid("busca_id").notNull().references(() => buscasGoogle.id, { onDelete: "cascade" }),
+    posicao: integer("posicao").notNull(),
+    url: text("url").notNull(),
+    dominio: text("dominio").notNull(),
+    titulo: text("titulo").notNull().default(""),
+    /** O trecho que o Google mostra abaixo do título. */
+    trecho: text("trecho").notNull().default(""),
+    tipo: text("tipo").$type<TipoDePagina>(),
+    tipoConfianca: real("tipo_confianca"),
+    escolhida: boolean("escolhida").notNull().default(false),
+    statusLeitura: text("status_leitura").$type<StatusLeituraPagina>().notNull().default("nao_lida"),
+    erro: text("erro"),
+    /** Texto da página, cortado em um tamanho que cabe no modelo. */
+    texto: text("texto"),
+    links: jsonb("links").$type<LinksDaPagina>().notNull().default(sql`'{}'::jsonb`),
+    leitura: jsonb("leitura").$type<DescricaoPagina>(),
+    classificacao: jsonb("classificacao").$type<Record<string, unknown>>(),
+    rotulos: jsonb("rotulos").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    criadoEm: criadoEm(),
+  },
+  (t) => [unique("paginas_google_unica").on(t.buscaId, t.url), index("paginas_google_busca_idx").on(t.buscaId)],
 )

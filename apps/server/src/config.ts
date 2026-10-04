@@ -29,6 +29,8 @@ export const config = {
     base: baseOpenRouter(env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1"),
     /** Modelo que lê vídeo e imagem e escreve os textos do clone. */
     modeloLeitura: env.OPENROUTER_MODELO_LEITURA ?? "google/gemini-3.5-flash-lite",
+    /** Modelo mais forte, só para juntar várias leituras numa conclusão (padrões das páginas dos concorrentes). */
+    modeloSintese: env.OPENROUTER_MODELO_SINTESE ?? "anthropic/claude-sonnet-5.5",
   },
   /** Teto de gasto por dia, somando todos os provedores. Ao atingir, a fila pausa. */
   orcamentoUsdDia: Number(env.ORCAMENTO_USD_DIA ?? 1),

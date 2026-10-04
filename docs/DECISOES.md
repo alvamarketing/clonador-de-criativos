@@ -217,10 +217,31 @@ Era o Lote 2 e 2b do plano aprovado, que ainda não tinha sido construído.
 - **Fotos de perfil** guardadas em `storage/fotos/<rede>/<conta>.jpg` e servidas pela API; sem foto, as iniciais.
 - Verificado: 239 testes do servidor com banco (9 novos de ponta a ponta com o Apify simulado), 24 da tela, tipos, lint, as telas no navegador com os dados reais (visão geral por canal, janelas de atualizar, agenda e adicionar TikTok com a estimativa de custo).
 
+## Busca por palavra no Google (4 de outubro de 2026)
+
+Era o Lote 3 do plano aprovado: achar concorrentes pelo que a pessoa digita no Google, ler as páginas que vendem e dizer o que elas têm em comum.
+
+- **Dois passos, para o custo nunca surpreender.** O passo 1 busca no Google (`apify~google-search-scraper`, US$ 0,0045 por página de resultados, cerca de 10 resultados cada, mais US$ 0,001 para iniciar e US$ 0,0065 por página se a pessoa marcar os anúncios pagos) e classifica cada resultado pelo tipo (vende, pede contato, conteúdo, comparador, marketplace, institucional, rede social) só pelo título e pelo trecho do Google. O passo 2 só acontece depois que a pessoa marca quais páginas ler e vê a estimativa: o Apify abre as páginas (`apify~website-content-crawler`, uma execução só, estimativa de US$ 0,008 por página, **ainda não medida**), o modelo de leitura descreve cada uma, o Jev responde oito perguntas fixas e, ao fim, um modelo mais forte (`OPENROUTER_MODELO_SINTESE`, padrão `anthropic/claude-sonnet-5.5`) escreve a síntese. As páginas que vendem ou pedem contato já vêm marcadas, até 10; o máximo por leitura é 15.
+- **A posição no Google é indício, nunca prova de venda.** O Jev recebe o tipo e a descrição, nunca a posição. O prompt da síntese proíbe dizer que um padrão "converte" ou "funciona". A tela repete o aviso e sugere cruzar com quem anuncia há mais tempo: a página mostra quantos anúncios do mesmo domínio o app já guardou (sem gastar nada).
+- **Contagem é código, escrita é modelo.** Quantas páginas têm cada resposta (e quantas estão entre as 5 primeiras) sai de `contarPadroes`, sem IA, e entra no prompt. O modelo só escreve a leitura.
+- **Citação conferida.** Cada achado da síntese cita as páginas que o sustentam. Achado que cita página inexistente ou nenhuma é descartado (exceto "o que ninguém faz", que é ausência). A confiança é recalculada pelo número de páginas citadas (4 ou mais, alta; 2 ou 3, média; 1, baixa) e uma lacuna nunca passa de média. A síntese guarda quem é cada número citado, porque ler mais páginas depois muda a ordem.
+- **Links da página lidos por código, não por IA** (`extrairLinks`): perfis de rede social, WhatsApp e endereços de checkout (Hotmart, Kiwify, Eduzz, Monetizze, Braip, PerfectPay, Greenn, Ticto, Yampi, Hubla, Cakto, Stripe, Pagar.me, Mercado Pago). O app só lê o endereço: nunca clica em pagamento nem compra. É a base do módulo Funil.
+- **Anúncios pagos do Google** para a mesma palavra ficam guardados como uma foto do momento da busca e entram na síntese (campo à parte).
+- **Tabelas novas** (`0004_buscas_google.sql`): `buscas_google` e `paginas_google`. Tarefas novas na fila: `buscar_google`, `classificar_resultados_google`, `ler_paginas_google`, `descrever_pagina_google`, `sintetizar_google`. A síntese dispara sozinha, uma vez só, quando a última página lida termina e há ao menos 2.
+- **Núcleo mudou**: `gerarSintese` e `OPENROUTER_MODELO_SINTESE`. O núcleo e a Pesquisa sobem juntos para 1.2.0.
+- **Não conferido ao vivo**: nenhuma busca real foi feita ainda. O formato das linhas vem do README público dos atores (4 de outubro de 2026). A tela foi conferida no navegador com uma busca fictícia (banco de teste).
+- Verificado: 266 testes do servidor com banco (27 novos: 22 de unidade e 5 de ponta a ponta com Apify, Jev e OpenRouter simulados), 24 da tela, tipos e lint.
+
+## Primeiro pedido real de anúncios e um defeito de rede (4 de outubro de 2026)
+
+- Pedido real autorizado: 10 anúncios por palavra ("curso de inglês online"). Coleta de US$ 0,058, igual à estimativa; os 10 foram baixados e lidos. Custo total do teste, com leituras e classificações, cerca de US$ 0,12.
+- Defeito achado na atualização do Pedro Sobral: downloads de imagem do Instagram davam "fetch failed" (ETIMEDOUT em 285 ms). O Node 24 dá só 250 ms por tentativa de conexão (`autoSelectFamilyAttemptTimeout`) e os servidores de imagem ficam longe do Brasil; o `curl` funcionava e o `fetch` não. Correção: `net.setDefaultAutoSelectFamilyAttemptTimeout(3000)` no início do servidor. Se um `fetch` do Node falha rápido onde o `curl` funciona, olhe esse prazo antes de culpar o serviço.
+- **Ainda aberto**: vídeo acima de 14 MB é recusado na leitura; publicação que esgota as tentativas de download fica "pendente" sem avisar quem usa.
+
 ## Pendências
 
 - Criar a chave do izi com permissão de gerar, colar o endereço e a chave em Configurações e fazer a primeira geração real (1 imagem no nível Rápido, 5 créditos).
-- Teste real de tudo de uma vez: um pedido de anúncios de 10 (cerca de US$ 0,10), um pedido por site, e 1 imagem clonada.
+- Teste real que falta: uma busca pela palavra no Google (cerca de US$ 0,03 a busca, mais a leitura de 5 páginas), um pedido por site, TikTok, Facebook e YouTube, e 1 imagem clonada. Anúncios por palavra já foi feito em 4 de outubro de 2026.
 
 - Gerar o criativo clonado pelo izi (próxima etapa de produto).
 - Conferir se o Gemini pega texto pequeno na tela, como avisos de data e preço.

@@ -18,6 +18,7 @@ import {
   ServerOff,
 } from "lucide-react"
 import { Aviso } from "@/components/aviso"
+import { AbasConcorrentes } from "@/modulos/pesquisa/components/abas-concorrentes"
 import { CustoCompacto } from "@/components/custo-compacto"
 import {
   mensagemDeErro,
@@ -111,6 +112,7 @@ export function ConcorrentesPage() {
         titulo={t("pesquisa.concorrentes.titulo")}
         descricao={t("pesquisa.concorrentes.descricao")}
       />
+      <AbasConcorrentes />
 
       <form
         className="surface max-w-2xl space-y-5 p-5 sm:p-6"

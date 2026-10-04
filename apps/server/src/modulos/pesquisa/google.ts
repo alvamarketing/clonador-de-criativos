@@ -1,0 +1,316 @@
+import {
+  TIPOS_QUE_VENDEM,
+  type AnuncioPagoGoogle,
+  type LinksDaPagina,
+  type TipoDePagina,
+} from "./google-tipos"
+
+/** Países da busca. O idioma da página do Google segue o país. */
+export const PAISES_BUSCA = ["br", "pt", "us", "gb", "es", "mx", "ar", "co", "cl", "fr", "de", "it"] as const
+export type PaisBusca = (typeof PAISES_BUSCA)[number]
+
+const IDIOMA_DO_PAIS: Record<PaisBusca, string> = {
+  br: "pt",
+  pt: "pt",
+  us: "en",
+  gb: "en",
+  es: "es",
+  mx: "es",
+  ar: "es",
+  co: "es",
+  cl: "es",
+  fr: "fr",
+  de: "de",
+  it: "it",
+}
+
+export const ehPaisBusca = (v: unknown): v is PaisBusca => typeof v === "string" && (PAISES_BUSCA as readonly string[]).includes(v)
+export const idiomaDoPais = (pais: PaisBusca) => IDIOMA_DO_PAIS[pais]
+
+export const RESULTADOS_MIN = 10
+export const RESULTADOS_MAX = 50
+/** Quantas páginas se pode mandar ler de uma vez. A leitura é a parte cara. */
+export const PAGINAS_POR_LEITURA_MAX = 15
+/** Quantas vêm marcadas para ler assim que a busca termina. */
+export const PAGINAS_ESCOLHIDAS_PADRAO = 10
+
+/**
+ * Preços em dólares. Busca, anúncios pagos e leitura de página vêm da tabela pública do Apify (outubro de 2026, plano gratuito).
+ * O resto é custo do modelo e do Jev, medido por página em leituras comuns. Servem para a estimativa à vista; o gasto real
+ * entra em Custos quando a coleta termina.
+ */
+export const USD = {
+  inicioBusca: 0.001,
+  paginaDeResultados: 0.0045,
+  anunciosPagosPorPagina: 0.0065,
+  leituraDePagina: 0.008,
+  descricaoDePagina: 0.004,
+  classificacaoDePagina: 0.0003,
+  sintese: 0.08,
+} as const
+
+const arredonda = (n: number) => Math.round(n * 10_000) / 10_000
+
+/** A busca no Google traz cerca de 10 resultados por página. */
+export const paginasDeResultados = (resultados: number) => Math.ceil(resultados / 10)
+
+export function estimarBuscaGoogle(resultados: number, comAnuncios: boolean) {
+  const paginasSerp = paginasDeResultados(resultados)
+  const buscaUsd = arredonda(USD.inicioBusca + paginasSerp * USD.paginaDeResultados)
+  const anunciosUsd = comAnuncios ? arredonda(paginasSerp * USD.anunciosPagosPorPagina) : 0
+  return { paginasSerp, buscaUsd, anunciosUsd, totalUsd: arredonda(buscaUsd + anunciosUsd) }
+}
+
+export function estimarLeituraDePaginas(paginas: number, comSintese = true) {
+  const coletaUsd = arredonda(paginas * USD.leituraDePagina)
+  const leituraUsd = arredonda(paginas * (USD.descricaoDePagina + USD.classificacaoDePagina))
+  const sinteseUsd = comSintese && paginas > 0 ? USD.sintese : 0
+  return { coletaUsd, leituraUsd, sinteseUsd, totalUsd: arredonda(coletaUsd + leituraUsd + sinteseUsd) }
+}
+
+/** Palavra de busca limpa: sem espaços sobrando e com no máximo 32 palavras (o limite do Google). */
+export function limparTermo(bruto: string): string | null {
+  const termo = bruto.replace(/\s+/g, " ").trim()
+  if (termo.length < 2 || termo.length > 200) return null
+  if (termo.split(" ").length > 32) return null
+  return termo
+}
+
+/** Domínio do endereço, sem "www". Nulo se não for http ou https. */
+export function dominioDe(endereco: string): string | null {
+  try {
+    const u = new URL(endereco)
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null
+    return u.hostname.toLowerCase().replace(/^www\./, "")
+  } catch {
+    return null
+  }
+}
+
+const PARAMETROS_DE_RASTREIO = /^(utm_|fbclid$|gclid$|gbraid$|wbraid$|msclkid$|ref$|ref_|_hs|mc_|igshid$)/i
+
+/** Chave para saber se dois endereços são a mesma página: sem rastreio, sem #, sem barra final e sem "www". */
+export function chaveDaUrl(endereco: string): string {
+  try {
+    const u = new URL(endereco)
+    const caminho = u.pathname.replace(/\/+$/, "")
+    const consulta = [...u.searchParams.entries()]
+      .filter(([k]) => !PARAMETROS_DE_RASTREIO.test(k))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}=${v}`)
+      .join("&")
+    return `${u.hostname.toLowerCase().replace(/^www\./, "")}${caminho}${consulta ? `?${consulta}` : ""}`
+  } catch {
+    return endereco.trim().toLowerCase()
+  }
+}
+
+const REDES_SOCIAIS = ["instagram.com", "facebook.com", "tiktok.com", "youtube.com", "youtu.be", "linkedin.com", "x.com", "twitter.com", "pinterest.com", "threads.net", "kwai.com"]
+
+/** Domínios de rede social não precisam de IA para serem classificados. */
+export function ehRedeSocial(dominio: string): boolean {
+  return REDES_SOCIAIS.some((d) => dominio === d || dominio.endsWith(`.${d}`))
+}
+
+export interface PaginaDaBusca {
+  posicao: number
+  url: string
+  dominio: string
+  titulo: string
+  trecho: string
+}
+
+const texto = (v: unknown, max = 600) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "")
+const lista = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object") : [])
+
+/**
+ * Transforma o que o Apify devolve (uma linha por página de resultados do Google) nas páginas orgânicas e nos anúncios pagos.
+ * Repetidas somem; a posição é a ordem em que o Google mostrou, contando as páginas de resultado em sequência.
+ */
+export function normalizarBusca(linhas: unknown[], limite: number): { paginas: PaginaDaBusca[]; anuncios: AnuncioPagoGoogle[] } {
+  const ordenadas = lista(linhas)
+    .map((l, i) => ({ l, i, pagina: Number((l.searchQuery as { page?: unknown } | undefined)?.page ?? 0) }))
+    .sort((a, b) => a.pagina - b.pagina || a.i - b.i)
+    .map((x) => x.l)
+
+  const paginas: PaginaDaBusca[] = []
+  const vistas = new Set<string>()
+  const anuncios: AnuncioPagoGoogle[] = []
+  const anunciosVistos = new Set<string>()
+
+  for (const linha of ordenadas) {
+    for (const r of lista(linha.organicResults)) {
+      const url = texto(r.url, 2000)
+      const dominio = dominioDe(url)
+      if (!dominio) continue
+      const chave = chaveDaUrl(url)
+      if (vistas.has(chave) || paginas.length >= limite) continue
+      vistas.add(chave)
+      paginas.push({ posicao: paginas.length + 1, url, dominio, titulo: texto(r.title, 300), trecho: texto(r.description, 600) })
+    }
+    for (const r of lista(linha.paidResults)) {
+      const url = texto(r.url, 2000) || texto(r.displayedUrl, 2000)
+      const dominio = dominioDe(url) ?? dominioDe(`https://${url}`)
+      const titulo = texto(r.title, 300)
+      if (!dominio || !titulo) continue
+      const chave = `${dominio}|${titulo.toLowerCase()}`
+      if (anunciosVistos.has(chave)) continue
+      anunciosVistos.add(chave)
+      anuncios.push({ posicao: anuncios.length + 1, titulo, descricao: texto(r.description, 600), url, dominio })
+    }
+  }
+  return { paginas, anuncios }
+}
+
+/** Ids das páginas que vendem, na ordem do Google, até o máximo. É a escolha inicial; a pessoa ajusta. */
+export function escolhaInicial(paginas: { id: string; posicao: number; tipo: TipoDePagina | null }[], max = PAGINAS_ESCOLHIDAS_PADRAO): string[] {
+  return paginas
+    .filter((p) => p.tipo !== null && TIPOS_QUE_VENDEM.includes(p.tipo))
+    .sort((a, b) => a.posicao - b.posicao)
+    .slice(0, max)
+    .map((p) => p.id)
+}
+
+/** Texto da página no tamanho que cabe no modelo: fica o começo (promessa, oferta) e o fim (garantia, perguntas). */
+export function recortarTexto(conteudo: string, max = 14_000): string {
+  const limpo = conteudo.replace(/\n{3,}/g, "\n\n").trim()
+  if (limpo.length <= max) return limpo
+  const comeco = Math.floor(max * 0.65)
+  const fim = max - comeco
+  return `${limpo.slice(0, comeco)}\n\n[... trecho do meio omitido ...]\n\n${limpo.slice(limpo.length - fim)}`
+}
+
+// ---- links que a página mostra --------------------------------------------------------------------------------------
+
+const ENDERECO = /https?:\/\/[^\s)\]>"'<\\]+/gi
+
+const CHECKOUTS: [RegExp, string][] = [
+  [/(^|\.)hotmart\.com$/, "Hotmart"],
+  [/(^|\.)kiwify\.(com\.br|app)$/, "Kiwify"],
+  [/(^|\.)eduzz\.com$/, "Eduzz"],
+  [/(^|\.)monetizze\.com\.br$/, "Monetizze"],
+  [/(^|\.)braip\.com$/, "Braip"],
+  [/(^|\.)perfectpay\.com\.br$/, "PerfectPay"],
+  [/(^|\.)greenn\.com\.br$/, "Greenn"],
+  [/(^|\.)ticto\.(app|com\.br)$/, "Ticto"],
+  [/(^|\.)yampi\.(io|com\.br)$/, "Yampi"],
+  [/(^|\.)hub\.la$/, "Hubla"],
+  [/(^|\.)cakto\.com\.br$/, "Cakto"],
+  [/(^|\.)stripe\.com$/, "Stripe"],
+  [/(^|\.)pagar\.me$/, "Pagar.me"],
+  [/(^|\.)mercadopago\.com(\.br)?$/, "Mercado Pago"],
+  [/(^|\.)pay\.google\.com$/, "Google Pay"],
+]
+
+// Só conta como checkout quando o endereço é de pagamento, e não a página institucional da plataforma.
+const CAMINHO_DE_CHECKOUT = /(checkout|pay|payment|buy|compra|comprar|order|cart|carrinho|pagamento|oferta|offer|go\/|ev\/|\/p\/)/i
+const HOST_DE_CHECKOUT = /^(pay|go|checkout|payment|buy|app|sun|ev|payfast|secure|pagamento)\./i
+
+function redeDoEndereco(u: URL): { rede: NonNullable<LinksDaPagina["redes"]>[number]["rede"]; perfil: string } | null {
+  const host = u.hostname.toLowerCase().replace(/^www\./, "")
+  const partes = u.pathname.split("/").filter(Boolean)
+  const primeira = partes[0]?.toLowerCase() ?? ""
+  const naoPerfil = new Set(["p", "reel", "reels", "explore", "accounts", "share", "sharer", "sharer.php", "tr", "plugins", "dialog", "intent", "home", "hashtag", "watch", "playlist", "results", "feed", "login", "about", "legal", "privacy", "policies", "help", "events", "groups", "marketplace", "stories", "video", "videos", "embed", "s", "i", "search"])
+  if (!primeira || naoPerfil.has(primeira)) return null
+  if (host === "instagram.com") return { rede: "instagram", perfil: primeira }
+  if (host === "facebook.com" || host === "fb.com" || host === "m.facebook.com") return { rede: "facebook", perfil: primeira }
+  if (host === "tiktok.com") return primeira.startsWith("@") ? { rede: "tiktok", perfil: primeira } : null
+  if (host === "youtube.com" || host === "m.youtube.com") {
+    if (primeira.startsWith("@")) return { rede: "youtube", perfil: primeira }
+    if (["channel", "c", "user"].includes(primeira) && partes[1]) return { rede: "youtube", perfil: `${primeira}/${partes[1].toLowerCase()}` }
+    return null
+  }
+  if (host === "linkedin.com" || host.endsWith(".linkedin.com")) return ["company", "in", "school"].includes(primeira) && partes[1] ? { rede: "linkedin", perfil: `${primeira}/${partes[1].toLowerCase()}` } : null
+  if (host === "x.com" || host === "twitter.com") return { rede: "x", perfil: primeira }
+  return null
+}
+
+/**
+ * Procura no texto da página os endereços de rede social, WhatsApp e checkout. Lê só o que está escrito, sem IA.
+ * Perfil repetido conta uma vez; endereço de compartilhamento ou de post não é perfil e fica de fora.
+ */
+export function extrairLinks(conteudo: string): LinksDaPagina {
+  const redes = new Map<string, NonNullable<LinksDaPagina["redes"]>[number]>()
+  const whatsapp = new Set<string>()
+  const checkout = new Map<string, { plataforma: string; url: string }>()
+
+  for (const bruto of conteudo.match(ENDERECO) ?? []) {
+    const limpo = bruto.replace(/[.,;:!?]+$/, "")
+    let u: URL
+    try {
+      u = new URL(limpo)
+    } catch {
+      continue
+    }
+    const host = u.hostname.toLowerCase().replace(/^www\./, "")
+
+    if (host === "wa.me" || host === "api.whatsapp.com" || host === "web.whatsapp.com" || host === "chat.whatsapp.com" || host === "whatsapp.com") {
+      const numero = host === "wa.me" ? u.pathname.replace(/\D/g, "") : (u.searchParams.get("phone") ?? u.pathname.replace(/\D/g, ""))
+      if (host === "chat.whatsapp.com") whatsapp.add(`${u.origin}${u.pathname}`)
+      else if (numero.length >= 8) whatsapp.add(`https://wa.me/${numero.replace(/\D/g, "")}`)
+      continue
+    }
+
+    const rede = redeDoEndereco(u)
+    if (rede) {
+      const chave = `${rede.rede}:${rede.perfil}`
+      if (!redes.has(chave)) redes.set(chave, { rede: rede.rede, url: `${u.origin}/${rede.perfil}` })
+      continue
+    }
+
+    for (const [padrao, plataforma] of CHECKOUTS) {
+      if (!padrao.test(host)) continue
+      const compra = HOST_DE_CHECKOUT.test(host) || CAMINHO_DE_CHECKOUT.test(u.pathname)
+      // A Stripe e o Mercado Pago aparecem em rodapé e selos: só valem com cara de checkout.
+      if (!compra) break
+      const chave = `${plataforma}:${host}${u.pathname}`
+      if (!checkout.has(chave)) checkout.set(chave, { plataforma, url: `${u.origin}${u.pathname}` })
+      break
+    }
+  }
+
+  const resultado: LinksDaPagina = {}
+  if (redes.size) resultado.redes = [...redes.values()].slice(0, 12)
+  if (whatsapp.size) resultado.whatsapp = [...whatsapp].slice(0, 5)
+  if (checkout.size) resultado.checkout = [...checkout.values()].slice(0, 8)
+  return resultado
+}
+
+// ---- padrões ---------------------------------------------------------------------------------------------------------
+
+export interface ClassificacaoDaPagina {
+  /** Cada pergunta do Jev com a resposta e a confiança. */
+  labels: Record<string, { valor: string; confianca: number }>
+}
+
+export interface ContagemDePadrao {
+  valor: string
+  /** Em quantas das páginas lidas o valor aparece. */
+  paginas: number
+  /** E quantas delas estão entre as 5 primeiras do Google. */
+  nasCinco: number
+}
+
+export const CONFIANCA_MINIMA_DE_PADRAO = 0.6
+
+/**
+ * Conta, por pergunta, quantas páginas lidas têm cada resposta. É contagem simples, feita aqui e não pela IA.
+ * Resposta incerta ou de baixa confiança não entra na conta.
+ */
+export function contarPadroes(paginas: { posicao: number; classificacao: ClassificacaoDaPagina | null }[]): Record<string, ContagemDePadrao[]> {
+  const mapa = new Map<string, Map<string, ContagemDePadrao>>()
+  for (const p of paginas) {
+    for (const [dimensao, l] of Object.entries(p.classificacao?.labels ?? {})) {
+      if (l.valor === "incerto" || l.confianca < CONFIANCA_MINIMA_DE_PADRAO) continue
+      const porValor = mapa.get(dimensao) ?? new Map<string, ContagemDePadrao>()
+      const c = porValor.get(l.valor) ?? { valor: l.valor, paginas: 0, nasCinco: 0 }
+      c.paginas += 1
+      if (p.posicao <= 5) c.nasCinco += 1
+      porValor.set(l.valor, c)
+      mapa.set(dimensao, porValor)
+    }
+  }
+  return Object.fromEntries(
+    [...mapa.entries()].map(([dimensao, porValor]) => [dimensao, [...porValor.values()].sort((a, b) => b.paginas - a.paginas || b.nasCinco - a.nasCinco)]),
+  )
+}

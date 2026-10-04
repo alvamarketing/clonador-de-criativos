@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { idiomaAtual } from "@/lib/i18n"
+import { apiGoogle } from "./api-google"
+import { buscaEmAndamento } from "./google"
 import type { TipoPedido } from "./types"
 import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
 
@@ -46,5 +48,25 @@ export function useAcompanhado(id: string | undefined) {
     enabled: Boolean(id),
     refetchInterval: (q) =>
       q.state.data?.contas.some((c) => (c.emAndamento ?? 0) > 0) ? 4000 : false,
+  })
+}
+
+/** Lista de buscas no Google. Enquanto alguma ainda busca, lê ou escreve a síntese, olha de novo a cada 4 segundos. */
+export function useBuscasGoogle() {
+  return useQuery({
+    queryKey: ["buscas-google"],
+    queryFn: () => apiGoogle.listarBuscas(),
+    refetchInterval: (q) =>
+      q.state.data?.some((b) => b.status === "buscando" || b.lendo > 0 || b.sinteseStatus === "gerando") ? 4000 : false,
+  })
+}
+
+/** Uma busca com as páginas e a síntese. Atualiza sozinha enquanto algo anda. */
+export function useBuscaGoogle(id: string | undefined) {
+  return useQuery({
+    queryKey: ["busca-google", id],
+    queryFn: () => apiGoogle.obterBusca(id!),
+    enabled: Boolean(id),
+    refetchInterval: (q) => (q.state.data && buscaEmAndamento(q.state.data) ? 4000 : false),
   })
 }

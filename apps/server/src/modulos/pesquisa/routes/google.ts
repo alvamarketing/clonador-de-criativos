@@ -1,0 +1,314 @@
+import { zValidator } from "@hono/zod-validator"
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm"
+import { Hono } from "hono"
+import { z } from "zod"
+import { orcamentoUsdDia } from "../../../ajustes"
+import { gastoDoDia } from "../../../custos"
+import { db, ESPACO_PADRAO } from "../../../db"
+import { tarefas } from "../../../db/schema"
+import { t } from "../../../i18n"
+import { enfileirar } from "../../../queue"
+import { statusSegredos } from "../../../segredos"
+import { servico } from "../../../servicos"
+import {
+  contarPadroes,
+  ehPaisBusca,
+  estimarBuscaGoogle,
+  estimarLeituraDePaginas,
+  idiomaDoPais,
+  limparTermo,
+  PAGINAS_POR_LEITURA_MAX,
+  PAISES_BUSCA,
+  RESULTADOS_MAX,
+  RESULTADOS_MIN,
+  type ClassificacaoDaPagina,
+} from "../google"
+import { buscasGoogle, paginasGoogle, publicacoes } from "../schema"
+import { nomesDeMarcas } from "./pedidos"
+
+const idParam = z.object({ id: z.string().uuid() })
+const resultados = z.number().int().min(RESULTADOS_MIN).max(RESULTADOS_MAX).refine((n) => n % 10 === 0)
+
+const corpoBusca = z.object({
+  termo: z.string().trim().min(2).max(200),
+  pais: z.string().default("br"),
+  resultados: resultados.default(30),
+  comAnuncios: z.boolean().default(true),
+  marcaId: z.string().uuid().optional(),
+})
+
+export const rotasGoogle = new Hono()
+
+async function chavesConfiguradas() {
+  return Object.fromEntries((await statusSegredos()).map((s) => [s.provedor, s.configurada])) as Record<string, boolean>
+}
+
+async function conferirLimite(custoUsd: number): Promise<{ limite: number; hoje: number } | null> {
+  const hoje = await gastoDoDia()
+  const limite = await orcamentoUsdDia()
+  return hoje + custoUsd > limite ? { limite, hoje } : null
+}
+
+rotasGoogle.get(
+  "/buscas-google/estimativa",
+  zValidator("query", z.object({ resultados: z.coerce.number().pipe(resultados), comAnuncios: z.enum(["true", "false"]).default("true") })),
+  async (c) => {
+    const q = c.req.valid("query")
+    return c.json({
+      ...estimarBuscaGoogle(q.resultados, q.comAnuncios === "true"),
+      hojeUsd: await gastoDoDia(),
+      orcamentoUsdDia: await orcamentoUsdDia(),
+      chaves: await chavesConfiguradas(),
+      paises: PAISES_BUSCA.map((codigo) => ({ codigo, idioma: idiomaDoPais(codigo) })),
+    })
+  },
+)
+
+rotasGoogle.post(
+  "/buscas-google",
+  zValidator("json", corpoBusca, (r, c) => (r.success ? undefined : c.json({ erro: t("pesquisa.google.corpoInvalido") }, 400))),
+  async (c) => {
+    const dados = c.req.valid("json")
+    const termo = limparTermo(dados.termo)
+    if (!termo) return c.json({ erro: t("pesquisa.google.termoInvalido") }, 400)
+    if (!ehPaisBusca(dados.pais)) return c.json({ erro: t("pesquisa.google.paisInvalido") }, 400)
+
+    const chaves = await chavesConfiguradas()
+    if (!chaves.apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
+    if (!chaves.openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
+    if (dados.marcaId) {
+      // A marca é do módulo Criação. Sem ele instalado, a busca não guarda marca.
+      const existe = servico("marcas.existe")
+      if (!existe) return c.json({ erro: t("pesquisa.pedidos.marcaPrecisaCriacao") }, 409)
+      if (!(await existe(dados.marcaId))) return c.json({ erro: t("pesquisa.pedidos.marcaNaoEncontrada") }, 404)
+    }
+
+    const estimativa = estimarBuscaGoogle(dados.resultados, dados.comAnuncios)
+    const passou = await conferirLimite(estimativa.totalUsd)
+    if (passou) {
+      return c.json({ erro: t("pesquisa.google.limiteDoDia", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: estimativa.totalUsd.toFixed(2) }) }, 409)
+    }
+
+    const [busca] = await db
+      .insert(buscasGoogle)
+      .values({
+        espacoId: ESPACO_PADRAO,
+        termo,
+        pais: dados.pais,
+        idioma: idiomaDoPais(dados.pais),
+        resultados: dados.resultados,
+        comAnuncios: dados.comAnuncios,
+        marcaId: dados.marcaId ?? null,
+        estimativaUsd: estimativa.totalUsd.toFixed(4),
+      })
+      .returning()
+    // O Apify para sozinho neste valor, mesmo que a busca tente gastar mais.
+    await enfileirar("buscar_google", { buscaId: busca!.id, tetoUsd: Math.max(0.05, Math.round(estimativa.totalUsd * 1.5 * 1000) / 1000) })
+    return c.json({ id: busca!.id }, 202)
+  },
+)
+
+rotasGoogle.get("/buscas-google", async (c) => {
+  const linhas = await db
+    .select({
+      busca: buscasGoogle,
+      paginas: sql<number>`count(${paginasGoogle.id})::int`,
+      escolhidas: sql<number>`count(*) filter (where ${paginasGoogle.escolhida})::int`,
+      lidas: sql<number>`count(*) filter (where ${paginasGoogle.statusLeitura} = 'lida')::int`,
+      lendo: sql<number>`count(*) filter (where ${paginasGoogle.statusLeitura} in ('na_fila', 'lendo'))::int`,
+    })
+    .from(buscasGoogle)
+    .leftJoin(paginasGoogle, eq(paginasGoogle.buscaId, buscasGoogle.id))
+    .groupBy(buscasGoogle.id)
+    .orderBy(desc(buscasGoogle.criadoEm))
+  const nomes = await nomesDeMarcas(linhas.map((l) => l.busca.marcaId))
+  return c.json(
+    linhas.map(({ busca, ...resto }) => ({
+      id: busca.id,
+      termo: busca.termo,
+      pais: busca.pais,
+      resultados: busca.resultados,
+      status: busca.status,
+      erro: busca.erro,
+      sinteseStatus: busca.sinteseStatus,
+      estimativaUsd: busca.estimativaUsd === null ? null : Number(busca.estimativaUsd),
+      marcaNome: busca.marcaId ? (nomes[busca.marcaId] ?? null) : null,
+      criadoEm: busca.criadoEm,
+      ...resto,
+    })),
+  )
+})
+
+/** Quantos anúncios que o app já guardou levam a cada domínio. Cruza o Google com os pedidos de anúncios, sem gastar nada. */
+async function anunciosPorDominio(dominios: string[]): Promise<Map<string, { total: number; ativos: number }>> {
+  if (dominios.length === 0) return new Map()
+  const dominio = sql<string>`${publicacoes.anuncio}->>'dominio'`
+  const linhas = await db
+    .select({ dominio, total: sql<number>`count(*)::int`, ativos: sql<number>`count(*) filter (where ${publicacoes.anuncio}->>'ativo' = 'true')::int` })
+    .from(publicacoes)
+    .where(and(isNotNull(publicacoes.anuncio), inArray(dominio, dominios)))
+    .groupBy(dominio)
+  return new Map(linhas.map((l) => [l.dominio, { total: l.total, ativos: l.ativos }]))
+}
+
+rotasGoogle.get("/buscas-google/:id", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+
+  const linhas = await db
+    .select({
+      id: paginasGoogle.id,
+      posicao: paginasGoogle.posicao,
+      url: paginasGoogle.url,
+      dominio: paginasGoogle.dominio,
+      titulo: paginasGoogle.titulo,
+      trecho: paginasGoogle.trecho,
+      tipo: paginasGoogle.tipo,
+      tipoConfianca: paginasGoogle.tipoConfianca,
+      escolhida: paginasGoogle.escolhida,
+      statusLeitura: paginasGoogle.statusLeitura,
+      erro: paginasGoogle.erro,
+      links: paginasGoogle.links,
+      leitura: paginasGoogle.leitura,
+      classificacao: paginasGoogle.classificacao,
+      rotulos: paginasGoogle.rotulos,
+    })
+    .from(paginasGoogle)
+    .where(eq(paginasGoogle.buscaId, id))
+    .orderBy(paginasGoogle.posicao)
+
+  const cruzamento = await anunciosPorDominio([...new Set(linhas.map((l) => l.dominio))])
+  const paginas = linhas.map((l) => ({ ...l, anunciosNoApp: cruzamento.get(l.dominio) ?? { total: 0, ativos: 0 } }))
+  const lidas = paginas.filter((p) => p.statusLeitura === "lida")
+  const chaves = await chavesConfiguradas()
+  const [classificando] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(tarefas)
+    .where(and(eq(tarefas.tipo, "classificar_resultados_google"), sql`${tarefas.carga}->>'buscaId' = ${id}`, inArray(tarefas.status, ["pendente", "rodando"])))
+
+  return c.json({
+    busca: {
+      id: busca.id,
+      termo: busca.termo,
+      pais: busca.pais,
+      idioma: busca.idioma,
+      resultados: busca.resultados,
+      comAnuncios: busca.comAnuncios,
+      marcaId: busca.marcaId,
+      marcaNome: busca.marcaId ? ((await nomesDeMarcas([busca.marcaId]))[busca.marcaId] ?? null) : null,
+      status: busca.status,
+      erro: busca.erro,
+      estimativaUsd: busca.estimativaUsd === null ? null : Number(busca.estimativaUsd),
+      anunciosPagos: busca.anunciosPagos,
+      sinteseStatus: busca.sinteseStatus,
+      sintese: busca.sintese,
+      sinteseErro: busca.sinteseErro,
+      criadoEm: busca.criadoEm,
+    },
+    paginas,
+    padroes: contarPadroes(lidas.map((p) => ({ posicao: p.posicao, classificacao: p.classificacao as ClassificacaoDaPagina | null }))),
+    progresso: {
+      buscando: busca.status === "buscando",
+      classificando: (classificando?.n ?? 0) > 0,
+      lendo: paginas.filter((p) => p.statusLeitura === "na_fila" || p.statusLeitura === "lendo").length,
+      lidas: lidas.length,
+      falhas: paginas.filter((p) => p.statusLeitura === "falhou").length,
+      gerandoSintese: busca.sinteseStatus === "gerando",
+    },
+    chaves: { jev: Boolean(chaves.jev) },
+  })
+})
+
+/** Troca quais páginas estão marcadas para leitura. Páginas já lidas ou em leitura não mudam. */
+rotasGoogle.put(
+  "/buscas-google/:id/escolha",
+  zValidator("param", idParam),
+  zValidator("json", z.object({ paginaIds: z.array(z.string().uuid()).max(RESULTADOS_MAX) }), (r, c) => (r.success ? undefined : c.json({ erro: t("pesquisa.google.corpoInvalido") }, 400))),
+  async (c) => {
+    const { id } = c.req.valid("param")
+    const { paginaIds } = c.req.valid("json")
+    const [busca] = await db.select({ id: buscasGoogle.id }).from(buscasGoogle).where(eq(buscasGoogle.id, id))
+    if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+    const mudaveis = and(eq(paginasGoogle.buscaId, id), inArray(paginasGoogle.statusLeitura, ["nao_lida", "falhou"]))
+    await db.update(paginasGoogle).set({ escolhida: false }).where(mudaveis)
+    if (paginaIds.length > 0) await db.update(paginasGoogle).set({ escolhida: true }).where(and(mudaveis, inArray(paginasGoogle.id, paginaIds)))
+    return c.json({ ok: true })
+  },
+)
+
+rotasGoogle.get("/buscas-google/:id/estimativa-leitura", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+  const paginas = await db.select({ escolhida: paginasGoogle.escolhida, status: paginasGoogle.statusLeitura }).from(paginasGoogle).where(eq(paginasGoogle.buscaId, id))
+  const aLer = paginas.filter((p) => p.escolhida && (p.status === "nao_lida" || p.status === "falhou")).length
+  const lidasAntes = paginas.filter((p) => p.status === "lida").length
+  const comSintese = (busca.sinteseStatus === "nenhuma" || busca.sinteseStatus === "falhou") && lidasAntes + aLer >= 2
+  return c.json({
+    paginas: aLer,
+    maximo: PAGINAS_POR_LEITURA_MAX,
+    ...estimarLeituraDePaginas(aLer, comSintese),
+    hojeUsd: await gastoDoDia(),
+    orcamentoUsdDia: await orcamentoUsdDia(),
+    chaves: await chavesConfiguradas(),
+  })
+})
+
+/** Manda ler as páginas marcadas. É aqui que o gasto maior acontece, por isso a pessoa vê a estimativa antes. */
+rotasGoogle.post("/buscas-google/:id/ler", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+  if (busca.status !== "buscado") return c.json({ erro: t("pesquisa.google.buscaNaoPronta") }, 409)
+
+  const chaves = await chavesConfiguradas()
+  if (!chaves.apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
+  if (!chaves.openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
+
+  const todas = await db.select().from(paginasGoogle).where(eq(paginasGoogle.buscaId, id)).orderBy(paginasGoogle.posicao)
+  const aLer = todas.filter((p) => p.escolhida && (p.statusLeitura === "nao_lida" || p.statusLeitura === "falhou"))
+  if (aLer.length === 0) return c.json({ erro: t("pesquisa.google.nenhumaEscolhida") }, 400)
+  if (aLer.length > PAGINAS_POR_LEITURA_MAX) return c.json({ erro: t("pesquisa.google.muitasPaginas", { max: PAGINAS_POR_LEITURA_MAX }) }, 400)
+
+  const lidasAntes = todas.filter((p) => p.statusLeitura === "lida").length
+  const comSintese = (busca.sinteseStatus === "nenhuma" || busca.sinteseStatus === "falhou") && lidasAntes + aLer.length >= 2
+  const estimativa = estimarLeituraDePaginas(aLer.length, comSintese)
+  const passou = await conferirLimite(estimativa.totalUsd)
+  if (passou) {
+    return c.json({ erro: t("pesquisa.google.limiteDoDiaLeitura", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: estimativa.totalUsd.toFixed(2) }) }, 409)
+  }
+
+  const ids = aLer.map((p) => p.id)
+  await db.update(paginasGoogle).set({ statusLeitura: "na_fila", erro: null }).where(inArray(paginasGoogle.id, ids))
+  // O Apify para sozinho neste valor, mesmo que a leitura tente gastar mais.
+  await enfileirar("ler_paginas_google", { buscaId: id, paginaIds: ids, tetoUsd: Math.max(0.1, Math.round(estimativa.coletaUsd * 2 * 1000) / 1000) })
+  return c.json({ ok: true, paginas: ids.length }, 202)
+})
+
+/** Refaz a síntese com as páginas lidas até agora. */
+rotasGoogle.post("/buscas-google/:id/sintese", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+  if (busca.sinteseStatus === "gerando") return c.json({ erro: t("pesquisa.google.sinteseEmAndamento") }, 409)
+  const [{ lidas } = { lidas: 0 }] = await db
+    .select({ lidas: sql<number>`count(*)::int` })
+    .from(paginasGoogle)
+    .where(and(eq(paginasGoogle.buscaId, id), eq(paginasGoogle.statusLeitura, "lida")))
+  if (lidas < 2) return c.json({ erro: t("pesquisa.google.poucasPaginas") }, 409)
+  if (!(await chavesConfiguradas()).openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
+  const passou = await conferirLimite(0.08)
+  if (passou) {
+    return c.json({ erro: t("pesquisa.google.limiteDoDiaLeitura", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: "0.08" }) }, 409)
+  }
+  await db.update(buscasGoogle).set({ sinteseStatus: "gerando", sinteseErro: null, atualizadoEm: new Date() }).where(eq(buscasGoogle.id, id))
+  await enfileirar("sintetizar_google", { buscaId: id })
+  return c.json({ ok: true }, 202)
+})
+
+rotasGoogle.delete("/buscas-google/:id", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  await db.delete(buscasGoogle).where(eq(buscasGoogle.id, id))
+  return c.json({ ok: true })
+})

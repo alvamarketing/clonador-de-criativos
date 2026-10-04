@@ -6,11 +6,15 @@ import { registrarGancho } from "../../servicos"
 import { baixarMidia } from "./jobs/baixar-midia"
 import { classificarPublicacao, enfileirarClassificacoesPendentes } from "./jobs/classificar-publicacao"
 import { coletarAnuncios } from "./jobs/coletar-anuncios"
+import { buscarGoogle, classificarResultadosGoogle } from "./jobs/buscar-google"
 import { coletarPerfil } from "./jobs/coletar-perfil"
+import { descreverPaginaGoogle, lerPaginasGoogle } from "./jobs/paginas-google"
+import { sintetizarGoogle } from "./jobs/sintetizar-google"
 import { lerPublicacao } from "./jobs/ler-publicacao"
 import { analises } from "./routes/analises"
 import { iniciarAgenda } from "./agenda"
 import { rotasAcompanhados } from "./routes/acompanhados"
+import { rotasGoogle } from "./routes/google"
 import { rotasPedidos } from "./routes/pedidos"
 import { rotasPerfis } from "./routes/perfis"
 
@@ -19,6 +23,7 @@ rotas.route("/analises", analises)
 rotas.route("/", rotasPedidos)
 rotas.route("/", rotasPerfis)
 rotas.route("/", rotasAcompanhados)
+rotas.route("/", rotasGoogle)
 
 /** Módulo Pesquisa: anúncios, concorrentes e perfis orgânicos, da coleta à leitura e classificação. */
 export const modulo: ModuloServidor = {
@@ -29,6 +34,11 @@ export const modulo: ModuloServidor = {
     baixar_midia: baixarMidia,
     ler_publicacao: lerPublicacao,
     classificar_publicacao: classificarPublicacao,
+    buscar_google: buscarGoogle,
+    classificar_resultados_google: classificarResultadosGoogle,
+    ler_paginas_google: lerPaginasGoogle,
+    descrever_pagina_google: descreverPaginaGoogle,
+    sintetizar_google: sintetizarGoogle,
   },
   migracoes: fileURLToPath(new URL("./migracoes/", import.meta.url)),
   mensagens,

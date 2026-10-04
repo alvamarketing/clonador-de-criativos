@@ -9,6 +9,8 @@ import { AnunciosPage } from "./pages/anuncios"
 import { PedidoPage } from "./pages/anuncios/pedido"
 import { ConcorrentesPage } from "./pages/concorrentes"
 import { ConcorrentePage } from "./pages/concorrentes/concorrente"
+import { BuscaGooglePage } from "./pages/concorrentes/google-busca"
+import { ConcorrentesGooglePage } from "./pages/concorrentes/google"
 import { NovoPedidoPage } from "./pages/novo"
 import { Organico } from "./pages/organico"
 import { PerfilPage } from "./pages/perfil"
@@ -26,6 +28,8 @@ export const modulo: ModuloWeb = {
     { path: "/anuncios", elemento: <AnunciosPage /> },
     { path: "/anuncios/:id", elemento: <PedidoPage /> },
     { path: "/concorrentes", elemento: <ConcorrentesPage /> },
+    { path: "/concorrentes/google", elemento: <ConcorrentesGooglePage /> },
+    { path: "/concorrentes/google/:id", elemento: <BuscaGooglePage /> },
     { path: "/concorrentes/:id", elemento: <ConcorrentePage /> },
     { path: "/organico", elemento: <Organico /> },
     { path: "/organico/:id", elemento: <AcompanhadoPage /> },

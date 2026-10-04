@@ -37,7 +37,7 @@ const corpoPedido = z.object({
 export const rotasPedidos = new Hono()
 
 /** Nome das marcas, pelo serviço do módulo Criação. Sem ele, ficam sem nome (o pedido só guarda o id). */
-async function nomesDeMarcas(ids: (string | null)[]): Promise<Record<string, string>> {
+export async function nomesDeMarcas(ids: (string | null)[]): Promise<Record<string, string>> {
   const limpos = [...new Set(ids.filter((i): i is string => Boolean(i)))]
   const resolver = servico("marcas.nomes")
   return limpos.length > 0 && resolver ? resolver(limpos) : {}

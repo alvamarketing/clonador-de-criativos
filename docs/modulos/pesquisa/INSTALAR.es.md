@@ -1,15 +1,15 @@
-# Instalar el módulo Pesquisa (versión 1.1.0)
+# Instalar el módulo Pesquisa (versión 1.2.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
-Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores por sitio web y perfiles orgánicos de Instagram, TikTok, Facebook y YouTube, leídos por IA, con actualización automática y los patrones que funcionan.
+Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores por sitio web o por palabra en Google (con las páginas leídas y un resumen de lo que tienen en común) y perfiles orgánicos de Instagram, TikTok, Facebook y YouTube, leídos por IA, con actualización automática y los patrones que funcionan.
 
 ## Antes de empezar
 
 - El Clonador base ya está instalado y se abre en el navegador en http://localhost:5310.
 - Este módulo no necesita ningún otro módulo. Para ver qué ya está instalado, ejecuta `pnpm modulo listar`.
 - Claves que usa: OpenRouter, Apify, Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.1.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.2.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -18,7 +18,7 @@ Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores p
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.1.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.2.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -31,13 +31,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-pesquisa-1.1.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-pesquisa-1.2.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.1.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.2.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -58,7 +58,7 @@ No se edita ningún archivo del núcleo de Clonador. El módulo solo agrega arch
 
 ## Qué cambia en la base de datos
 
-El servidor aplica por su cuenta, en orden, estas migraciones (cada una solo una vez): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`. Solo crean tablas nuevas del módulo. Los datos que ya tienes no se borran.
+El servidor aplica por su cuenta, en orden, estas migraciones (cada una solo una vez): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`. Solo crean tablas nuevas del módulo. Los datos que ya tienes no se borran.
 
 ## Dónde va cada archivo
 
@@ -78,12 +78,20 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/pesquisa/engajamento.ts`
 - `apps/server/src/modulos/pesquisa/estado-jev.test.ts`
 - `apps/server/src/modulos/pesquisa/estado-jev.ts`
+- `apps/server/src/modulos/pesquisa/google-tipos.ts`
+- `apps/server/src/modulos/pesquisa/google.integracao.test.ts`
+- `apps/server/src/modulos/pesquisa/google.test.ts`
+- `apps/server/src/modulos/pesquisa/google.ts`
 - `apps/server/src/modulos/pesquisa/index.ts`
+- `apps/server/src/modulos/pesquisa/instrucao-de-escrita.ts`
 - `apps/server/src/modulos/pesquisa/integracao.test.ts`
 - `apps/server/src/modulos/pesquisa/nota.ts`
+- `apps/server/src/modulos/pesquisa/pagina-leitura.ts`
+- `apps/server/src/modulos/pesquisa/perguntas-pagina.ts`
 - `apps/server/src/modulos/pesquisa/roteiro.test.ts`
 - `apps/server/src/modulos/pesquisa/roteiro.ts`
 - `apps/server/src/modulos/pesquisa/schema.ts`
+- `apps/server/src/modulos/pesquisa/sintese.ts`
 
 **`apps/server/src/modulos/pesquisa/i18n/`**: Idiomas: los textos del módulo en portugués, inglés y español.
 
@@ -95,22 +103,28 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 **`apps/server/src/modulos/pesquisa/jobs/`**: Servidor: tareas que se ejecutan en segundo plano, en la cola.
 
 - `apps/server/src/modulos/pesquisa/jobs/baixar-midia.ts`
+- `apps/server/src/modulos/pesquisa/jobs/buscar-google.ts`
 - `apps/server/src/modulos/pesquisa/jobs/classificar-publicacao.ts`
 - `apps/server/src/modulos/pesquisa/jobs/coletar-anuncios.ts`
 - `apps/server/src/modulos/pesquisa/jobs/coletar-perfil.ts`
 - `apps/server/src/modulos/pesquisa/jobs/custos-coleta.ts`
+- `apps/server/src/modulos/pesquisa/jobs/google-comum.ts`
 - `apps/server/src/modulos/pesquisa/jobs/ler-publicacao.ts`
 - `apps/server/src/modulos/pesquisa/jobs/notas.ts`
+- `apps/server/src/modulos/pesquisa/jobs/paginas-google.ts`
+- `apps/server/src/modulos/pesquisa/jobs/sintetizar-google.ts`
 
 **`apps/server/src/modulos/pesquisa/migracoes/`**: Base de datos: crea las tablas del módulo. Se ejecuta automáticamente cuando el servidor arranca.
 
 - `apps/server/src/modulos/pesquisa/migracoes/0001_pesquisa.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0002_sem_chave_cruzada.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0003_redes_e_agenda.sql`
+- `apps/server/src/modulos/pesquisa/migracoes/0004_buscas_google.sql`
 
 **`apps/server/src/modulos/pesquisa/providers/`**: Servidor: habla con servicios externos (OpenRouter, Apify y similares).
 
 - `apps/server/src/modulos/pesquisa/providers/apify-anuncios.ts`
+- `apps/server/src/modulos/pesquisa/providers/apify-google.ts`
 - `apps/server/src/modulos/pesquisa/providers/apify-instagram.ts`
 - `apps/server/src/modulos/pesquisa/providers/leitor.test.ts`
 - `apps/server/src/modulos/pesquisa/providers/leitor.ts`
@@ -132,6 +146,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `apps/server/src/modulos/pesquisa/routes/acompanhados.ts`
 - `apps/server/src/modulos/pesquisa/routes/analises.ts`
+- `apps/server/src/modulos/pesquisa/routes/google.ts`
 - `apps/server/src/modulos/pesquisa/routes/pedidos.ts`
 - `apps/server/src/modulos/pesquisa/routes/perfis.ts`
 
@@ -145,6 +160,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 **`apps/web/src/modulos/pesquisa/components/`**: Pantalla: piezas de página usadas por las pantallas del módulo.
 
+- `apps/web/src/modulos/pesquisa/components/abas-concorrentes.tsx`
 - `apps/web/src/modulos/pesquisa/components/acompanhado-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/adicionar-rede-dialog.tsx`
 - `apps/web/src/modulos/pesquisa/components/agenda-dialog.tsx`
@@ -162,6 +178,10 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/pesquisa/components/como-funciona.tsx`
 - `apps/web/src/modulos/pesquisa/components/cover.tsx`
 - `apps/web/src/modulos/pesquisa/components/format-icon.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-busca-card.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-pagina-sheet.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-paginas.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-sintese.tsx`
 - `apps/web/src/modulos/pesquisa/components/mix-panel.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-custo.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-opcoes.tsx`
@@ -189,8 +209,10 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 **`apps/web/src/modulos/pesquisa/lib/`**: Pantalla: pedidos al servidor, tipos y cálculos del módulo.
 
 - `apps/web/src/modulos/pesquisa/lib/analise.ts`
+- `apps/web/src/modulos/pesquisa/lib/api-google.ts`
 - `apps/web/src/modulos/pesquisa/lib/api.ts`
 - `apps/web/src/modulos/pesquisa/lib/bloqueio.ts`
+- `apps/web/src/modulos/pesquisa/lib/google.ts`
 - `apps/web/src/modulos/pesquisa/lib/queries.ts`
 - `apps/web/src/modulos/pesquisa/lib/redes.test.ts`
 - `apps/web/src/modulos/pesquisa/lib/redes.ts`
@@ -211,6 +233,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 **`apps/web/src/modulos/pesquisa/pages/concorrentes/`**: Pantalla: las páginas completas del módulo.
 
 - `apps/web/src/modulos/pesquisa/pages/concorrentes/concorrente.tsx`
+- `apps/web/src/modulos/pesquisa/pages/concorrentes/google-busca.tsx`
+- `apps/web/src/modulos/pesquisa/pages/concorrentes/google.tsx`
 - `apps/web/src/modulos/pesquisa/pages/concorrentes/index.tsx`
 
 **`docs/modulos/pesquisa/`**: Esta documentación, en portugués, inglés y español.
@@ -227,7 +251,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 106 archivos.
+Total: 130 archivos.
 
 ## Si algo sale mal
 

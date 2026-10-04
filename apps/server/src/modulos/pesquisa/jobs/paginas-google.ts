@@ -1,0 +1,173 @@
+import { and, eq, inArray } from "drizzle-orm"
+import { db } from "../../../db"
+import { tarefas } from "../../../db/schema"
+import { t } from "../../../i18n"
+import { baixarItens, esperarColeta } from "../../../providers/apify"
+import { chamarJev, MODELO_JEV, USD_POR_TOKEN_JEV } from "../../../providers/jev"
+import { gerarJson } from "../../../providers/openrouter"
+import { enfileirar, ErroTemporario, type Tarefa } from "../../../queue"
+import { obterSegredo } from "../../../segredos"
+import { chaveDaUrl, estimarLeituraDePaginas, extrairLinks, recortarTexto, USD } from "../google"
+import { interpretarDescricaoPagina, montarPromptDaPagina } from "../pagina-leitura"
+import { PERGUNTAS_DA_PAGINA } from "../perguntas-pagina"
+import { iniciarLeituraDePaginas } from "../providers/apify-google"
+import { buscasGoogle, paginasGoogle } from "../schema"
+import { coletaJaCobrada } from "./custos-coleta"
+import { conferirOrcamento, registrarCusto } from "./google-comum"
+
+/** Texto da página guardado no banco. O que passa disto não ajuda a leitura nem a classificação. */
+const MAX_TEXTO_GUARDADO = 40_000
+/** Página com menos texto que isto não abriu de verdade (bloqueio, erro, página vazia). */
+const MIN_TEXTO_DA_PAGINA = 200
+const CONFIANCA_MINIMA_DO_ROTULO = 0.6
+
+interface CargaLeitura {
+  buscaId: string
+  paginaIds: string[]
+  tetoUsd: number
+  runId?: string
+}
+
+async function marcarFalha(ids: string[], erro: string) {
+  if (ids.length === 0) return
+  await db.update(paginasGoogle).set({ statusLeitura: "falhou", erro }).where(inArray(paginasGoogle.id, ids))
+}
+
+/** Abre as páginas escolhidas de uma vez pelo Apify, guarda o texto e os links de cada uma e manda descrevê-las. */
+export async function lerPaginasGoogle(tarefa: Tarefa) {
+  const carga = tarefa.carga as unknown as CargaLeitura
+  try {
+    await executarLeitura(tarefa, carga)
+  } catch (e) {
+    if (!(e instanceof ErroTemporario)) {
+      await marcarFalha(carga.paginaIds, e instanceof Error ? e.message : t("pesquisa.google.leituraFalhou"))
+      await verificarFimDaLeitura(carga.buscaId)
+    }
+    throw e
+  }
+}
+
+async function executarLeitura(tarefa: Tarefa, carga: CargaLeitura) {
+  const paginas = (await db.select().from(paginasGoogle).where(and(eq(paginasGoogle.buscaId, carga.buscaId), inArray(paginasGoogle.id, carga.paginaIds)))).filter((p) => p.statusLeitura === "na_fila")
+  if (paginas.length === 0) return
+
+  let runId = carga.runId
+  if (!runId) {
+    await conferirOrcamento(estimarLeituraDePaginas(paginas.length, false).coletaUsd)
+    const execucao = await iniciarLeituraDePaginas({ urls: paginas.map((p) => p.url), tetoUsd: carga.tetoUsd })
+    runId = execucao.id
+    await db.update(tarefas).set({ carga: { ...carga, runId } }).where(eq(tarefas.id, tarefa.id))
+  }
+
+  const fim = await esperarColeta(runId)
+  const linhas = fim.status === "FAILED" ? [] : ((await baixarItens(fim.defaultDatasetId, paginas.length * 2)) as Record<string, unknown>[])
+
+  if (!(await coletaJaCobrada(runId))) {
+    await registrarCusto({
+      provedor: "apify",
+      modelo: "website-content-crawler",
+      operacao: `coletar:${runId}`,
+      usd: fim.usageTotalUsd || estimarLeituraDePaginas(paginas.length, false).coletaUsd,
+    })
+  }
+
+  // O endereço que voltou pode ter mudado (redirecionamento): casa pelos dois.
+  const porChave = new Map<string, Record<string, unknown>>()
+  for (const item of linhas) {
+    const crawl = (item.crawl ?? {}) as { loadedUrl?: unknown }
+    for (const u of [item.url, crawl.loadedUrl]) if (typeof u === "string") porChave.set(chaveDaUrl(u), item)
+  }
+
+  for (const p of paginas) {
+    const item = porChave.get(chaveDaUrl(p.url))
+    const conteudo = typeof item?.markdown === "string" && item.markdown.length >= MIN_TEXTO_DA_PAGINA ? item.markdown : typeof item?.text === "string" ? item.text : ""
+    if (conteudo.trim().length < MIN_TEXTO_DA_PAGINA) {
+      await marcarFalha([p.id], fim.status === "FAILED" ? t("pesquisa.google.leituraFalhouNoApify") : t("pesquisa.google.paginaSemTexto"))
+      continue
+    }
+    await db
+      .update(paginasGoogle)
+      .set({ texto: conteudo.slice(0, MAX_TEXTO_GUARDADO), links: extrairLinks(conteudo), statusLeitura: "lendo", erro: null })
+      .where(eq(paginasGoogle.id, p.id))
+    await enfileirar("descrever_pagina_google", { paginaId: p.id })
+  }
+  await verificarFimDaLeitura(carga.buscaId)
+}
+
+/**
+ * Descreve a página pelo modelo e, com o Jev, responde as perguntas fixas sobre ela. Os dois passos são seguros para repetir:
+ * se a tarefa cair no meio, o que já foi pago não é pago de novo.
+ */
+export async function descreverPaginaGoogle(tarefa: Tarefa) {
+  const { paginaId } = tarefa.carga as { paginaId?: string }
+  if (!paginaId) throw new Error(t("pesquisa.google.semPaginaId"))
+  const [pagina] = await db.select().from(paginasGoogle).where(eq(paginasGoogle.id, paginaId))
+  if (!pagina) throw new Error(t("pesquisa.google.paginaNaoEncontrada"))
+  if (pagina.statusLeitura === "lida") return
+  if (!pagina.texto) throw new Error(t("pesquisa.google.paginaSemTexto"))
+
+  try {
+    let leitura = pagina.leitura
+    if (!leitura) {
+      await conferirOrcamento(USD.descricaoDePagina)
+      const r = await gerarJson(montarPromptDaPagina({ url: pagina.url, titulo: pagina.titulo, texto: recortarTexto(pagina.texto) }))
+      const interpretada = interpretarDescricaoPagina(r.texto)
+      // O custo já foi gasto, então entra mesmo quando a resposta vem torta.
+      await registrarCusto({ provedor: "openrouter", modelo: r.modelo, operacao: "ler_pagina_google", usd: r.usd, tokensEntrada: r.tokensEntrada, tokensSaida: r.tokensSaida })
+      if (!interpretada.ok) throw new ErroTemporario(interpretada.erro)
+      leitura = interpretada.descricao
+      await db.update(paginasGoogle).set({ leitura }).where(eq(paginasGoogle.id, pagina.id))
+    }
+
+    if (!pagina.classificacao && (await obterSegredo("jev"))) {
+      // O Jev recebe a descrição e o texto, nunca a posição no Google.
+      const r = await chamarJev({ descricao: leitura, texto_da_pagina: recortarTexto(pagina.texto, 12_000) }, PERGUNTAS_DA_PAGINA)
+      const labels: Record<string, { valor: string; confianca: number }> = {}
+      for (const dim of Object.keys(PERGUNTAS_DA_PAGINA)) {
+        const a = r.answers[dim]
+        if (a?.type === "choice") labels[dim] = { valor: a.choice, confianca: Math.round(a.confidence * 1000) / 1000 }
+        else if (a?.type === "noul") labels[dim] = { valor: a.noul ? "sim" : "nao", confianca: Math.round(a.confidence * 1000) / 1000 }
+      }
+      const rotulos = Object.entries(labels)
+        .filter(([, l]) => l.confianca >= CONFIANCA_MINIMA_DO_ROTULO && l.valor !== "incerto")
+        .map(([dim, l]) => `${dim}: ${l.valor}`)
+      await db.update(paginasGoogle).set({ classificacao: { modelo: r.model ?? MODELO_JEV, labels }, rotulos }).where(eq(paginasGoogle.id, pagina.id))
+      await registrarCusto({
+        provedor: "jev",
+        modelo: r.model ?? MODELO_JEV,
+        operacao: "classificar_pagina_google",
+        usd: r.usage.input_tokens * USD_POR_TOKEN_JEV,
+        tokensEntrada: r.usage.input_tokens,
+        tokensSaida: 0,
+      })
+    }
+  } catch (e) {
+    const ultimaTentativa = e instanceof ErroTemporario ? e.contaTentativa && tarefa.tentativas >= tarefa.maxTentativas : true
+    if (ultimaTentativa) {
+      await marcarFalha([pagina.id], e instanceof Error ? e.message : t("pesquisa.google.leituraFalhou"))
+      await verificarFimDaLeitura(pagina.buscaId)
+    }
+    throw e
+  }
+
+  await db.update(paginasGoogle).set({ statusLeitura: "lida", erro: null }).where(eq(paginasGoogle.id, pagina.id))
+  await verificarFimDaLeitura(pagina.buscaId)
+}
+
+/**
+ * Quando nenhuma página está mais esperando nem sendo lida, a síntese começa (uma vez só).
+ * A síntese precisa de ao menos duas páginas lidas: com uma só, não há o que comparar.
+ */
+export async function verificarFimDaLeitura(buscaId: string) {
+  const paginas = await db.select({ status: paginasGoogle.statusLeitura }).from(paginasGoogle).where(eq(paginasGoogle.buscaId, buscaId))
+  if (paginas.some((p) => p.status === "na_fila" || p.status === "lendo")) return
+  const lidas = paginas.filter((p) => p.status === "lida").length
+  if (lidas < 2) return
+  // O "UPDATE ... WHERE" garante que só uma das tarefas que terminam ao mesmo tempo dispare a síntese.
+  const [pegou] = await db
+    .update(buscasGoogle)
+    .set({ sinteseStatus: "gerando", sinteseErro: null, atualizadoEm: new Date() })
+    .where(and(eq(buscasGoogle.id, buscaId), inArray(buscasGoogle.sinteseStatus, ["nenhuma", "falhou"])))
+    .returning({ id: buscasGoogle.id })
+  if (pegou) await enfileirar("sintetizar_google", { buscaId })
+}

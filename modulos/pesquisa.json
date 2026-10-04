@@ -1,9 +1,9 @@
 {
   "id": "pesquisa",
   "nome": "Pesquisa",
-  "versao": "1.1.0",
+  "versao": "1.2.0",
   "depende": [],
-  "descricao": "Espie concorrentes e perfis: anúncios da Meta Ad Library, concorrentes por site e perfis orgânicos do Instagram, TikTok, Facebook e YouTube, com leitura por IA, atualização automática e padrões do que funciona.",
+  "descricao": "Espie concorrentes e perfis: anúncios da Meta Ad Library, concorrentes por site ou pela palavra no Google (com leitura das páginas e a síntese do que elas têm em comum) e perfis orgânicos do Instagram, TikTok, Facebook e YouTube, com leitura por IA, atualização automática e padrões do que funciona.",
   "base": true,
   "chaves": [
     "OpenRouter",
@@ -26,7 +26,7 @@
   ],
   "traducoes": {
     "en": {
-      "descricao": "Spy on competitors and profiles: ads from the Meta Ad Library, competitors by website and organic Instagram, TikTok, Facebook and YouTube profiles, read by AI, with automatic updates and the patterns that work.",
+      "descricao": "Spy on competitors and profiles: ads from the Meta Ad Library, competitors by website or by Google keyword (with the pages read and a summary of what they have in common) and organic Instagram, TikTok, Facebook and YouTube profiles, read by AI, with automatic updates and the patterns that work.",
       "telas": [
         "New request",
         "Ads",
@@ -35,7 +35,7 @@
       ]
     },
     "es": {
-      "descricao": "Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores por sitio web y perfiles orgánicos de Instagram, TikTok, Facebook y YouTube, leídos por IA, con actualización automática y los patrones que funcionan.",
+      "descricao": "Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores por sitio web o por palabra en Google (con las páginas leídas y un resumen de lo que tienen en común) y perfiles orgánicos de Instagram, TikTok, Facebook y YouTube, leídos por IA, con actualización automática y los patrones que funcionan.",
       "telas": [
         "Nuevo pedido",
         "Anuncios",

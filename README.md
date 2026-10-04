@@ -114,9 +114,9 @@ Quem instala traz as próprias chaves e as cola em Configurações. A chave guar
 
 | Serviço | Para que serve | Variável alternativa | Estado |
 |---|---|---|---|
-| OpenRouter | ler vídeo e imagem, escrever textos e gerar imagens | `OPENROUTER_API_KEY` (e `OPENROUTER_BASE_URL`, `OPENROUTER_MODELO_LEITURA`) | funcionando (testado ao vivo em 3 de outubro de 2026) |
+| OpenRouter | ler vídeo e imagem, escrever textos e gerar imagens | `OPENROUTER_API_KEY` (e `OPENROUTER_BASE_URL`, `OPENROUTER_MODELO_LEITURA`, `OPENROUTER_MODELO_SINTESE`) | funcionando (testado ao vivo em 3 de outubro de 2026) |
 | Jev | classificar e dar o papel de cada trecho | `TYPESAFE_API_KEY` | funcionando |
-| Apify | coletar as publicações de um perfil | `APIFY_TOKEN` | funcionando |
+| Apify | coletar publicações, anúncios e páginas do Google | `APIFY_TOKEN` | funcionando |
 | (Apify, anúncios) | buscar anúncios na Meta Ad Library (ator `apify/facebook-ads-scraper`, US$ 0,0058 por anúncio, preço publicado, ainda não medido em uso real) | a mesma chave do Apify | código pronto, testado com resposta simulada |
 
 A chave que protege o cofre fica em `storage/.chave-mestra` (ou em `CHAVE_MESTRA`). Faça backup dela com o banco: sem ela, as chaves salvas precisam ser coladas de novo.

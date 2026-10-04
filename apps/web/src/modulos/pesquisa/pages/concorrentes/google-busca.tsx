@@ -94,8 +94,6 @@ function BuscaConteudo({ data }: { data: BuscaDetalhe }) {
             />
           ) : (
             <>
-              <Aviso icone={<Info className="size-4" />}>{t("pesquisa.google.indicio")}</Aviso>
-              <GoogleSintese detalhe={data} aoAbrirPagina={abrirPorPosicao} />
               {progresso.lidas > 0 && (
                 <section className="space-y-3">
                   <div>
@@ -105,6 +103,13 @@ function BuscaConteudo({ data }: { data: BuscaDetalhe }) {
                   <GooglePadroes padroes={data.padroes} total={progresso.lidas} />
                 </section>
               )}
+              <section className="space-y-4">
+                <div className="space-y-3">
+                  <h2 className="text-lg font-medium">{t("pesquisa.google.sintese.titulo")}</h2>
+                  <Aviso icone={<Info className="size-4" />}>{t("pesquisa.google.indicio")}</Aviso>
+                </div>
+                <GoogleSintese detalhe={data} aoAbrirPagina={abrirPorPosicao} />
+              </section>
             </>
           )}
         </TabsContent>

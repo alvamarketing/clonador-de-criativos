@@ -852,4 +852,5 @@ export default {
   "pesquisa.google.resultado.vazioTitulo": "Nothing has been read yet",
   "pesquisa.google.resultado.vazioTexto": "Tick the pages in the Pages tab and click Read. The result shows up here.",
   "pesquisa.google.anunciosPagos.nota": "Google shows few ads per search and they change every hour, so this is a snapshot. To look at a competitor in full, use the By website tab (Meta ads).",
+  "pesquisa.google.sintese.titulo": "What this means",
 } satisfies Record<string, string>

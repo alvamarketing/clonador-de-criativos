@@ -850,4 +850,5 @@ export default {
   "pesquisa.google.resultado.vazioTitulo": "Ainda não há nada lido",
   "pesquisa.google.resultado.vazioTexto": "Marque as páginas na aba Páginas e clique em Ler. O resultado aparece aqui.",
   "pesquisa.google.anunciosPagos.nota": "O Google mostra poucos anúncios por busca e muda a cada hora, então isto é uma foto do momento. Para olhar um concorrente por inteiro, use a aba Pelo site (anúncios da Meta).",
+  "pesquisa.google.sintese.titulo": "O que isso quer dizer",
 } satisfies Record<string, string>

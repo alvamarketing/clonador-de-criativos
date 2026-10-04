@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm"
-import { db, ESPACO_PADRAO } from "./db"
+import { db, ESPACO_CONFIG } from "./db"
 import { ajustes } from "./db/schema"
 import { definirIdioma, ehIdioma, idiomaAtual, idiomaPadrao, type Idioma } from "./i18n"
 
@@ -15,14 +15,14 @@ async function ler(chave: string): Promise<string | null> {
   const [linha] = await db
     .select({ valor: ajustes.valor })
     .from(ajustes)
-    .where(and(eq(ajustes.espacoId, ESPACO_PADRAO), eq(ajustes.chave, chave)))
+    .where(and(eq(ajustes.espacoId, ESPACO_CONFIG), eq(ajustes.chave, chave)))
   return linha?.valor ?? null
 }
 
 async function gravar(chave: string, valor: string) {
   await db
     .insert(ajustes)
-    .values({ espacoId: ESPACO_PADRAO, chave, valor })
+    .values({ espacoId: ESPACO_CONFIG, chave, valor })
     .onConflictDoUpdate({ target: [ajustes.espacoId, ajustes.chave], set: { valor, atualizadoEm: new Date() } })
 }
 

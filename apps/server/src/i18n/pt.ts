@@ -52,4 +52,9 @@ export default {
   "nucleo.midia.redirecionamentosDemais": "redirecionamentos demais",
   "nucleo.crypto.chaveMestraTamanho": "CHAVE_MESTRA deve ter 32 bytes em base64",
   "nucleo.crypto.formatoDesconhecido": "formato de chave guardada desconhecido",
+  "nucleo.projeto.invalido": "O projeto informado não é válido.",
+  "nucleo.projeto.naoEncontrado": "Projeto não encontrado.",
+  "nucleo.projeto.arquivado": "Este projeto está arquivado. Escolha outro projeto ou desarquive este.",
+  "nucleo.projeto.ausente": "Informe o projeto em que esta ação vale.",
+  "nucleo.projeto.semContexto": "Esta operação precisa de um projeto e nenhum foi definido.",
 } satisfies Record<string, string>

@@ -1,6 +1,8 @@
-import { and, eq, lte } from "drizzle-orm"
+import { and, eq, isNull, lte } from "drizzle-orm"
 import { db } from "../../db"
-import { agendas } from "./schema"
+import { espacos } from "../../db/schema"
+import { rodarNoProjeto } from "../../projeto-atual"
+import { acompanhados, agendas } from "./schema"
 import { contasDoAcompanhado, enfileirarAtualizacao, estimarAtualizacao } from "./atualizacao"
 
 const DIA_MS = 86_400_000
@@ -24,18 +26,23 @@ export function estimativaMensalUsd(contas: { plataforma: string }[], intervaloD
  * e a próxima conta a partir de agora. A coleta de cada conta respeita o limite de gasto do dia: se estourou, espera.
  */
 export async function verificarAgendas(agora = new Date()): Promise<number> {
+  // Cada agenda roda dentro do projeto do acompanhado dela; projeto arquivado não atualiza nada.
   const vencidas = await db
-    .select()
+    .select({ agenda: agendas, projetoId: acompanhados.espacoId })
     .from(agendas)
-    .where(and(eq(agendas.ativa, true), lte(agendas.proximaEm, agora)))
+    .innerJoin(acompanhados, eq(acompanhados.id, agendas.acompanhadoId))
+    .innerJoin(espacos, eq(espacos.id, acompanhados.espacoId))
+    .where(and(eq(agendas.ativa, true), lte(agendas.proximaEm, agora), isNull(espacos.arquivadoEm)))
   let rodadas = 0
-  for (const agenda of vencidas) {
-    const contas = await contasDoAcompanhado(agenda.acompanhadoId)
-    for (const conta of contas) await enfileirarAtualizacao(conta, agenda.limitePorConta)
-    await db
-      .update(agendas)
-      .set({ ultimaEm: agora, proximaEm: new Date(agora.getTime() + agenda.intervaloDias * DIA_MS) })
-      .where(eq(agendas.acompanhadoId, agenda.acompanhadoId))
+  for (const { agenda, projetoId } of vencidas) {
+    await rodarNoProjeto(projetoId, async () => {
+      const contas = await contasDoAcompanhado(agenda.acompanhadoId)
+      for (const conta of contas) await enfileirarAtualizacao(conta, agenda.limitePorConta)
+      await db
+        .update(agendas)
+        .set({ ultimaEm: agora, proximaEm: new Date(agora.getTime() + agenda.intervaloDias * DIA_MS) })
+        .where(eq(agendas.acompanhadoId, agenda.acompanhadoId))
+    })
     rodadas++
   }
   return rodadas

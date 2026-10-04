@@ -1,7 +1,8 @@
 import { and, eq, lte, sql } from "drizzle-orm"
-import { db, ESPACO_PADRAO } from "./db"
+import { db } from "./db"
 import { t } from "./i18n"
 import { tarefas } from "./db/schema"
+import { projetoAtual, rodarNoProjeto } from "./projeto-atual"
 
 export type Tarefa = typeof tarefas.$inferSelect
 export type Handler = (tarefa: Tarefa) => Promise<void>
@@ -24,14 +25,18 @@ export function recuoSeg(tentativa: number) {
   return Math.min(15 * 2 ** Math.max(0, tentativa - 1), 600)
 }
 
+/**
+ * Põe uma tarefa na fila. Ela pertence ao projeto em que o código está rodando, a não ser que `espacoId` diga outro (o gancho que
+ * reage a uma chave nova enfileira publicações de todos os projetos, cada uma no seu).
+ */
 export async function enfileirar(
   tipo: string,
   carga: Record<string, unknown> = {},
-  opcoes: { maxTentativas?: number } = {},
+  opcoes: { maxTentativas?: number; espacoId?: string } = {},
 ) {
   const [linha] = await db
     .insert(tarefas)
-    .values({ espacoId: ESPACO_PADRAO, tipo, carga, maxTentativas: opcoes.maxTentativas ?? 5 })
+    .values({ espacoId: opcoes.espacoId ?? projetoAtual(), tipo, carga, maxTentativas: opcoes.maxTentativas ?? 5 })
     .returning()
   return linha!
 }
@@ -70,7 +75,8 @@ async function executar(tarefa: Tarefa, handlers: Record<string, Handler>) {
   const handler = handlers[tarefa.tipo]
   try {
     if (!handler) throw new Error(t("nucleo.fila.tipoDesconhecido", { tipo: tarefa.tipo }))
-    await handler(tarefa)
+    // A tarefa roda dentro do projeto dela: o que ela gravar e enfileirar fica nesse projeto.
+    await rodarNoProjeto(tarefa.espacoId, () => handler(tarefa))
     await db
       .update(tarefas)
       .set({ status: "concluida", erro: null, atualizadoEm: sql`now()` })

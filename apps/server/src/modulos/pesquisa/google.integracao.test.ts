@@ -4,7 +4,7 @@
  * Como rodar: veja testes/ajuda-integracao.ts.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas } from "../../testes/ajuda-integracao"
+import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas, rodarTarefa } from "../../testes/ajuda-integracao"
 
 exigirBancoDeTeste()
 
@@ -76,7 +76,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
   const rodar = async (tipo: string, executar: (t: never) => Promise<void>) => {
     const fila = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, tipo)).orderBy(asc(schema.tarefas.criadoEm))
     for (const tarefa of fila.filter((x) => x.status === "pendente")) {
-      await executar(tarefa as never)
+      await rodarTarefa(tarefa, executar as (t: typeof tarefa) => Promise<void>)
       await db.update(schema.tarefas).set({ status: "concluida" }).where(eq(schema.tarefas.id, tarefa.id))
     }
     return fila.filter((x) => x.status === "pendente").length

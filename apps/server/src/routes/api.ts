@@ -15,12 +15,15 @@ import { configuracoes } from "./config"
 import { rotasAjustes } from "./ajustes"
 import { rotasAparencia } from "./aparencia"
 import type { ModuloCarregado } from "../modulos"
+import { escopoDeProjeto } from "./escopo-de-projeto"
 import { guardaLocal } from "./guarda"
 
 const idParam = z.object({ id: z.string().uuid() })
 
 export const api = new Hono()
 api.use("*", guardaLocal)
+// Abre o projeto de cada requisição (cabeçalho X-Projeto). Fica aqui, e não em index.ts, para valer também nos testes.
+api.use("*", escopoDeProjeto)
 
 const instalados: ModuloCarregado[] = []
 

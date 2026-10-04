@@ -3,7 +3,7 @@
  * Como rodar: veja testes/ajuda-integracao.ts.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas } from "../../testes/ajuda-integracao"
+import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas, rodarTarefa } from "../../testes/ajuda-integracao"
 
 exigirBancoDeTeste()
 
@@ -51,7 +51,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: pedidos de anúncios, de ponta a ponta"
   }
   const rodarColeta = async () => {
     const [tarefa] = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "coletar_anuncios"))
-    await coletarAnuncios(tarefa!)
+    await rodarTarefa(tarefa!, coletarAnuncios)
   }
 
   beforeAll(async () => {

@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { and, eq } from "drizzle-orm"
-import { db, ESPACO_PADRAO } from "./db"
+import { db, ESPACO_CONFIG } from "./db"
 import { ajustes } from "./db/schema"
 import { tipoDaImagem } from "./imagem"
 import { definirIdiomaDoApp, definirIdiomaDoConteudo, idiomaDoConteudoAtual, idiomaEscolhido, type IdiomaDoConteudo } from "./idioma"
@@ -40,7 +40,7 @@ async function lerGuardado(): Promise<Guardado> {
   const [linha] = await db
     .select({ valor: ajustes.valor })
     .from(ajustes)
-    .where(and(eq(ajustes.espacoId, ESPACO_PADRAO), eq(ajustes.chave, CHAVE)))
+    .where(and(eq(ajustes.espacoId, ESPACO_CONFIG), eq(ajustes.chave, CHAVE)))
   if (!linha) return {}
   try {
     const g = JSON.parse(linha.valor) as Guardado
@@ -59,7 +59,7 @@ async function gravar(g: Guardado) {
   const valor = JSON.stringify(g)
   await db
     .insert(ajustes)
-    .values({ espacoId: ESPACO_PADRAO, chave: CHAVE, valor })
+    .values({ espacoId: ESPACO_CONFIG, chave: CHAVE, valor })
     .onConflictDoUpdate({ target: [ajustes.espacoId, ajustes.chave], set: { valor, atualizadoEm: new Date() } })
 }
 
@@ -124,5 +124,5 @@ export async function lerLogo(): Promise<{ bytes: Buffer; tipo: Mime } | null> {
 /** Volta ao padrão de fábrica: nome, cor e logo. O idioma não muda: ele é uma escolha da pessoa, não da marca. */
 export async function restaurarAparencia() {
   await apagarArquivosDoLogo()
-  await db.delete(ajustes).where(and(eq(ajustes.espacoId, ESPACO_PADRAO), eq(ajustes.chave, CHAVE)))
+  await db.delete(ajustes).where(and(eq(ajustes.espacoId, ESPACO_CONFIG), eq(ajustes.chave, CHAVE)))
 }

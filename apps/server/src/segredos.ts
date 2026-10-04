@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm"
 import { cifrar, decifrar } from "./crypto"
-import { db, ESPACO_PADRAO } from "./db"
+import { db, ESPACO_CONFIG } from "./db"
 import { segredos } from "./db/schema"
 
 /** Serviços que pedem chave. `env` lista os nomes de variável de ambiente aceitos como alternativa. */
@@ -35,7 +35,7 @@ export async function obterSegredo(provedor: Provedor | Complemento): Promise<st
   const [linha] = await db
     .select({ valorCifrado: segredos.valorCifrado })
     .from(segredos)
-    .where(and(eq(segredos.espacoId, ESPACO_PADRAO), eq(segredos.provedor, provedor)))
+    .where(and(eq(segredos.espacoId, ESPACO_CONFIG), eq(segredos.provedor, provedor)))
   if (linha) return decifrar(linha.valorCifrado)
   return doAmbiente(provedor)
 }
@@ -44,7 +44,7 @@ export async function guardarSegredo(provedor: Provedor | Complemento, valor: st
   const valorCifrado = cifrar(valor)
   await db
     .insert(segredos)
-    .values({ espacoId: ESPACO_PADRAO, provedor, valorCifrado })
+    .values({ espacoId: ESPACO_CONFIG, provedor, valorCifrado })
     .onConflictDoUpdate({
       target: [segredos.espacoId, segredos.provedor],
       set: { valorCifrado, atualizadoEm: new Date() },
@@ -52,7 +52,7 @@ export async function guardarSegredo(provedor: Provedor | Complemento, valor: st
 }
 
 export async function removerSegredo(provedor: Provedor | Complemento) {
-  await db.delete(segredos).where(and(eq(segredos.espacoId, ESPACO_PADRAO), eq(segredos.provedor, provedor)))
+  await db.delete(segredos).where(and(eq(segredos.espacoId, ESPACO_CONFIG), eq(segredos.provedor, provedor)))
 }
 
 export interface StatusSegredo {
@@ -68,7 +68,7 @@ export async function statusSegredos(): Promise<StatusSegredo[]> {
   const linhas = await db
     .select({ provedor: segredos.provedor, atualizadoEm: segredos.atualizadoEm })
     .from(segredos)
-    .where(eq(segredos.espacoId, ESPACO_PADRAO))
+    .where(eq(segredos.espacoId, ESPACO_CONFIG))
   return NOMES_PROVEDORES.map((provedor) => {
     const guardada = linhas.find((l) => l.provedor === provedor)
     const fonte = guardada ? "app" : doAmbiente(provedor) ? "ambiente" : null

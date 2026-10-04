@@ -6,7 +6,7 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
-import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas } from "../../testes/ajuda-integracao"
+import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas, rodarTarefa } from "../../testes/ajuda-integracao"
 
 exigirBancoDeTeste()
 
@@ -72,7 +72,7 @@ describe.skipIf(!bancoLigado)("Acompanhados: redes, atualização e agenda", () 
   /** Roda a coleta mais recente que está na fila e a tira dela, como o operário faria. */
   const rodarUltimaColeta = async () => {
     const [tarefa] = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "coletar_perfil")).orderBy(desc(schema.tarefas.criadoEm)).limit(1)
-    await coletarPerfil(tarefa!)
+    await rodarTarefa(tarefa!, coletarPerfil)
     await db.update(schema.tarefas).set({ status: "concluida" }).where(eq(schema.tarefas.id, tarefa!.id))
     return tarefa!
   }

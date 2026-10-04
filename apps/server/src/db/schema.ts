@@ -15,10 +15,14 @@ import {
 
 export const criadoEm = () => timestamp("criado_em", { withTimezone: true }).notNull().defaultNow()
 
-/** Todo registro pertence a um espaço. Na instalação própria existe um só. */
+/**
+ * Todo registro pertence a um espaço. Na tela e na API o espaço se chama **projeto** (Projeto A, B, C): o nome da tabela fica porque
+ * as migrações dos módulos a referenciam. Projeto arquivado some do seletor e não aceita pedidos; os dados ficam guardados.
+ */
 export const espacos = pgTable("espacos", {
   id: uuid("id").primaryKey().defaultRandom(),
   nome: text("nome").notNull(),
+  arquivadoEm: timestamp("arquivado_em", { withTimezone: true }),
   criadoEm: criadoEm(),
 })
 

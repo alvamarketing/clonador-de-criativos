@@ -52,4 +52,9 @@ export default {
   "nucleo.midia.redirecionamentosDemais": "too many redirects",
   "nucleo.crypto.chaveMestraTamanho": "CHAVE_MESTRA must be 32 bytes in base64",
   "nucleo.crypto.formatoDesconhecido": "unknown stored key format",
+  "nucleo.projeto.invalido": "The project provided is not valid.",
+  "nucleo.projeto.naoEncontrado": "Project not found.",
+  "nucleo.projeto.arquivado": "This project is archived. Pick another project or unarchive this one.",
+  "nucleo.projeto.ausente": "Say which project this action is for.",
+  "nucleo.projeto.semContexto": "This operation needs a project and none was set.",
 } satisfies Record<string, string>

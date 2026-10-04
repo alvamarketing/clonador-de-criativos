@@ -834,4 +834,6 @@ export default {
   "pesquisa.google.valor.garantia.nao": "No",
   "pesquisa.google.valor.perguntas.sim": "Yes",
   "pesquisa.google.valor.perguntas.nao": "No",
+  "pesquisa.google.repetir": "Try again",
+  "pesquisa.google.repetirNota": "This spends the search cost again. The failed attempt was not charged if Apify refused the request.",
 } satisfies Record<string, string>

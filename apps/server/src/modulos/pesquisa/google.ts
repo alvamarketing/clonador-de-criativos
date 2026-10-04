@@ -24,6 +24,16 @@ const IDIOMA_DO_PAIS: Record<PaisBusca, string> = {
   it: "it",
 }
 
+/**
+ * Código de idioma da página do Google, como o Apify aceita (conferido em 4 de outubro de 2026): o português precisa de região
+ * ("pt-BR", "pt-PT"); "pt" sozinho é recusado com HTTP 400. Os outros idiomas da lista valem como estão.
+ */
+export function idiomaDaPaginaDoGoogle(pais: PaisBusca): string {
+  if (pais === "br") return "pt-BR"
+  if (pais === "pt") return "pt-PT"
+  return IDIOMA_DO_PAIS[pais]
+}
+
 export const ehPaisBusca = (v: unknown): v is PaisBusca => typeof v === "string" && (PAISES_BUSCA as readonly string[]).includes(v)
 export const idiomaDoPais = (pais: PaisBusca) => IDIOMA_DO_PAIS[pais]
 

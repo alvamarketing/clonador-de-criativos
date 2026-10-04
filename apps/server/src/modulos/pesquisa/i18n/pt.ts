@@ -78,4 +78,5 @@ export default {
   "pesquisa.google.sinteseFalhou": "A síntese falhou.",
   "pesquisa.google.sinteseJsonInvalido": "a resposta da síntese não é um JSON válido",
   "pesquisa.google.sinteseFormatoInesperado": "a resposta da síntese veio fora do formato esperado",
+  "pesquisa.google.soFalhadaRepete": "Só dá para tentar de novo uma busca que falhou.",
 } satisfies Record<string, string>

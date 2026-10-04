@@ -41,6 +41,10 @@ export const apiGoogle = {
   refazerSintese: (id: string) =>
     servidor<{ ok: true }>(`/buscas-google/${id}/sintese`, { method: "POST" }),
 
+  /** Tenta de novo uma busca que falhou. Gasta de novo o custo da busca. */
+  repetirBusca: (id: string) =>
+    servidor<{ ok: true }>(`/buscas-google/${id}/repetir`, { method: "POST" }),
+
   apagarBusca: (id: string) =>
     servidor<{ ok: true }>(`/buscas-google/${id}`, { method: "DELETE" }),
 }

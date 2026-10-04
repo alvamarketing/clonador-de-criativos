@@ -124,6 +124,7 @@ Cada arquivo vem no caminho do destino: o zip e a pasta do projeto têm a mesma 
 **`apps/server/src/modulos/pesquisa/providers/`**: Servidor: conversa com serviços de fora (OpenRouter, Apify e parecidos).
 
 - `apps/server/src/modulos/pesquisa/providers/apify-anuncios.ts`
+- `apps/server/src/modulos/pesquisa/providers/apify-google.test.ts`
 - `apps/server/src/modulos/pesquisa/providers/apify-google.ts`
 - `apps/server/src/modulos/pesquisa/providers/apify-instagram.ts`
 - `apps/server/src/modulos/pesquisa/providers/leitor.test.ts`
@@ -251,7 +252,7 @@ Cada arquivo vem no caminho do destino: o zip e a pasta do projeto têm a mesma 
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 130 arquivos.
+Total: 131 arquivos.
 
 ## Se algo der errado
 

@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router"
-import { ArrowLeft, Info, LoaderCircle, Megaphone } from "lucide-react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { ArrowLeft, Info, LoaderCircle, Megaphone, RefreshCw } from "lucide-react"
 import { Aviso } from "@/components/aviso"
 import { PageHeader } from "@/components/page-header"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { fmtData, fmtUsd } from "@/lib/analise"
 import { localeAtual, t } from "@/lib/i18n"
@@ -11,6 +13,7 @@ import { GooglePaginaSheet } from "@/modulos/pesquisa/components/google-pagina-s
 import { GooglePaginas } from "@/modulos/pesquisa/components/google-paginas"
 import { GooglePadroes, GoogleSintese } from "@/modulos/pesquisa/components/google-sintese"
 import { PedidoErro } from "@/modulos/pesquisa/components/pedido-estado"
+import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
 import { nomeDoPais, urlSegura } from "@/modulos/pesquisa/lib/google"
 import { useBuscaGoogle } from "@/modulos/pesquisa/lib/queries"
 
@@ -24,6 +27,37 @@ function Bloco({ passo, titulo, texto, children }: { passo: string; titulo: stri
       </div>
       {children}
     </section>
+  )
+}
+
+/** Busca que falhou: mostra o motivo e deixa tentar de novo, pelo mesmo custo da busca. */
+function BuscaFalhou({ id, motivo }: { id: string; motivo: string }) {
+  const cliente = useQueryClient()
+  const repetir = useMutation({
+    mutationFn: () => apiGoogle.repetirBusca(id),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: ["busca-google", id] })
+      void cliente.invalidateQueries({ queryKey: ["buscas-google"] })
+    },
+  })
+  return (
+    <div className="space-y-3">
+      <Aviso icone={<Info className="size-4" />} tom="perigo">
+        {t("pesquisa.google.buscaFalhou", { motivo })}
+      </Aviso>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="outline" disabled={repetir.isPending} onClick={() => repetir.mutate()} className="gap-2">
+          {repetir.isPending ? <LoaderCircle className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+          {t("pesquisa.google.repetir")}
+        </Button>
+        <p className="text-xs text-muted-foreground">{t("pesquisa.google.repetirNota")}</p>
+      </div>
+      {repetir.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {repetir.error.message}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -72,11 +106,7 @@ export function BuscaGooglePage() {
       <PageHeader eyebrow={t("pesquisa.google.eyebrow")} titulo={busca.termo} descricao={meta} />
 
       {busca.status === "buscando" && <Aviso icone={<LoaderCircle className="size-4 animate-spin" />}>{t("pesquisa.google.buscandoAgora")}</Aviso>}
-      {busca.status === "falhou" && (
-        <Aviso icone={<Info className="size-4" />} tom="perigo">
-          {t("pesquisa.google.buscaFalhou", { motivo: busca.erro ?? t("pesquisa.google.estado.falhouTexto") })}
-        </Aviso>
-      )}
+      {busca.status === "falhou" && <BuscaFalhou id={busca.id} motivo={busca.erro ?? t("pesquisa.google.estado.falhouTexto")} />}
 
       {busca.status === "buscado" && (
         <>

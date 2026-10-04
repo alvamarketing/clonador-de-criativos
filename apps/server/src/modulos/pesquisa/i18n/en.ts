@@ -78,4 +78,5 @@ export default {
   "pesquisa.google.sinteseFalhou": "The summary failed.",
   "pesquisa.google.sinteseJsonInvalido": "the summary response is not valid JSON",
   "pesquisa.google.sinteseFormatoInesperado": "the summary response came in an unexpected format",
+  "pesquisa.google.soFalhadaRepete": "You can only retry a search that failed.",
 } satisfies Record<string, string>

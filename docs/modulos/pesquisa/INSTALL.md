@@ -124,6 +124,7 @@ Each file is already at its destination path: the zip and the project folder sha
 **`apps/server/src/modulos/pesquisa/providers/`**: Server: talks to outside services (OpenRouter, Apify and the like).
 
 - `apps/server/src/modulos/pesquisa/providers/apify-anuncios.ts`
+- `apps/server/src/modulos/pesquisa/providers/apify-google.test.ts`
 - `apps/server/src/modulos/pesquisa/providers/apify-google.ts`
 - `apps/server/src/modulos/pesquisa/providers/apify-instagram.ts`
 - `apps/server/src/modulos/pesquisa/providers/leitor.test.ts`
@@ -251,7 +252,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 130 files.
+Total: 131 files.
 
 ## If something goes wrong
 

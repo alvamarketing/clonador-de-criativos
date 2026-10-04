@@ -103,10 +103,35 @@ rotasGoogle.post(
       })
       .returning()
     // O Apify para sozinho neste valor, mesmo que a busca tente gastar mais.
-    await enfileirar("buscar_google", { buscaId: busca!.id, tetoUsd: Math.max(0.05, Math.round(estimativa.totalUsd * 1.5 * 1000) / 1000) })
+    await enfileirar("buscar_google", { buscaId: busca!.id, tetoUsd: tetoDaBusca(estimativa.totalUsd) })
     return c.json({ id: busca!.id }, 202)
   },
 )
+
+/** Teto de gasto da busca: uma vez e meia a estimativa. O provider ainda sobe para o mínimo que o Apify aceita. */
+const tetoDaBusca = (estimativaUsd: number) => Math.max(0.05, Math.round(estimativaUsd * 1.5 * 1000) / 1000)
+
+/** Tenta de novo uma busca que falhou (sem crédito no Apify, chave recusada, instabilidade). Só vale para busca falhada. */
+rotasGoogle.post("/buscas-google/:id/repetir", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+  if (busca.status !== "falhou") return c.json({ erro: t("pesquisa.google.soFalhadaRepete") }, 409)
+
+  const chaves = await chavesConfiguradas()
+  if (!chaves.apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
+  if (!chaves.openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
+  const estimativa = estimarBuscaGoogle(busca.resultados, busca.comAnuncios)
+  const passou = await conferirLimite(estimativa.totalUsd)
+  if (passou) {
+    return c.json({ erro: t("pesquisa.google.limiteDoDia", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: estimativa.totalUsd.toFixed(2) }) }, 409)
+  }
+
+  await db.delete(paginasGoogle).where(eq(paginasGoogle.buscaId, id))
+  await db.update(buscasGoogle).set({ status: "buscando", erro: null, anunciosPagos: [], atualizadoEm: new Date() }).where(eq(buscasGoogle.id, id))
+  await enfileirar("buscar_google", { buscaId: id, tetoUsd: tetoDaBusca(estimativa.totalUsd) })
+  return c.json({ ok: true }, 202)
+})
 
 rotasGoogle.get("/buscas-google", async (c) => {
   const linhas = await db

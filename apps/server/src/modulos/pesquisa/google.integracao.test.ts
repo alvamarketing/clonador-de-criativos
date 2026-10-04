@@ -240,6 +240,27 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     expect(d.busca.erro).toMatch(/nenhuma página/)
   })
 
+  it("busca que falhou pode ser repetida: volta a buscar, sem páginas velhas, e só vale para busca falhada", async () => {
+    const id = (await criar()).corpo.id!
+    mocks.esperarColeta.mockResolvedValueOnce({ id: "run-busca", status: "FAILED", defaultDatasetId: "ds-busca", usageTotalUsd: 0 })
+    await expect(rodar("buscar_google", jobs.buscarGoogle as never)).rejects.toThrow(/falhou no Apify/)
+    expect((await detalhe(id)).busca.status).toBe("falhou")
+
+    // busca em andamento ou pronta não se repete
+    expect((await pedir(`/buscas-google/${id}/repetir`, { method: "POST" })).status).toBe(202)
+    expect((await detalhe(id)).busca).toMatchObject({ status: "buscando", erro: null })
+    expect((await pedir(`/buscas-google/${id}/repetir`, { method: "POST" })).status).toBe(409)
+
+    // a tarefa antiga falhou e ficou na fila como "pendente"? Não: a nova entra e roda de verdade
+    await db.update(schema.tarefas).set({ status: "falhou" }).where(eq(schema.tarefas.tipo, "buscar_google"))
+    const nova = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "buscar_google"))
+    expect(nova.length).toBe(2)
+    await db.update(schema.tarefas).set({ status: "pendente" }).where(eq(schema.tarefas.id, nova.find((x) => x.criadoEm > nova[0]!.criadoEm)?.id ?? nova[1]!.id))
+    await rodar("buscar_google", jobs.buscarGoogle as never)
+    expect((await detalhe(id)).busca.status).toBe("buscado")
+    expect((await detalhe(id)).paginas).toHaveLength(4)
+  })
+
   it("síntese manual recusa com menos de 2 páginas lidas, e ler sem marcar nada também", async () => {
     const id = (await criar()).corpo.id!
     await rodar("buscar_google", jobs.buscarGoogle as never)

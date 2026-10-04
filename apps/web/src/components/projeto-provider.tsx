@@ -35,12 +35,21 @@ export function ProjetoProvider({ children }: { children: ReactNode }) {
   const navegar = useNavigate()
   const idGuardado = useSyncExternalStore(assinarProjeto, projetoAtualId, () => null)
 
+  const limparDoProjeto = useCallback(() => cliente.removeQueries({ predicate: (q) => !CHAVES_GLOBAIS.has(String(q.queryKey[0])) }), [cliente])
+
   const consulta = useQuery({
     queryKey: ["projetos"],
     queryFn: async () => {
       const lista = await api.listarProjetos()
       // Antes de os filhos montarem: o modo demonstração depende de haver um projeto só.
       informarQuantosProjetos(lista.length)
+      // O projeto guardado pode estar arquivado ou ter sumido (outra aba, outro dia). A correção sai aqui, e não num efeito, porque os
+      // filhos disparam as primeiras chamadas antes dos efeitos deste componente e sairiam com o projeto errado.
+      const primeiroAtivo = lista.find((p) => !p.arquivado)
+      if (primeiroAtivo && !lista.some((p) => !p.arquivado && p.id === projetoAtualId())) {
+        definirProjeto(primeiroAtivo.id)
+        limparDoProjeto()
+      }
       return lista
     },
     staleTime: 30_000,
@@ -55,12 +64,9 @@ export function ProjetoProvider({ children }: { children: ReactNode }) {
     if (atual && atual.id !== idGuardado) definirProjeto(atual.id)
   }, [atual, idGuardado])
 
-  // O servidor recusou o projeto (arquivado em outra aba): atualiza a lista e volta ao primeiro ativo.
+  // O servidor recusou o projeto (arquivado em outra aba): atualiza a lista, e a consulta da lista leva ao primeiro ativo.
   useEffect(() => {
-    quandoProjetoRecusado(() => {
-      definirProjeto(null)
-      void cliente.invalidateQueries({ queryKey: ["projetos"] })
-    })
+    quandoProjetoRecusado(() => void cliente.invalidateQueries({ queryKey: ["projetos"] }))
     return () => quandoProjetoRecusado(null)
   }, [cliente])
 
@@ -69,10 +75,10 @@ export function ProjetoProvider({ children }: { children: ReactNode }) {
       if (id === projetoAtualId()) return
       void cliente.cancelQueries()
       definirProjeto(id)
-      cliente.removeQueries({ predicate: (q) => !CHAVES_GLOBAIS.has(String(q.queryKey[0])) })
+      limparDoProjeto()
       if (!PAGINAS_DE_LISTA.has(window.location.pathname)) navegar("/")
     },
-    [cliente, navegar]
+    [cliente, limparDoProjeto, navegar]
   )
 
   const valor = useMemo<ValorDoProjeto>(() => ({ projetos, ativos, atual, trocar, carregando: consulta.isLoading }), [projetos, ativos, atual, trocar, consulta.isLoading])

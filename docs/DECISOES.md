@@ -265,6 +265,24 @@ Leitura real de 12 páginas da busca "curso de hof online": Apify `website-conte
 - Defeito achado na atualização do Pedro Sobral: downloads de imagem do Instagram davam "fetch failed" (ETIMEDOUT em 285 ms). O Node 24 dá só 250 ms por tentativa de conexão (`autoSelectFamilyAttemptTimeout`) e os servidores de imagem ficam longe do Brasil; o `curl` funcionava e o `fetch` não. Correção: `net.setDefaultAutoSelectFamilyAttemptTimeout(3000)` no início do servidor. Se um `fetch` do Node falha rápido onde o `curl` funciona, olhe esse prazo antes de culpar o serviço.
 - **Ainda aberto**: vídeo acima de 14 MB é recusado na leitura; publicação que esgota as tentativas de download fica "pendente" sem avisar quem usa.
 
+## Projetos (4 de outubro de 2026)
+
+Pedido do Tai: um seletor acima de "Novo pedido" para separar a pesquisa em Projeto A, B, C. Núcleo 1.3.0, Pesquisa 1.3.0, Criação 1.1.0.
+
+- **O que é do projeto e o que é do app.** Pedidos, anúncios, perfis acompanhados, buscas no Google, marcas, criativos, custos e tarefas pertencem a um projeto. Chaves de API, limite diário de gasto, idioma e aparência valem para o app inteiro. As marcas ficam dentro de cada projeto (escolha do Tai).
+- **Um projeto é uma linha de `espacos`.** A tabela não foi renomeada porque as migrações dos módulos a citam. "Projeto" é o nome na tela e na API (`/api/projetos`). A linha `...0001` é o primeiro projeto e também guarda a configuração do app (apelido `ESPACO_CONFIG`), por isso nunca poderá ser apagada.
+- **O projeto viaja pelo contexto, não por parâmetro** (`apps/server/src/projeto-atual.ts`, `AsyncLocalStorage`). `projetoAtual()` dá erro fora de um contexto: nunca adivinha. O contexto abre em quatro lugares: a API (cabeçalho `X-Projeto`, `routes/escopo-de-projeto.ts`), cada tarefa da fila, a agenda e os scripts.
+- **Sem cabeçalho:** leitura cai no projeto ativo mais antigo (scripts, testes, imagens pedidas por endereço); escrita que vem de um navegador (tem `Origin`) recebe 400 `projeto_ausente`. Projeto arquivado: 409 `projeto_arquivado`. Inexistente: 404. Rotas globais isentas: `/config /ajustes /aparencia /modulos /saude /projetos`.
+- **Arquivar, nunca apagar.** Reversível, e sempre sobra pelo menos um projeto ativo. A agenda de um projeto arquivado para. Apagar projeto exigiria cascata nas tabelas dos módulos; fica para quando alguém pedir.
+- **Mídia não mudou de lugar.** O mesmo id externo é o mesmo arquivo, então dois projetos que acompanham a mesma conta dividem o arquivo. O download grava em `.tmp` e renomeia, para dois operários não se atropelarem. As rotas que entregam arquivo (`/foto /capa /lamina /arquivo /imagens /baixar`) não filtram por projeto, porque `<img>` não manda cabeçalho. É organização, não segurança: um usuário, 127.0.0.1, ids uuid. Regra futura: só apagar mídia quando nenhuma linha apontar para ela.
+- **Custos.** Cada custo grava o projeto. O limite diário e o gasto do dia continuam somando tudo. `/api/custos?escopo=todos` soma os projetos e a página tem "Este projeto | Todos os projetos".
+- **Modo demonstração só com um projeto.** Quem cria o segundo vê telas vazias com chamada para ação, não perfis fictícios.
+- **Pesquisa e Criação exigem o núcleo certo.** O manifesto ganhou `nucleoMinimo` ("1.3.0"), conferido ao instalar, ao verificar e ao carregar o módulo.
+- **Teste canário de isolamento** (`apps/server/src/isolamento.integracao.test.ts`): semeia dados do projeto A, percorre toda rota registrada na API vista do projeto B e exige 404 nos ids do A, com o A intacto no fim. Pega também rotas de módulos futuros (o Funil).
+- **Tela.** O projeto atual vive fora do React (`lib/projeto.ts`, `localStorage` `clonador-projeto`, sincroniza abas pelo evento `storage`). `servidor()` manda o cabeçalho em toda chamada. Ao trocar de projeto a tela cancela e esquece as consultas do projeto anterior, volta ao início se estava num detalhe e fica travada enquanto há gravação em andamento.
+- **Ensaio antes do banco real:** `pg_dump` do real restaurado em `clonador_ensaio`, 16 tabelas com contagens idênticas, tudo no primeiro projeto, chaves, limite e custos intactos. No banco real a migração `0003_projetos.sql` entrou sozinha na subida, com as mesmas contagens.
+- **Defeitos achados no ensaio e corrigidos:** (1) o contador animado da página Custos parado pela aba oculta do navegador de teste mostrava 79% do valor (não era erro de conta); (2) abrir o app com um projeto guardado que já estava arquivado mandava as primeiras chamadas com o projeto errado e deixava o erro na tela (a correção do projeto guardado agora sai na própria consulta da lista, antes de qualquer tela montar); (3) resposta 4xx era repetida 3 vezes antes do aviso aparecer (agora desiste na primeira).
+
 ## Pendências
 
 - Criar a chave do izi com permissão de gerar, colar o endereço e a chave em Configurações e fazer a primeira geração real (1 imagem no nível Rápido, 5 créditos).

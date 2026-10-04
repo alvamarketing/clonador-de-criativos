@@ -9,10 +9,16 @@ import App from "./App.tsx"
 import { AparenciaProvider } from "@/components/aparencia-provider"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ErroApi } from "@/lib/api"
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 60_000, refetchOnWindowFocus: false },
+    queries: {
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+      // Resposta 4xx é definitiva (não existe neste projeto, projeto arquivado): repetir só atrasa o aviso. Falha de rede e 5xx tentam de novo.
+      retry: (tentativas, erro) => !(erro instanceof ErroApi && erro.status >= 400 && erro.status < 500) && tentativas < 3,
+    },
   },
 })
 

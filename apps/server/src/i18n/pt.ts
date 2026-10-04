@@ -57,4 +57,8 @@ export default {
   "nucleo.projeto.arquivado": "Este projeto está arquivado. Escolha outro projeto ou desarquive este.",
   "nucleo.projeto.ausente": "Informe o projeto em que esta ação vale.",
   "nucleo.projeto.semContexto": "Esta operação precisa de um projeto e nenhum foi definido.",
+  "nucleo.projeto.nomeInvalido": "Escreva um nome de 1 a 60 letras para o projeto.",
+  "nucleo.projeto.nomeJaExiste": "Já existe um projeto ativo com esse nome.",
+  "nucleo.projeto.ultimoAtivo": "Precisa haver ao menos um projeto ativo. Crie outro antes de arquivar este.",
+  "nucleo.projeto.ajusteInvalido": "Diga o novo nome do projeto ou se ele fica arquivado.",
 } satisfies Record<string, string>

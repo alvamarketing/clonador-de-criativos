@@ -4,9 +4,10 @@ import { Hono } from "hono"
 import { z } from "zod"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { gastoDoDia } from "../../../custos"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
 import { tarefas } from "../../../db/schema"
 import { t } from "../../../i18n"
+import { doProjeto, projetoAtual } from "../../../projeto-atual"
 import { enfileirar } from "../../../queue"
 import { statusSegredos } from "../../../segredos"
 import { servico } from "../../../servicos"
@@ -39,6 +40,9 @@ const corpoBusca = z.object({
 })
 
 export const rotasGoogle = new Hono()
+
+/** "Esta busca, se for do projeto atual." De outro projeto a busca não aparece: as rotas respondem "não encontrada", nunca "proibido". */
+const buscaDoProjeto = (id: string) => and(eq(buscasGoogle.id, id), doProjeto(buscasGoogle.espacoId))
 
 async function chavesConfiguradas() {
   return Object.fromEntries((await statusSegredos()).map((s) => [s.provedor, s.configurada])) as Record<string, boolean>
@@ -93,7 +97,7 @@ rotasGoogle.post(
     const [busca] = await db
       .insert(buscasGoogle)
       .values({
-        espacoId: ESPACO_PADRAO,
+        espacoId: projetoAtual(),
         termo,
         pais: dados.pais,
         idioma: idiomaDoPais(dados.pais),
@@ -115,7 +119,7 @@ const tetoDaBusca = (estimativaUsd: number) => Math.max(0.05, Math.round(estimat
 /** Tenta de novo uma busca que falhou (sem crédito no Apify, chave recusada, instabilidade). Só vale para busca falhada. */
 rotasGoogle.post("/buscas-google/:id/repetir", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  const [busca] = await db.select().from(buscasGoogle).where(buscaDoProjeto(id))
   if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
   if (busca.status !== "falhou") return c.json({ erro: t("pesquisa.google.soFalhadaRepete") }, 409)
 
@@ -129,7 +133,7 @@ rotasGoogle.post("/buscas-google/:id/repetir", zValidator("param", idParam), asy
   }
 
   await db.delete(paginasGoogle).where(eq(paginasGoogle.buscaId, id))
-  await db.update(buscasGoogle).set({ status: "buscando", erro: null, anunciosPagos: [], atualizadoEm: new Date() }).where(eq(buscasGoogle.id, id))
+  await db.update(buscasGoogle).set({ status: "buscando", erro: null, anunciosPagos: [], atualizadoEm: new Date() }).where(buscaDoProjeto(id))
   await enfileirar("buscar_google", { buscaId: id, tetoUsd: tetoDaBusca(estimativa.totalUsd) })
   return c.json({ ok: true }, 202)
 })
@@ -145,6 +149,7 @@ rotasGoogle.get("/buscas-google", async (c) => {
     })
     .from(buscasGoogle)
     .leftJoin(paginasGoogle, eq(paginasGoogle.buscaId, buscasGoogle.id))
+    .where(doProjeto(buscasGoogle.espacoId))
     .groupBy(buscasGoogle.id)
     .orderBy(desc(buscasGoogle.criadoEm))
   const nomes = await nomesDeMarcas(linhas.map((l) => l.busca.marcaId))
@@ -165,21 +170,21 @@ rotasGoogle.get("/buscas-google", async (c) => {
   )
 })
 
-/** Quantos anúncios que o app já guardou levam a cada domínio. Cruza o Google com os pedidos de anúncios, sem gastar nada. */
+/** Quantos anúncios que o projeto já guardou levam a cada domínio. Cruza o Google com os pedidos de anúncios, sem gastar nada. */
 async function anunciosPorDominio(dominios: string[]): Promise<Map<string, { total: number; ativos: number }>> {
   if (dominios.length === 0) return new Map()
   const dominio = sql<string>`${publicacoes.anuncio}->>'dominio'`
   const linhas = await db
     .select({ dominio, total: sql<number>`count(*)::int`, ativos: sql<number>`count(*) filter (where ${publicacoes.anuncio}->>'ativo' = 'true')::int` })
     .from(publicacoes)
-    .where(and(isNotNull(publicacoes.anuncio), inArray(dominio, dominios)))
+    .where(and(doProjeto(publicacoes.espacoId), isNotNull(publicacoes.anuncio), inArray(dominio, dominios)))
     .groupBy(dominio)
   return new Map(linhas.map((l) => [l.dominio, { total: l.total, ativos: l.ativos }]))
 }
 
 rotasGoogle.get("/buscas-google/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  const [busca] = await db.select().from(buscasGoogle).where(buscaDoProjeto(id))
   if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
 
   const linhas = await db
@@ -254,7 +259,7 @@ rotasGoogle.put(
   async (c) => {
     const { id } = c.req.valid("param")
     const { paginaIds } = c.req.valid("json")
-    const [busca] = await db.select({ id: buscasGoogle.id }).from(buscasGoogle).where(eq(buscasGoogle.id, id))
+    const [busca] = await db.select({ id: buscasGoogle.id }).from(buscasGoogle).where(buscaDoProjeto(id))
     if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
     const mudaveis = and(eq(paginasGoogle.buscaId, id), inArray(paginasGoogle.statusLeitura, ["nao_lida", "falhou"]))
     await db.update(paginasGoogle).set({ escolhida: false }).where(mudaveis)
@@ -265,7 +270,7 @@ rotasGoogle.put(
 
 rotasGoogle.get("/buscas-google/:id/estimativa-leitura", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  const [busca] = await db.select().from(buscasGoogle).where(buscaDoProjeto(id))
   if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
   const paginas = await db.select({ escolhida: paginasGoogle.escolhida, status: paginasGoogle.statusLeitura }).from(paginasGoogle).where(eq(paginasGoogle.buscaId, id))
   const aLer = paginas.filter((p) => p.escolhida && (p.status === "nao_lida" || p.status === "falhou")).length
@@ -284,7 +289,7 @@ rotasGoogle.get("/buscas-google/:id/estimativa-leitura", zValidator("param", idP
 /** Manda ler as páginas marcadas. É aqui que o gasto maior acontece, por isso a pessoa vê a estimativa antes. */
 rotasGoogle.post("/buscas-google/:id/ler", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  const [busca] = await db.select().from(buscasGoogle).where(buscaDoProjeto(id))
   if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
   if (busca.status !== "buscado") return c.json({ erro: t("pesquisa.google.buscaNaoPronta") }, 409)
 
@@ -315,7 +320,7 @@ rotasGoogle.post("/buscas-google/:id/ler", zValidator("param", idParam), async (
 /** Refaz a síntese com as páginas lidas até agora. */
 rotasGoogle.post("/buscas-google/:id/sintese", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [busca] = await db.select().from(buscasGoogle).where(eq(buscasGoogle.id, id))
+  const [busca] = await db.select().from(buscasGoogle).where(buscaDoProjeto(id))
   if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
   if (busca.sinteseStatus === "gerando") return c.json({ erro: t("pesquisa.google.sinteseEmAndamento") }, 409)
   const [{ lidas } = { lidas: 0 }] = await db
@@ -328,13 +333,15 @@ rotasGoogle.post("/buscas-google/:id/sintese", zValidator("param", idParam), asy
   if (passou) {
     return c.json({ erro: t("pesquisa.google.limiteDoDiaLeitura", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: USD.sintese.toFixed(2) }) }, 409)
   }
-  await db.update(buscasGoogle).set({ sinteseStatus: "gerando", sinteseErro: null, atualizadoEm: new Date() }).where(eq(buscasGoogle.id, id))
+  await db.update(buscasGoogle).set({ sinteseStatus: "gerando", sinteseErro: null, atualizadoEm: new Date() }).where(buscaDoProjeto(id))
   await enfileirar("sintetizar_google", { buscaId: id }, { maxTentativas: 2 })
   return c.json({ ok: true }, 202)
 })
 
 rotasGoogle.delete("/buscas-google/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  await db.delete(buscasGoogle).where(eq(buscasGoogle.id, id))
+  // Busca de outro projeto é "não encontrada", igual a um id que não existe: nunca revela que existe lá.
+  const apagadas = await db.delete(buscasGoogle).where(buscaDoProjeto(id)).returning({ id: buscasGoogle.id })
+  if (apagadas.length === 0) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
   return c.json({ ok: true })
 })

@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "../../db"
 import { tarefas } from "../../db/schema"
+import { doProjeto } from "../../projeto-atual"
 import { enfileirar } from "../../queue"
 import { perfis, publicacoes } from "./schema"
 import { ehPlataforma, redeDe, type Plataforma } from "./redes"
@@ -20,7 +21,7 @@ export async function dataDaAtualizacao(perfilId: string): Promise<Date | null> 
   const [linha] = await db
     .select({ ultima: sql<Date | null>`max(${publicacoes.publicadoEm})` })
     .from(publicacoes)
-    .where(eq(publicacoes.perfilId, perfilId))
+    .where(and(eq(publicacoes.perfilId, perfilId), doProjeto(publicacoes.espacoId)))
   if (!linha?.ultima) return null
   return new Date(new Date(linha.ultima).getTime() - 2 * DIA_MS)
 }
@@ -30,7 +31,7 @@ export async function coletaEmAndamento(perfilId: string): Promise<boolean> {
   const [linha] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(tarefas)
-    .where(and(eq(tarefas.tipo, "coletar_perfil"), inArray(tarefas.status, ["pendente", "rodando"]), sql`${tarefas.carga}->>'perfilId' = ${perfilId}`))
+    .where(and(eq(tarefas.tipo, "coletar_perfil"), doProjeto(tarefas.espacoId), inArray(tarefas.status, ["pendente", "rodando"]), sql`${tarefas.carga}->>'perfilId' = ${perfilId}`))
   return (linha?.n ?? 0) > 0
 }
 
@@ -70,5 +71,5 @@ export function estimarAtualizacao(contas: { plataforma: string; comData: boolea
 }
 
 export async function contasDoAcompanhado(acompanhadoId: string) {
-  return db.select().from(perfis).where(eq(perfis.acompanhadoId, acompanhadoId)).orderBy(perfis.criadoEm)
+  return db.select().from(perfis).where(and(eq(perfis.acompanhadoId, acompanhadoId), doProjeto(perfis.espacoId))).orderBy(perfis.criadoEm)
 }

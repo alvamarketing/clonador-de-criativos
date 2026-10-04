@@ -7,6 +7,7 @@ import { db } from "../../../db"
 import { t } from "../../../i18n"
 import { tarefas } from "../../../db/schema"
 import { caminhoSeguro } from "../../../midia"
+import { doProjeto } from "../../../projeto-atual"
 import { enfileirar } from "../../../queue"
 import { taxaDeEngajamento } from "../engajamento"
 import { perfis, publicacoes } from "../schema"
@@ -37,7 +38,7 @@ rotasPerfis.get("/perfis", async (c) => {
     .from(perfis)
     .leftJoin(publicacoes, eq(publicacoes.perfilId, perfis.id))
     // Anunciantes da Ad Library (plataforma "meta_ads") aparecem em Anúncios, não aqui.
-    .where(ne(perfis.plataforma, "meta_ads"))
+    .where(and(doProjeto(perfis.espacoId), ne(perfis.plataforma, "meta_ads")))
     .groupBy(perfis.id)
     .orderBy(desc(perfis.criadoEm))
   return c.json(linhas.map(({ fotoCaminho, ...resto }) => ({ ...resto, fotoUrl: fotoCaminho ? `/api/perfis/${resto.id}/foto` : null })))
@@ -45,7 +46,7 @@ rotasPerfis.get("/perfis", async (c) => {
 
 rotasPerfis.get("/perfis/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [perfil] = await db.select().from(perfis).where(eq(perfis.id, id))
+  const [perfil] = await db.select().from(perfis).where(and(eq(perfis.id, id), doProjeto(perfis.espacoId)))
   if (!perfil) return c.json({ erro: t("pesquisa.perfis.naoEncontrado") }, 404)
   const pubs = await db
     .select()
@@ -117,7 +118,7 @@ rotasPerfis.post("/publicacoes/:id/ler", zValidator("param", idParam), async (c)
   const [pub] = await db
     .select({ id: publicacoes.id, perfilId: publicacoes.perfilId })
     .from(publicacoes)
-    .where(eq(publicacoes.id, id))
+    .where(and(eq(publicacoes.id, id), doProjeto(publicacoes.espacoId)))
   if (!pub) return c.json({ erro: t("pesquisa.publicacoes.naoEncontrada") }, 404)
   const tarefa = await enfileirar("ler_publicacao", { perfilId: pub.perfilId, publicacaoId: id, forcar: true })
   return c.json({ tarefaId: tarefa.id }, 202)
@@ -128,7 +129,7 @@ rotasPerfis.post("/publicacoes/:id/classificar", zValidator("param", idParam), a
   const [pub] = await db
     .select({ id: publicacoes.id, perfilId: publicacoes.perfilId })
     .from(publicacoes)
-    .where(eq(publicacoes.id, id))
+    .where(and(eq(publicacoes.id, id), doProjeto(publicacoes.espacoId)))
   if (!pub) return c.json({ erro: t("pesquisa.publicacoes.naoEncontrada") }, 404)
   const tarefa = await enfileirar("classificar_publicacao", { perfilId: pub.perfilId, publicacaoId: id })
   return c.json({ tarefaId: tarefa.id }, 202)

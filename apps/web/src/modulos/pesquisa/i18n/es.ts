@@ -283,7 +283,7 @@ export default {
   "pesquisa.pedido.erroServidorFora": "Servidor fuera de línea",
   "pesquisa.pedido.erroNaoEncontrado": "Pedido no encontrado",
   "pesquisa.pedido.erroNaoAbriu": "No pude abrir este pedido",
-  "pesquisa.pedido.erroNaoExiste": "Ese pedido no existe o fue eliminado.",
+  "pesquisa.pedido.erroNaoExiste": "Ese pedido no existe en este proyecto o fue eliminado. Si es de otro proyecto, cambia de proyecto en el menú.",
   "pesquisa.recentes.titulo": "Pedidos recientes",
   "pesquisa.recentes.buscaFalhou": "La búsqueda falló",
   "pesquisa.recentes.lendo": "leyendo",

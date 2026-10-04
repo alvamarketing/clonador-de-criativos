@@ -57,4 +57,8 @@ export default {
   "nucleo.projeto.arquivado": "This project is archived. Pick another project or unarchive this one.",
   "nucleo.projeto.ausente": "Say which project this action is for.",
   "nucleo.projeto.semContexto": "This operation needs a project and none was set.",
+  "nucleo.projeto.nomeInvalido": "Write a project name of 1 to 60 characters.",
+  "nucleo.projeto.nomeJaExiste": "An active project with that name already exists.",
+  "nucleo.projeto.ultimoAtivo": "There must be at least one active project. Create another before archiving this one.",
+  "nucleo.projeto.ajusteInvalido": "Give the project's new name or whether it stays archived.",
 } satisfies Record<string, string>

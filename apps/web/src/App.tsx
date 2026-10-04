@@ -7,6 +7,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
+import { ProjetoProvider } from "@/components/projeto-provider"
 import { FundoDeLuz } from "@/components/fundo-de-luz"
 import { EmptyState } from "@/components/empty-state"
 import { t } from "@/lib/i18n"
@@ -52,6 +53,7 @@ export function App() {
   return (
     <BrowserRouter>
       <FundoDeLuz />
+      <ProjetoProvider>
       <SidebarProvider>
         <AppSidebar />
         <SidebarInset className="bg-transparent">
@@ -64,6 +66,7 @@ export function App() {
           </main>
         </SidebarInset>
       </SidebarProvider>
+      </ProjetoProvider>
     </BrowserRouter>
   )
 }

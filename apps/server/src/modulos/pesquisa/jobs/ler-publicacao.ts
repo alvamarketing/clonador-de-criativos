@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { gastoDoDia } from "../../../custos"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
 import { custos } from "../../../db/schema"
 import { t } from "../../../i18n"
 import { publicacoes } from "../schema"
 import { caminhoSeguro } from "../../../midia"
 import { lerImagens, lerVideo, type ResultadoLeitura } from "../providers/leitor"
+import { projetoAtual } from "../../../projeto-atual"
 import { enfileirar, ErroTemporario, type Tarefa } from "../../../queue"
 import { obterSegredo } from "../../../segredos"
 
@@ -50,7 +51,7 @@ export async function lerPublicacao(tarefa: Tarefa) {
         .set({ statusLeitura: "lida", leitura: r.leitura as unknown as Record<string, unknown> })
         .where(eq(publicacoes.id, pub.id))
       await tx.insert(custos).values({
-        espacoId: ESPACO_PADRAO,
+        espacoId: projetoAtual(),
         provedor: "openrouter",
         modelo: r.modelo,
         operacao: pub.formato === "video" ? "ler_video" : "ler_imagens",

@@ -1,11 +1,12 @@
 import { and, eq, isNull } from "drizzle-orm"
-import { db, ESPACO_PADRAO } from "../../../db"
-import { custos } from "../../../db/schema"
+import { db } from "../../../db"
+import { custos, espacos } from "../../../db/schema"
 import { t } from "../../../i18n"
 import { publicacoes } from "../schema"
 import { chamarJev, DIMENSOES, MODELO_JEV, PERGUNTAS_ORGANICO, perguntasDePapel, USD_POR_TOKEN_JEV } from "../../../providers/jev"
 import type { Leitura } from "../providers/leitura"
 import { montarEstadoJev } from "../estado-jev"
+import { projetoAtual } from "../../../projeto-atual"
 import { enfileirar, type Tarefa } from "../../../queue"
 import { recalcularNotas } from "./notas"
 
@@ -48,7 +49,7 @@ export async function classificarPublicacao(tarefa: Tarefa) {
       .set({ classificacao: { modelo: r.model ?? MODELO_JEV, fonte, abertura, labels, trechos: trechosComPapel }, rotulos })
       .where(eq(publicacoes.id, pub.id))
     await tx.insert(custos).values({
-      espacoId: ESPACO_PADRAO,
+      espacoId: projetoAtual(),
       provedor: "jev",
       modelo: r.model ?? MODELO_JEV,
       operacao: "classificar",
@@ -61,12 +62,20 @@ export async function classificarPublicacao(tarefa: Tarefa) {
   await recalcularNotas(pub.perfilId)
 }
 
-/** Para quando a chave do Jev é configurada depois de já existirem leituras. Devolve quantas entraram na fila. */
+/**
+ * Para quando a chave do Jev é configurada depois de já existirem leituras. Devolve quantas entraram na fila.
+ * A chave é global e quem a salva está fora de qualquer projeto: por isso varre todos os projetos e põe cada tarefa no projeto
+ * da própria publicação. Aqui não se chama `projetoAtual()`.
+ */
 export async function enfileirarClassificacoesPendentes() {
+  // Todos os projetos ativos (a chave é do app inteiro); projeto arquivado não gasta Jev. Cada tarefa vai para o projeto da publicação.
   const pendentes = await db
-    .select({ id: publicacoes.id, perfilId: publicacoes.perfilId })
+    .select({ id: publicacoes.id, perfilId: publicacoes.perfilId, espacoId: publicacoes.espacoId })
     .from(publicacoes)
-    .where(and(eq(publicacoes.statusLeitura, "lida"), isNull(publicacoes.classificacao)))
-  for (const p of pendentes) await enfileirar("classificar_publicacao", { perfilId: p.perfilId, publicacaoId: p.id })
+    .innerJoin(espacos, eq(espacos.id, publicacoes.espacoId))
+    .where(and(eq(publicacoes.statusLeitura, "lida"), isNull(publicacoes.classificacao), isNull(espacos.arquivadoEm)))
+  for (const p of pendentes) {
+    await enfileirar("classificar_publicacao", { perfilId: p.perfilId, publicacaoId: p.id }, { espacoId: p.espacoId })
+  }
   return pendentes.length
 }

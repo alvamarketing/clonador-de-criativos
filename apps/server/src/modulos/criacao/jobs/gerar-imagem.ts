@@ -2,7 +2,8 @@ import { and, eq, sql } from "drizzle-orm"
 import { mkdir, writeFile } from "node:fs/promises"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
+import { doProjeto, projetoAtual } from "../../../projeto-atual"
 import { cloneImagens, clones, marcas, materiais } from "../schema"
 import { custos, tarefas } from "../../../db/schema"
 import { publicacoes } from "../../pesquisa/schema"
@@ -24,7 +25,7 @@ export function arquivoDaReferencia(pub: typeof publicacoes.$inferSelect, n: num
 
 /** Fecha o clone quando não resta imagem na fila: pronto se alguma saiu, erro se nenhuma. */
 async function fecharSeAcabou(cloneId: string) {
-  const imagens = await db.select().from(cloneImagens).where(eq(cloneImagens.cloneId, cloneId))
+  const imagens = await db.select().from(cloneImagens).where(and(eq(cloneImagens.cloneId, cloneId), doProjeto(cloneImagens.espacoId)))
   if (imagens.some((i) => i.status === "pendente" || i.status === "gerando")) return
   const prontas = imagens.filter((i) => i.status === "pronta").length
   await db
@@ -34,18 +35,19 @@ async function fecharSeAcabou(cloneId: string) {
       erro: prontas > 0 ? null : (imagens.find((i) => i.erro)?.erro ?? t("criacao.clones.nenhumaImagem")),
       atualizadoEm: sql`now()`,
     })
-    .where(eq(clones.id, cloneId))
+    .where(and(eq(clones.id, cloneId), doProjeto(clones.espacoId)))
 }
 
+/** Roda dentro do projeto da tarefa (a fila abre o contexto): tudo o que lê, grava e enfileira aqui é desse projeto. */
 export async function gerarImagemDoClone(tarefa: Tarefa) {
   const carga = tarefa.carga as { cloneId?: string; lamina?: number; execId?: string }
   const { cloneId, lamina } = carga
   if (!cloneId || !lamina) throw new Error(t("criacao.tarefa.semCloneOuLamina"))
-  const [clone] = await db.select().from(clones).where(eq(clones.id, cloneId))
+  const [clone] = await db.select().from(clones).where(and(eq(clones.id, cloneId), doProjeto(clones.espacoId)))
   const [imagem] = await db
     .select()
     .from(cloneImagens)
-    .where(and(eq(cloneImagens.cloneId, cloneId), eq(cloneImagens.lamina, lamina)))
+    .where(and(eq(cloneImagens.cloneId, cloneId), eq(cloneImagens.lamina, lamina), doProjeto(cloneImagens.espacoId)))
   if (!clone || !imagem) throw new Error(t("criacao.tarefa.cloneOuImagemNaoEncontrados"))
   if (imagem.status === "pronta") return
 
@@ -61,10 +63,10 @@ export async function gerarImagemDoClone(tarefa: Tarefa) {
     }
   }
 
-  const [pub] = await db.select().from(publicacoes).where(eq(publicacoes.id, clone.publicacaoId))
-  const [marca] = await db.select().from(marcas).where(eq(marcas.id, clone.marcaId))
+  const [pub] = await db.select().from(publicacoes).where(and(eq(publicacoes.id, clone.publicacaoId), doProjeto(publicacoes.espacoId)))
+  const [marca] = await db.select().from(marcas).where(and(eq(marcas.id, clone.marcaId), doProjeto(marcas.espacoId)))
   if (!pub || !marca) throw new Error(t("criacao.tarefa.referenciaOuMarcaNaoEncontradas"))
-  const material = await db.select().from(materiais).where(eq(materiais.marcaId, marca.id))
+  const material = await db.select().from(materiais).where(and(eq(materiais.marcaId, marca.id), doProjeto(materiais.espacoId)))
 
   const incluidas = clone.plano.filter((l) => l.incluir).map((l) => l.n)
   const primeira = Math.min(...incluidas)
@@ -74,12 +76,12 @@ export async function gerarImagemDoClone(tarefa: Tarefa) {
       : await db
           .select()
           .from(cloneImagens)
-          .where(and(eq(cloneImagens.cloneId, cloneId), eq(cloneImagens.lamina, primeira), eq(cloneImagens.status, "pronta")))
+          .where(and(eq(cloneImagens.cloneId, cloneId), eq(cloneImagens.lamina, primeira), eq(cloneImagens.status, "pronta"), doProjeto(cloneImagens.espacoId)))
 
   await db
     .update(cloneImagens)
     .set({ status: "gerando", erro: null, atualizadoEm: sql`now()` })
-    .where(eq(cloneImagens.id, imagem.id))
+    .where(and(eq(cloneImagens.id, imagem.id), doProjeto(cloneImagens.espacoId)))
 
   try {
     const logo = material.find((m) => m.tipo === "logo")
@@ -134,9 +136,9 @@ export async function gerarImagemDoClone(tarefa: Tarefa) {
           erro: null,
           atualizadoEm: sql`now()`,
         })
-        .where(eq(cloneImagens.id, imagem.id))
+        .where(and(eq(cloneImagens.id, imagem.id), doProjeto(cloneImagens.espacoId)))
       await tx.insert(custos).values({
-        espacoId: ESPACO_PADRAO,
+        espacoId: projetoAtual(),
         provedor: gerador.id,
         modelo: r.modelo,
         operacao: "gerar_imagem",
@@ -153,7 +155,7 @@ export async function gerarImagemDoClone(tarefa: Tarefa) {
     await db
       .update(cloneImagens)
       .set({ status: temporario && !ultima ? "pendente" : "falhou", erro: mensagem, atualizadoEm: sql`now()` })
-      .where(eq(cloneImagens.id, imagem.id))
+      .where(and(eq(cloneImagens.id, imagem.id), doProjeto(cloneImagens.espacoId)))
     if (!temporario || ultima) await fecharSeAcabou(cloneId)
     throw e
   }
@@ -163,7 +165,7 @@ export async function gerarImagemDoClone(tarefa: Tarefa) {
     const restantes = await db
       .select({ lamina: cloneImagens.lamina })
       .from(cloneImagens)
-      .where(and(eq(cloneImagens.cloneId, cloneId), eq(cloneImagens.status, "pendente")))
+      .where(and(eq(cloneImagens.cloneId, cloneId), eq(cloneImagens.status, "pendente"), doProjeto(cloneImagens.espacoId)))
     for (const x of restantes.filter((y) => y.lamina !== primeira)) {
       await enfileirar("gerar_imagem", { cloneId, lamina: x.lamina })
     }

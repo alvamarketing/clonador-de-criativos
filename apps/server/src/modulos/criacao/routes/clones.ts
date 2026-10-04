@@ -6,7 +6,8 @@ import { extname } from "node:path"
 import { z } from "zod"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
+import { doProjeto, projetoAtual } from "../../../projeto-atual"
 import { cloneImagens, clones, marcas, type TextoDaLamina } from "../schema"
 import { custos, tarefas } from "../../../db/schema"
 import { perfis, publicacoes } from "../../pesquisa/schema"
@@ -34,6 +35,13 @@ export const rotasClones = new Hono()
 type Publicacao = typeof publicacoes.$inferSelect
 type Marca = typeof marcas.$inferSelect
 
+/** Filtros "este registro, e só se for do projeto atual": registro de outro projeto some como se não existisse (404). */
+const cloneDoProjeto = (id: string) => and(eq(clones.id, id), doProjeto(clones.espacoId))
+const marcaDoProjeto = (id: string) => and(eq(marcas.id, id), doProjeto(marcas.espacoId))
+const publicacaoDoProjeto = (id: string) => and(eq(publicacoes.id, id), doProjeto(publicacoes.espacoId))
+const imagemDoProjeto = (cloneId: string, lamina: number) =>
+  and(eq(cloneImagens.cloneId, cloneId), eq(cloneImagens.lamina, lamina), doProjeto(cloneImagens.espacoId))
+
 /** Pede ao modelo de texto os textos novos para a marca e registra o custo. */
 async function sugerirPlano(pub: Publicacao, marca: Marca, anterior: TextoDaLamina[] = []): Promise<TextoDaLamina[]> {
   const originais = laminasOriginais(pub)
@@ -50,7 +58,7 @@ async function sugerirPlano(pub: Publicacao, marca: Marca, anterior: TextoDaLami
     ),
   )
   await db.insert(custos).values({
-    espacoId: ESPACO_PADRAO,
+    espacoId: projetoAtual(),
     provedor: "openrouter",
     modelo: r.modelo,
     operacao: "plano_clone",
@@ -71,15 +79,19 @@ async function sugerirPlano(pub: Publicacao, marca: Marca, anterior: TextoDaLami
 }
 
 async function visao(id: string) {
-  const [clone] = await db.select().from(clones).where(eq(clones.id, id))
+  const [clone] = await db.select().from(clones).where(cloneDoProjeto(id))
   if (!clone) return null
-  const [marca] = await db.select({ id: marcas.id, nome: marcas.nome }).from(marcas).where(eq(marcas.id, clone.marcaId))
-  const imagens = await db.select().from(cloneImagens).where(eq(cloneImagens.cloneId, id)).orderBy(cloneImagens.lamina)
+  const [marca] = await db.select({ id: marcas.id, nome: marcas.nome }).from(marcas).where(marcaDoProjeto(clone.marcaId))
+  const imagens = await db
+    .select()
+    .from(cloneImagens)
+    .where(and(eq(cloneImagens.cloneId, id), doProjeto(cloneImagens.espacoId)))
+    .orderBy(cloneImagens.lamina)
   const [ref] = await db
     .select({ formato: publicacoes.formato, usuario: perfis.usuario, perfilId: perfis.id, laminas: publicacoes.laminasCaminhos })
     .from(publicacoes)
     .innerJoin(perfis, eq(perfis.id, publicacoes.perfilId))
-    .where(eq(publicacoes.id, clone.publicacaoId))
+    .where(publicacaoDoProjeto(clone.publicacaoId))
   return {
     ...clone,
     marca,
@@ -100,6 +112,7 @@ rotasClones.get("/clones", zValidator("query", z.object({ publicacaoId: z.string
       creditos: sql<string>`coalesce(sum(${cloneImagens.usd}) filter (where ${cloneImagens.custoUnidade} = 'creditos'), 0)`.as("creditos"),
     })
     .from(cloneImagens)
+    .where(doProjeto(cloneImagens.espacoId))
     .groupBy(cloneImagens.cloneId)
     .as("imgs")
   const lista = await db
@@ -127,7 +140,7 @@ rotasClones.get("/clones", zValidator("query", z.object({ publicacaoId: z.string
     .innerJoin(publicacoes, eq(publicacoes.id, clones.publicacaoId))
     .innerJoin(perfis, eq(perfis.id, publicacoes.perfilId))
     .leftJoin(imgs, eq(imgs.cloneId, clones.id))
-    .where(publicacaoId ? eq(clones.publicacaoId, publicacaoId) : undefined)
+    .where(and(doProjeto(clones.espacoId), publicacaoId ? eq(clones.publicacaoId, publicacaoId) : undefined))
     .orderBy(desc(clones.criadoEm))
     .limit(200)
   return c.json(
@@ -149,8 +162,9 @@ rotasClones.post(
   ),
   async (c) => {
     const { publicacaoId, marcaId, gerador: pedido } = c.req.valid("json")
-    const [pub] = await db.select().from(publicacoes).where(eq(publicacoes.id, publicacaoId))
-    const [marca] = await db.select().from(marcas).where(eq(marcas.id, marcaId))
+    // A referência (da Pesquisa) e a marca precisam ser deste projeto; de outro projeto, é como se não existissem.
+    const [pub] = await db.select().from(publicacoes).where(publicacaoDoProjeto(publicacaoId))
+    const [marca] = await db.select().from(marcas).where(marcaDoProjeto(marcaId))
     if (!pub || !marca) return c.json({ erro: t("criacao.clones.referenciaOuMarcaNaoEncontrada") }, 404)
     if (pub.formato === "video") return c.json({ erro: t("criacao.clones.videoNaoExiste") }, 409)
     if (pub.statusLeitura !== "lida" || !pub.leitura) return c.json({ erro: t("criacao.clones.semLeitura") }, 409)
@@ -171,7 +185,7 @@ rotasClones.post(
       ((await GERADORES.openrouter.situacao()).configurado ? "openrouter" : (await GERADORES.izi.situacao()).configurado ? "izi" : "openrouter")
     const [novo] = await db
       .insert(clones)
-      .values({ espacoId: ESPACO_PADRAO, publicacaoId, marcaId, plano, gerador, qualidade: GERADORES[gerador].nivelPadrao })
+      .values({ espacoId: projetoAtual(), publicacaoId, marcaId, plano, gerador, qualidade: GERADORES[gerador].nivelPadrao })
       .returning()
     return c.json({ ...(await visao(novo!.id)), avisoPlano }, 201)
   },
@@ -180,11 +194,11 @@ rotasClones.post(
 /** Apaga um criativo: o pedido, as imagens guardadas e as tarefas que ainda esperavam por ele. O que já foi gasto continua em Custos. */
 rotasClones.delete("/clones/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [clone] = await db.select({ id: clones.id, status: clones.status }).from(clones).where(eq(clones.id, id))
+  const [clone] = await db.select({ id: clones.id, status: clones.status }).from(clones).where(cloneDoProjeto(id))
   if (!clone) return c.json({ erro: t("criacao.clones.criativoNaoEncontrado") }, 404)
   if (clone.status === "gerando") return c.json({ erro: t("criacao.clones.esperarParaApagar") }, 409)
   await db.delete(tarefas).where(and(eq(tarefas.tipo, "gerar_imagem"), eq(tarefas.status, "pendente"), sql`${tarefas.carga}->>'cloneId' = ${id}`))
-  await db.delete(clones).where(eq(clones.id, id))
+  await db.delete(clones).where(cloneDoProjeto(id))
   await rm(caminhoSeguro(`clones/${id}`), { recursive: true, force: true })
   return c.json({ ok: true })
 })
@@ -204,7 +218,7 @@ const corpoEdicao = z.object({
 rotasClones.put("/clones/:id", zValidator("param", idParam), zValidator("json", corpoEdicao, (r, c) => (r.success ? undefined : c.json({ erro: t("criacao.erro.dadosInvalidos") }, 400))), async (c) => {
   const { id } = c.req.valid("param")
   const dados = c.req.valid("json")
-  const [clone] = await db.select().from(clones).where(eq(clones.id, id))
+  const [clone] = await db.select().from(clones).where(cloneDoProjeto(id))
   if (!clone) return c.json({ erro: t("criacao.clones.cloneNaoEncontrado") }, 404)
   if (clone.status === "gerando") return c.json({ erro: t("criacao.clones.esperarParaEditar") }, 409)
   const plano = dados.plano
@@ -222,20 +236,20 @@ rotasClones.put("/clones/:id", zValidator("param", idParam), zValidator("json", 
   await db
     .update(clones)
     .set({ plano, gerador: gerador.id, qualidade, proporcao: dados.proporcao ?? clone.proporcao, atualizadoEm: sql`now()` })
-    .where(eq(clones.id, id))
+    .where(cloneDoProjeto(id))
   return c.json(await visao(id))
 })
 
 rotasClones.post("/clones/:id/sugerir", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [clone] = await db.select().from(clones).where(eq(clones.id, id))
+  const [clone] = await db.select().from(clones).where(cloneDoProjeto(id))
   if (!clone) return c.json({ erro: t("criacao.clones.cloneNaoEncontrado") }, 404)
   if (clone.status === "gerando") return c.json({ erro: t("criacao.clones.esperarParaSugerir") }, 409)
-  const [pub] = await db.select().from(publicacoes).where(eq(publicacoes.id, clone.publicacaoId))
-  const [marca] = await db.select().from(marcas).where(eq(marcas.id, clone.marcaId))
+  const [pub] = await db.select().from(publicacoes).where(publicacaoDoProjeto(clone.publicacaoId))
+  const [marca] = await db.select().from(marcas).where(marcaDoProjeto(clone.marcaId))
   try {
     const plano = await sugerirPlano(pub!, marca!, clone.plano)
-    await db.update(clones).set({ plano, atualizadoEm: sql`now()` }).where(eq(clones.id, id))
+    await db.update(clones).set({ plano, atualizadoEm: sql`now()` }).where(cloneDoProjeto(id))
     return c.json(await visao(id))
   } catch (e) {
     return c.json({ erro: t("criacao.clones.sugestaoFalhou", { motivo: descreverFalhaDoPlano(e) }) }, 502)
@@ -272,7 +286,7 @@ async function estimativaDoClone(clone: typeof clones.$inferSelect) {
 }
 
 rotasClones.get("/clones/:id/estimativa", zValidator("param", idParam), async (c) => {
-  const [clone] = await db.select().from(clones).where(eq(clones.id, c.req.valid("param").id))
+  const [clone] = await db.select().from(clones).where(cloneDoProjeto(c.req.valid("param").id))
   if (!clone) return c.json({ erro: t("criacao.clones.cloneNaoEncontrado") }, 404)
   return c.json(await estimativaDoClone(clone))
 })
@@ -300,7 +314,7 @@ rotasClones.post(
   async (c) => {
     const { id } = c.req.valid("param")
     const { autorizoAte } = c.req.valid("json")
-    const [clone] = await db.select().from(clones).where(eq(clones.id, id))
+    const [clone] = await db.select().from(clones).where(cloneDoProjeto(id))
     if (!clone) return c.json({ erro: t("criacao.clones.cloneNaoEncontrado") }, 404)
     if (clone.status === "gerando") return c.json({ erro: t("criacao.clones.jaGerando") }, 409)
     const e = await estimativaDoClone(clone)
@@ -333,19 +347,20 @@ rotasClones.post(
     for (const l of incluidas) {
       await db
         .insert(cloneImagens)
-        .values({ espacoId: ESPACO_PADRAO, cloneId: id, lamina: l.n, texto: l.texto })
+        .values({ espacoId: projetoAtual(), cloneId: id, lamina: l.n, texto: l.texto })
         .onConflictDoUpdate({
           target: [cloneImagens.cloneId, cloneImagens.lamina],
           set: { status: "pendente", caminho: null, aprovada: false, erro: null, texto: l.texto, atualizadoEm: sql`now()` },
         })
     }
-    await db.update(clones).set({ status: "gerando", erro: null, atualizadoEm: sql`now()` }).where(eq(clones.id, id))
+    await db.update(clones).set({ status: "gerando", erro: null, atualizadoEm: sql`now()` }).where(cloneDoProjeto(id))
     // A primeira lâmina sai antes e vira a âncora de estilo das outras.
     await enfileirar("gerar_imagem", { cloneId: id, lamina: Math.min(...incluidas.map((l) => l.n)) })
     return c.json({ ok: true, imagens: incluidas.length, total: e.total, unidade: e.gerador.unidade }, 202)
   },
 )
 
+// Rota de arquivo: o navegador a pede por <img> sem o cabeçalho do projeto, então busca só pelo id (um uuid), sem filtro de projeto.
 rotasClones.get("/clones/:id/imagens/:lamina", zValidator("param", laminaParam), async (c) => {
   const { id, lamina } = c.req.valid("param")
   const [img] = await db.select().from(cloneImagens).where(and(eq(cloneImagens.cloneId, id), eq(cloneImagens.lamina, lamina)))
@@ -363,16 +378,17 @@ rotasClones.get("/clones/:id/imagens/:lamina", zValidator("param", laminaParam),
 
 rotasClones.post("/clones/:id/imagens/:lamina/aprovar", zValidator("param", laminaParam), async (c) => {
   const { id, lamina } = c.req.valid("param")
-  const [img] = await db.select().from(cloneImagens).where(and(eq(cloneImagens.cloneId, id), eq(cloneImagens.lamina, lamina)))
-  if (!img || img.status !== "pronta") return c.json({ erro: t("criacao.clones.aprovarSoPronta") }, 409)
-  await db.update(cloneImagens).set({ aprovada: !img.aprovada }).where(eq(cloneImagens.id, img.id))
+  const [img] = await db.select().from(cloneImagens).where(imagemDoProjeto(id, lamina))
+  if (!img) return c.json({ erro: t("criacao.clones.imagemNaoEncontrada") }, 404)
+  if (img.status !== "pronta") return c.json({ erro: t("criacao.clones.aprovarSoPronta") }, 409)
+  await db.update(cloneImagens).set({ aprovada: !img.aprovada }).where(and(eq(cloneImagens.id, img.id), doProjeto(cloneImagens.espacoId)))
   return c.json({ aprovada: !img.aprovada })
 })
 
 rotasClones.post("/clones/:id/imagens/:lamina/regerar", zValidator("param", laminaParam), async (c) => {
   const { id, lamina } = c.req.valid("param")
-  const [clone] = await db.select().from(clones).where(eq(clones.id, id))
-  const [img] = await db.select().from(cloneImagens).where(and(eq(cloneImagens.cloneId, id), eq(cloneImagens.lamina, lamina)))
+  const [clone] = await db.select().from(clones).where(cloneDoProjeto(id))
+  const [img] = await db.select().from(cloneImagens).where(imagemDoProjeto(id, lamina))
   if (!clone || !img) return c.json({ erro: t("criacao.clones.imagemNaoEncontrada") }, 404)
   if (img.status === "gerando" || img.status === "pendente") return c.json({ erro: t("criacao.clones.imagemNaFila") }, 409)
   const gerador = obterGerador(clone.gerador)
@@ -388,12 +404,13 @@ rotasClones.post("/clones/:id/imagens/:lamina/regerar", zValidator("param", lami
   await db
     .update(cloneImagens)
     .set({ status: "pendente", aprovada: false, erro: null, texto: plano?.texto ?? img.texto, atualizadoEm: sql`now()` })
-    .where(eq(cloneImagens.id, img.id))
-  await db.update(clones).set({ status: "gerando", atualizadoEm: sql`now()` }).where(eq(clones.id, id))
+    .where(and(eq(cloneImagens.id, img.id), doProjeto(cloneImagens.espacoId)))
+  await db.update(clones).set({ status: "gerando", atualizadoEm: sql`now()` }).where(cloneDoProjeto(id))
   await enfileirar("gerar_imagem", { cloneId: id, lamina })
   return c.json({ ok: true, custo, unidade: gerador.unidade }, 202)
 })
 
+// Rota de arquivo (download): sem filtro de projeto pelo mesmo motivo da imagem acima.
 rotasClones.get("/clones/:id/baixar", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
   const imagens = await db

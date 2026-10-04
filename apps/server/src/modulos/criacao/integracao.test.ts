@@ -2,10 +2,18 @@
  * Teste de integração da Criação: API e banco de verdade, ligando a Pesquisa (de que ela depende) e a Criação.
  * Como rodar: veja testes/ajuda-integracao.ts.
  */
-import { beforeAll, beforeEach, describe, expect, it } from "vitest"
-import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas } from "../../testes/ajuda-integracao"
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas, noProjeto, rodarTarefa } from "../../testes/ajuda-integracao"
 
 exigirBancoDeTeste()
+
+// O OpenRouter é de mentira: nenhum teste chama o serviço de verdade nem gasta crédito.
+const openrouter = vi.hoisted(() => ({ gerarJson: vi.fn(), gerarImagem: vi.fn() }))
+vi.mock("../../providers/openrouter", async (original) => ({
+  ...(await original<typeof import("../../providers/openrouter")>()),
+  gerarJson: openrouter.gerarJson,
+  gerarImagem: openrouter.gerarImagem,
+}))
 
 describe.skipIf(!bancoLigado)("Criação: marcas e criativos, de ponta a ponta", () => {
   let pedir: Awaited<ReturnType<typeof iniciarApp>>["pedir"]
@@ -63,5 +71,208 @@ describe.skipIf(!bancoLigado)("Criação: marcas e criativos, de ponta a ponta",
     expect(await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "gerar_imagem"))).toHaveLength(0)
     await expect(access(`${process.env.STORAGE_DIR}/clones/${rascunho.id}/01.png`)).rejects.toThrow()
     expect((await pedir(`/clones/${rascunho.id}`, { method: "DELETE" })).status).toBe(404)
+  })
+})
+
+const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02"
+const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02"
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
+
+describe.skipIf(!bancoLigado)("Criação: cada projeto tem as suas marcas e os seus criativos", () => {
+  let como: (projeto: string) => (caminho: string, init?: RequestInit) => Response | Promise<Response>
+  let db: Awaited<ReturnType<typeof iniciarApp>>["db"]
+  let schema: typeof import("../../db/schema") & typeof import("../pesquisa/schema") & typeof import("./schema")
+  let eq: typeof import("drizzle-orm").eq
+  let inArray: typeof import("drizzle-orm").inArray
+  let servico: typeof import("../../servicos").servico
+  let gerarImagemDoClone: typeof import("./jobs/gerar-imagem").gerarImagemDoClone
+  let doA: ReturnType<typeof como>
+  let doB: ReturnType<typeof como>
+
+  const json = async <T = Record<string, unknown>>(r: Response) => (await r.json()) as T
+  const corpo = (dados: unknown) => ({ body: JSON.stringify(dados) })
+  const TABELAS = ["clone_imagens", "clones", "materiais", "marcas", "publicacoes", "perfis", "tarefas", "custos"]
+  const limpar = async () => {
+    await limparTabelas(TABELAS)
+    await db.delete(schema.espacos).where(inArray(schema.espacos.id, [A, B]))
+  }
+
+  /** Uma publicação já lida (imagem única) no projeto dado, pronta para virar clone. */
+  const publicacao = async (espacoId: string) => {
+    const [perfil] = await db.insert(schema.perfis).values({ espacoId, plataforma: "instagram", usuario: `u_${espacoId.slice(0, 2)}`, nome: "U" }).returning()
+    const [pub] = await db
+      .insert(schema.publicacoes)
+      .values({
+        espacoId,
+        perfilId: perfil!.id,
+        externoId: "P1",
+        formato: "imagem",
+        capaCaminho: "capas/p1.png",
+        statusLeitura: "lida",
+        leitura: { idioma: "pt", resumo: "resumo", anatomia: [] },
+      })
+      .returning()
+    return pub!
+  }
+
+  beforeAll(async () => {
+    const app = await iniciarApp(["pesquisa", "criacao"])
+    db = app.db
+    schema = { ...(await import("../../db/schema")), ...(await import("../pesquisa/schema")), ...(await import("./schema")) }
+    ;({ eq, inArray } = await import("drizzle-orm"))
+    ;({ servico } = await import("../../servicos"))
+    ;({ gerarImagemDoClone } = await import("./jobs/gerar-imagem"))
+    await (await import("../../segredos")).guardarSegredo("openrouter", "chave-de-teste-123")
+    como = (projeto) => (caminho, init = {}) =>
+      app.app.request(`/api${caminho}`, {
+        ...init,
+        headers: { Host: "localhost", "X-Projeto": projeto, ...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}), ...init.headers },
+      })
+    doA = como(A)
+    doB = como(B)
+  })
+
+  beforeEach(async () => {
+    await limpar()
+    await db.insert(schema.espacos).values([{ id: A, nome: "Projeto A" }, { id: B, nome: "Projeto B" }])
+    openrouter.gerarJson.mockReset().mockRejectedValue(new Error("sem plano de mentira"))
+    openrouter.gerarImagem.mockReset().mockResolvedValue({ bytes: PNG, mime: "image/png", tokensEntrada: 10, usd: 0.04 })
+  })
+
+  // Os outros arquivos de teste esperam um projeto só (o primeiro).
+  afterAll(limpar)
+
+  it("marca e material: o outro projeto não lê, não edita, não apaga e não anexa, e o arquivo continua no disco", async () => {
+    const { access } = await import("node:fs/promises")
+    const marca = await json<{ id: string }>(await doA("/marcas", { method: "POST", ...corpo({ nome: "Torra Norte" }) }))
+    const anexo = new FormData()
+    anexo.set("arquivo", new File([PNG], "logo.png", { type: "image/png" }))
+    anexo.set("tipo", "logo")
+    const material = await json<{ id: string; caminho: string }>(await doA(`/marcas/${marca.id}/materiais`, { method: "POST", body: anexo }))
+    expect(material.id).toBeTruthy()
+    const [linha] = await db.select().from(schema.materiais).where(eq(schema.materiais.id, material.id))
+    expect(linha!.espacoId).toBe(A)
+
+    const naoEncontrada = { erro: "marca não encontrada" }
+    const recusas = [
+      await doB(`/marcas/${marca.id}`),
+      await doB(`/marcas/${marca.id}`, { method: "PUT", ...corpo({ nome: "Invadida" }) }),
+      await doB(`/marcas/${marca.id}`, { method: "DELETE" }),
+      await doB(`/marcas/${marca.id}/materiais`, { method: "POST", body: anexo }),
+    ]
+    for (const r of recusas) {
+      expect(r.status).toBe(404)
+      expect(await json(r)).toEqual(naoEncontrada)
+    }
+    const apagarDeFora = await doB(`/materiais/${material.id}`, { method: "DELETE" })
+    expect(apagarDeFora.status).toBe(404)
+    expect(await json(apagarDeFora)).toEqual({ erro: "material não encontrado" })
+    await expect(access(`${process.env.STORAGE_DIR}/${material.caminho}`)).resolves.toBeUndefined()
+
+    // O A continua com tudo; o B não vê nada e pode usar o mesmo nome.
+    expect((await json<{ materiais: unknown[] }>(await doA(`/marcas/${marca.id}`))).materiais).toHaveLength(1)
+    expect(await json<unknown[]>(await doB("/marcas"))).toEqual([])
+    expect((await doB("/marcas", { method: "POST", ...corpo({ nome: "Torra Norte" }) })).status).toBe(201)
+    // A rota de arquivo é a exceção declarada: o <img> não manda o cabeçalho do projeto.
+    expect((await doB(`/materiais/${material.id}/arquivo`)).status).toBe(200)
+
+    expect((await doA(`/materiais/${material.id}`, { method: "DELETE" })).status).toBe(200)
+    await expect(access(`${process.env.STORAGE_DIR}/${material.caminho}`)).rejects.toThrow()
+    expect((await doA(`/materiais/${material.id}`, { method: "DELETE" })).status).toBe(404)
+  })
+
+  it("os serviços que a Pesquisa usa só enxergam as marcas do projeto de quem chama", async () => {
+    const [marcaA] = await db.insert(schema.marcas).values({ espacoId: A, nome: "Marca do A" }).returning()
+    const [marcaB] = await db.insert(schema.marcas).values({ espacoId: B, nome: "Marca do B" }).returning()
+    const existe = servico("marcas.existe")!
+    const nomes = servico("marcas.nomes")!
+    expect(await noProjeto(() => existe(marcaA!.id), A)).toBe(true)
+    expect(await noProjeto(() => existe(marcaA!.id), B)).toBe(false)
+    expect(await noProjeto(() => existe(marcaB!.id), B)).toBe(true)
+    expect(await noProjeto(() => nomes([marcaA!.id, marcaB!.id]), B)).toEqual({ [marcaB!.id]: "Marca do B" })
+    expect(await noProjeto(() => nomes([marcaA!.id, marcaB!.id]), A)).toEqual({ [marcaA!.id]: "Marca do A" })
+  })
+
+  it("o clone só nasce da junção de uma publicação e uma marca do mesmo projeto, e nasce nele", async () => {
+    const [marcaA] = await db.insert(schema.marcas).values({ espacoId: A, nome: "Marca do A" }).returning()
+    const [marcaB] = await db.insert(schema.marcas).values({ espacoId: B, nome: "Marca do B" }).returning()
+    const pubB = await publicacao(B)
+    const naoEncontrado = { erro: "Referência ou marca não encontrada." }
+
+    for (const dados of [{ publicacaoId: pubB.id, marcaId: marcaA!.id }, { publicacaoId: pubB.id, marcaId: marcaB!.id }]) {
+      const r = await doA("/clones", { method: "POST", ...corpo(dados) })
+      expect(r.status).toBe(404)
+      expect(await json(r)).toEqual(naoEncontrado)
+    }
+    expect((await doB("/clones", { method: "POST", ...corpo({ publicacaoId: pubB.id, marcaId: marcaA!.id }) })).status).toBe(404)
+    expect(await db.select().from(schema.clones)).toHaveLength(0)
+
+    const criado = await doB("/clones", { method: "POST", ...corpo({ publicacaoId: pubB.id, marcaId: marcaB!.id }) })
+    expect(criado.status).toBe(201)
+    const clone = await json<{ id: string; marca: { nome: string } }>(criado)
+    expect(clone.marca.nome).toBe("Marca do B")
+    expect((await db.select().from(schema.clones).where(eq(schema.clones.id, clone.id)))[0]!.espacoId).toBe(B)
+    // O plano de textos falhou (de mentira) e o clone nasceu com os textos originais; nada aparece no A.
+    expect(await json<unknown[]>(await doA("/clones"))).toEqual([])
+    expect(await json<unknown[]>(await doB("/clones"))).toHaveLength(1)
+  })
+
+  it("toda rota do criativo, chamada pelo outro projeto, responde 'não encontrado' e não muda nada", async () => {
+    const [marca] = await db.insert(schema.marcas).values({ espacoId: B, nome: "Marca do B" }).returning()
+    const pub = await publicacao(B)
+    const [clone] = await db.insert(schema.clones).values({ espacoId: B, publicacaoId: pub.id, marcaId: marca!.id }).returning()
+    await db.insert(schema.cloneImagens).values({ espacoId: B, cloneId: clone!.id, lamina: 1, status: "pronta", caminho: "clones/x/01.png" })
+    const antes = JSON.stringify(await db.select().from(schema.clones))
+    const imagensAntes = JSON.stringify(await db.select().from(schema.cloneImagens))
+
+    const chamadas: [string, string, unknown?][] = [
+      ["GET", `/clones/${clone!.id}`],
+      ["PUT", `/clones/${clone!.id}`, { qualidade: "pro" }],
+      ["POST", `/clones/${clone!.id}/sugerir`],
+      ["GET", `/clones/${clone!.id}/estimativa`],
+      ["POST", `/clones/${clone!.id}/gerar`, { autorizoAte: 100 }],
+      ["POST", `/clones/${clone!.id}/imagens/1/aprovar`],
+      ["POST", `/clones/${clone!.id}/imagens/1/regerar`],
+      ["DELETE", `/clones/${clone!.id}`],
+    ]
+    for (const [metodo, caminho, dados] of chamadas) {
+      const r = await doA(caminho, { method: metodo, ...(dados ? corpo(dados) : {}) })
+      expect(r.status, `${metodo} ${caminho}`).toBe(404)
+      const { erro } = await json<{ erro: string }>(r)
+      expect(["clone não encontrado", "imagem não encontrada", "criativo não encontrado"], `${metodo} ${caminho}: ${erro}`).toContain(erro)
+    }
+    expect(JSON.stringify(await db.select().from(schema.clones))).toBe(antes)
+    expect(JSON.stringify(await db.select().from(schema.cloneImagens))).toBe(imagensAntes)
+    expect(await db.select().from(schema.tarefas)).toHaveLength(0)
+    expect(await db.select().from(schema.custos)).toHaveLength(0)
+  })
+
+  it("gerar: imagens e tarefa nascem no projeto do clone, e o job grava o custo nele (e só roda no projeto da tarefa)", async () => {
+    const [marca] = await db.insert(schema.marcas).values({ espacoId: B, nome: "Marca do B" }).returning()
+    const pub = await publicacao(B)
+    const clone = await json<{ id: string }>(await doB("/clones", { method: "POST", ...corpo({ publicacaoId: pub.id, marcaId: marca!.id }) }))
+
+    const gerar = await doB(`/clones/${clone.id}/gerar`, { method: "POST", ...corpo({ autorizoAte: 100 }) })
+    expect(gerar.status).toBe(202)
+    const imagens = await db.select().from(schema.cloneImagens).where(eq(schema.cloneImagens.cloneId, clone.id))
+    expect(imagens.map((i) => i.espacoId)).toEqual([B])
+    const [tarefa] = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "gerar_imagem"))
+    expect(tarefa!.espacoId).toBe(B)
+
+    // Rodando no projeto errado, o job não acha o clone e não gasta nada.
+    await expect(rodarTarefa({ ...tarefa!, espacoId: A }, gerarImagemDoClone)).rejects.toThrow("clone ou imagem não encontrados")
+    expect(openrouter.gerarImagem).not.toHaveBeenCalled()
+
+    await rodarTarefa(tarefa!, gerarImagemDoClone)
+    expect(openrouter.gerarImagem).toHaveBeenCalledTimes(1)
+    const custos = await db.select().from(schema.custos).where(eq(schema.custos.operacao, "gerar_imagem"))
+    expect(custos.map((c) => c.espacoId)).toEqual([B])
+    expect((await db.select().from(schema.clones).where(eq(schema.clones.id, clone.id)))[0]!.status).toBe("pronto")
+
+    // Regerar enfileira a nova tarefa no mesmo projeto (a primeira ainda consta, pois o teste rodou o job sem passar pela fila).
+    expect((await doB(`/clones/${clone.id}/imagens/1/regerar`, { method: "POST" })).status).toBe(202)
+    const tarefas = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "gerar_imagem"))
+    expect(tarefas).toHaveLength(2)
+    expect(tarefas.every((t) => t.espacoId === B)).toBe(true)
   })
 })

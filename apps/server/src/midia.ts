@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto"
 import { createWriteStream } from "node:fs"
-import { mkdir, rm } from "node:fs/promises"
+import { mkdir, rename, rm } from "node:fs/promises"
 import { dirname, isAbsolute, relative, resolve } from "node:path"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
@@ -88,10 +89,14 @@ export async function baixarSeguro(
       total += pedaco.length
       if (total > maxBytes) leitor.destroy(new ErroMidia(t("nucleo.midia.passaDeMb", { mb: Math.round(maxBytes / 1048576) })))
     })
+    // Grava num arquivo temporário e só no fim troca pelo nome certo: dois downloads do mesmo arquivo ao mesmo tempo (a mesma conta
+    // em dois projetos) nunca deixam um arquivo pela metade.
+    const temporario = `${destino}.${randomUUID()}.tmp`
     try {
-      await pipeline(leitor, createWriteStream(destino))
+      await pipeline(leitor, createWriteStream(temporario))
+      await rename(temporario, destino)
     } catch (e) {
-      await rm(destino, { force: true })
+      await rm(temporario, { force: true })
       throw e
     }
     return total

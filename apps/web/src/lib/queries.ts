@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import { api } from "./api"
 
-export function useCustos() {
-  return useQuery({ queryKey: ["custos"], queryFn: () => api.custos() })
+export function useCustos(escopo: "projeto" | "todos" = "projeto") {
+  return useQuery({ queryKey: ["custos", escopo], queryFn: () => api.custos(escopo) })
 }
 
 export function useAjustes() {

@@ -45,7 +45,8 @@ export const modulo: ModuloServidor = {
   iniciar() {
     // A atualização automática dos acompanhados roda enquanto o servidor estiver ligado.
     iniciarAgenda()
-    // Com a chave do Jev recém-colada, o que já foi lido passa a ser classificado.
+    // Com a chave do Jev recém-colada, o que já foi lido passa a ser classificado, em todos os projetos (a chave é global, e este
+    // gancho roda numa rota sem projeto: cada tarefa nasce no projeto da própria publicação).
     registrarGancho("chave.salva", async (provedor) => (provedor === "jev" ? { classificacoesNaFila: await enfileirarClassificacoesPendentes() } : undefined))
   },
 }

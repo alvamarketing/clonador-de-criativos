@@ -12,8 +12,24 @@ export interface StatusChave {
 
 export type Unidade = "usd" | "creditos"
 
+/** Um projeto (Projeto A, B, C). `principal` é o primeiro, o que já existia antes de haver vários. */
+export interface Projeto {
+  id: string
+  nome: string
+  arquivado: boolean
+  principal: boolean
+  criadoEm: string
+  /** Quanto o projeto já gastou, no total, em dólares. */
+  gastoUsd: number
+}
+
 export interface CustosResposta {
+  /** De que projetos são os números abaixo: do atual ou de todos. */
+  escopo: "projeto" | "todos"
+  /** Gasto de hoje do app inteiro: é ele que conta para o limite diário. */
   hojeUsd: number
+  /** A parte de hoje que é do projeto atual. */
+  hojeDoProjetoUsd: number
   mesUsd: number
   orcamentoUsdDia: number
   porProvedor: {

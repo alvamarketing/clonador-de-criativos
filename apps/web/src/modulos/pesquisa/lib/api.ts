@@ -17,6 +17,7 @@ import type {
 import type { Provedor } from "@/lib/types"
 import type { Rede } from "./redes"
 import { servidor, ErroApi, ServidorFora } from "@/lib/api"
+import { quantosProjetos } from "@/lib/projeto"
 import { t } from "@/lib/i18n"
 import { perfisDemo, resumoDe } from "@/modulos/pesquisa/data/demo"
 
@@ -235,7 +236,8 @@ export const apiPesquisa = {
         servidor<Acompanhado[]>("/acompanhados"),
       ])
       const reais = contas.map(resumoDoServidor)
-      if (reais.length > 0)
+      // Com mais de um projeto, quem usa já é usuário de verdade: projeto novo mostra estados vazios, não perfis fictícios.
+      if (reais.length > 0 || quantosProjetos() > 1)
         return {
           perfis: reais,
           acompanhados,

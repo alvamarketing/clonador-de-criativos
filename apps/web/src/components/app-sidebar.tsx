@@ -20,6 +20,7 @@ import {
 import { t } from "@/lib/i18n"
 import { useAparencia } from "./aparencia-provider"
 import { MarcaLogo } from "./marca"
+import { ProjetoSeletor } from "./projeto-seletor"
 
 interface Grupo {
   rotulo: string
@@ -84,6 +85,7 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
       <SidebarContent>
+        <ProjetoSeletor />
         {MENU.destaques.length > 0 && (
           <SidebarGroup>
             <SidebarMenu>

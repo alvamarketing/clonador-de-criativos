@@ -281,7 +281,7 @@ export default {
   "pesquisa.pedido.erroServidorFora": "Server is down",
   "pesquisa.pedido.erroNaoEncontrado": "Request not found",
   "pesquisa.pedido.erroNaoAbriu": "Couldn't open this request",
-  "pesquisa.pedido.erroNaoExiste": "This request doesn't exist or was removed.",
+  "pesquisa.pedido.erroNaoExiste": "That request doesn't exist in this project or was removed. If it belongs to another project, switch projects in the menu.",
   "pesquisa.recentes.titulo": "Recent requests",
   "pesquisa.recentes.buscaFalhou": "The search failed",
   "pesquisa.recentes.lendo": "reading",

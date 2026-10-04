@@ -1,8 +1,9 @@
 import { orcamentoUsdDia } from "../../../ajustes"
 import { gastoDoDia } from "../../../custos"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
 import { custos } from "../../../db/schema"
 import { t } from "../../../i18n"
+import { projetoAtual } from "../../../projeto-atual"
 import { ErroTemporario } from "../../../queue"
 
 /** Antes de gastar, confere o limite do dia. Estourando, a tarefa espera 1 hora sem gastar tentativa. */
@@ -24,7 +25,7 @@ export async function registrarCusto(dados: {
   tokensSaida?: number
 }) {
   await db.insert(custos).values({
-    espacoId: ESPACO_PADRAO,
+    espacoId: projetoAtual(),
     provedor: dados.provedor,
     modelo: dados.modelo,
     operacao: dados.operacao,

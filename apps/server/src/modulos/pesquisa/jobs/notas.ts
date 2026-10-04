@@ -1,5 +1,6 @@
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { db } from "../../../db"
+import { doProjeto } from "../../../projeto-atual"
 import { publicacoes } from "../schema"
 import { basesDoFormato, calcularNota, type Metricas } from "../nota"
 
@@ -8,7 +9,7 @@ const MINIMO_PARA_NOTA = 3
 
 /** Recalcula a nota de todas as publicações classificadas de um perfil, pois a mediana do formato muda a cada leitura nova. */
 export async function recalcularNotas(perfilId: string) {
-  const todas = await db.select().from(publicacoes).where(eq(publicacoes.perfilId, perfilId))
+  const todas = await db.select().from(publicacoes).where(and(eq(publicacoes.perfilId, perfilId), doProjeto(publicacoes.espacoId)))
   const comMetricas = todas.map((p) => ({
     p,
     m: { formato: p.formato, curtidas: p.curtidas, comentarios: p.comentarios, alcance: p.alcance } satisfies Metricas,

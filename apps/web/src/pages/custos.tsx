@@ -9,6 +9,8 @@ import { UltimosGastos } from "@/components/custo-ultimos"
 import { ErroDeCarga } from "@/components/erro-de-carga"
 import { GraficoCustos } from "@/components/grafico-custos"
 import { PageHeader } from "@/components/page-header"
+import { useProjetos } from "@/components/projeto-provider"
+import { Segmentado } from "@/components/segmentado"
 import { StatCard } from "@/components/stat-card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { t } from "@/lib/i18n"
@@ -103,7 +105,9 @@ function Esqueleto() {
 }
 
 export function CustosPage() {
-  const { data, isLoading, error, refetch } = useCustos()
+  const [escopo, setEscopo] = useState<"projeto" | "todos">("projeto")
+  const { data, isLoading, error, refetch } = useCustos(escopo)
+  const { atual } = useProjetos()
   return (
     <div className="space-y-8">
       <PageHeader
@@ -116,6 +120,18 @@ export function CustosPage() {
           )
         }
       />
+      <div className="space-y-1.5">
+        <Segmentado
+          rotulo={t("nucleo.paginaCustos.escopoRotulo")}
+          valor={escopo}
+          opcoes={[
+            { valor: "projeto", texto: atual ? `${t("nucleo.paginaCustos.escopoProjeto")} (${atual.nome})` : t("nucleo.paginaCustos.escopoProjeto") },
+            { valor: "todos", texto: t("nucleo.paginaCustos.escopoTodos") },
+          ]}
+          aoMudar={setEscopo}
+        />
+        <p className="text-xs text-muted-foreground">{t("nucleo.paginaCustos.escopoNota")}</p>
+      </div>
       {error ? (
         <ErroDeCarga erro={error} aoTentar={() => void refetch()} />
       ) : isLoading || !data ? (

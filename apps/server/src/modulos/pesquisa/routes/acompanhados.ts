@@ -5,10 +5,11 @@ import { Hono } from "hono"
 import { z } from "zod"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { gastoDoDia } from "../../../custos"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
 import { tarefas } from "../../../db/schema"
 import { t } from "../../../i18n"
 import { caminhoSeguro } from "../../../midia"
+import { doProjeto, projetoAtual } from "../../../projeto-atual"
 import { statusSegredos } from "../../../segredos"
 import { enfileirar } from "../../../queue"
 import { estimativaMensalUsd, INTERVALOS_DE_AGENDA, LIMITE_MAXIMO_DA_AGENDA, LIMITE_MINIMO_DA_AGENDA } from "../agenda"
@@ -30,6 +31,12 @@ const limite = z.number().int().min(1).max(50)
 export const rotasAcompanhados = new Hono()
 
 type Conta = typeof perfis.$inferSelect
+
+/** O acompanhado, se for do projeto atual. De outro projeto vale como inexistente: as rotas respondem "não encontrado", nunca "proibido". */
+async function acompanhadoDoProjeto(id: string) {
+  const [linha] = await db.select().from(acompanhados).where(and(eq(acompanhados.id, id), doProjeto(acompanhados.espacoId)))
+  return linha
+}
 
 async function chaves() {
   return Object.fromEntries((await statusSegredos()).map((s) => [s.provedor, s.configurada])) as Record<string, boolean>
@@ -106,13 +113,13 @@ async function montar(linhas: (typeof acompanhados.$inferSelect)[]) {
 }
 
 rotasAcompanhados.get("/acompanhados", async (c) => {
-  const linhas = await db.select().from(acompanhados).orderBy(desc(acompanhados.criadoEm))
+  const linhas = await db.select().from(acompanhados).where(doProjeto(acompanhados.espacoId)).orderBy(desc(acompanhados.criadoEm))
   return c.json(await montar(linhas))
 })
 
 rotasAcompanhados.get("/acompanhados/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [linha] = await db.select().from(acompanhados).where(eq(acompanhados.id, id))
+  const linha = await acompanhadoDoProjeto(id)
   if (!linha) return c.json({ erro: t("pesquisa.acompanhados.naoEncontrado") }, 404)
   const [detalhe] = await montar([linha])
   // O que está andando agora em cada conta, para a tela acompanhar sozinha.
@@ -182,14 +189,15 @@ rotasAcompanhados.post(
   async (c) => {
     const { id } = c.req.valid("param")
     const { plataforma, usuario: bruto, limite: n } = c.req.valid("json")
-    const [dono] = await db.select().from(acompanhados).where(eq(acompanhados.id, id))
+    const dono = await acompanhadoDoProjeto(id)
     if (!dono) return c.json({ erro: t("pesquisa.acompanhados.naoEncontrado") }, 404)
     const rede = redeDe(plataforma)
     const usuario = rede.limparUsuario(bruto)
     if (!usuario) return c.json({ erro: t("pesquisa.redes.usuarioInvalido", { rede: t(`pesquisa.redes.nome.${plataforma}`) }) }, 400)
-    const ja = await db.select({ id: perfis.id }).from(perfis).where(and(eq(perfis.acompanhadoId, id), eq(perfis.plataforma, plataforma)))
+    const ja = await db.select({ id: perfis.id }).from(perfis).where(and(doProjeto(perfis.espacoId), eq(perfis.acompanhadoId, id), eq(perfis.plataforma, plataforma)))
     if (ja.length > 0) return c.json({ erro: t("pesquisa.redes.jaTem", { rede: t(`pesquisa.redes.nome.${plataforma}`) }) }, 409)
-    const [existente] = await db.select().from(perfis).where(and(eq(perfis.plataforma, plataforma), eq(perfis.usuario, usuario)))
+    // Só conta deste projeto: a mesma conta em outro projeto é outra linha, que esta rota nunca encontra nem move.
+    const [existente] = await db.select().from(perfis).where(and(doProjeto(perfis.espacoId), eq(perfis.plataforma, plataforma), eq(perfis.usuario, usuario)))
     if (existente?.acompanhadoId && existente.acompanhadoId !== id) {
       return c.json({ erro: t("pesquisa.redes.contaDeOutro", { rede: t(`pesquisa.redes.nome.${plataforma}`), usuario }) }, 409)
     }
@@ -198,11 +206,11 @@ rotasAcompanhados.post(
     if (erroDeGasto) return c.json({ erro: erroDeGasto.erro }, erroDeGasto.status)
 
     let contaId = existente?.id
-    if (contaId) await db.update(perfis).set({ acompanhadoId: id }).where(eq(perfis.id, contaId))
+    if (contaId) await db.update(perfis).set({ acompanhadoId: id }).where(and(eq(perfis.id, contaId), doProjeto(perfis.espacoId)))
     else {
       const [nova] = await db
         .insert(perfis)
-        .values({ espacoId: ESPACO_PADRAO, acompanhadoId: id, plataforma, usuario, nome: usuario })
+        .values({ espacoId: projetoAtual(), acompanhadoId: id, plataforma, usuario, nome: usuario })
         .returning({ id: perfis.id })
       contaId = nova!.id
     }
@@ -246,7 +254,11 @@ rotasAcompanhados.get(
     let contas: { plataforma: string; comData: boolean }[] = []
     if (q.plataforma) contas = [{ plataforma: q.plataforma, comData: false }]
     else {
-      const alvo = q.contaId ? await db.select().from(perfis).where(eq(perfis.id, q.contaId)) : q.acompanhadoId ? await contasDoAcompanhado(q.acompanhadoId) : []
+      const alvo = q.contaId
+        ? await db.select().from(perfis).where(and(eq(perfis.id, q.contaId), doProjeto(perfis.espacoId)))
+        : q.acompanhadoId && (await acompanhadoDoProjeto(q.acompanhadoId))
+          ? await contasDoAcompanhado(q.acompanhadoId)
+          : []
       for (const conta of alvo) contas.push({ plataforma: conta.plataforma, comData: (await dataDaAtualizacao(conta.id)) !== null })
     }
     const k = await chaves()
@@ -284,7 +296,7 @@ rotasAcompanhados.post(
   async (c) => {
     const { id } = c.req.valid("param")
     const { limite: n } = c.req.valid("json")
-    const [dono] = await db.select({ id: acompanhados.id }).from(acompanhados).where(eq(acompanhados.id, id))
+    const dono = await acompanhadoDoProjeto(id)
     if (!dono) return c.json({ erro: t("pesquisa.acompanhados.naoEncontrado") }, 404)
     const contas = await contasDoAcompanhado(id)
     if (contas.length === 0) return c.json({ erro: t("pesquisa.atualizar.semContas") }, 409)
@@ -301,7 +313,7 @@ rotasAcompanhados.post(
   async (c) => {
     const { id } = c.req.valid("param")
     const { limite: n } = c.req.valid("json")
-    const [conta] = await db.select().from(perfis).where(eq(perfis.id, id))
+    const [conta] = await db.select().from(perfis).where(and(eq(perfis.id, id), doProjeto(perfis.espacoId)))
     if (!conta || conta.plataforma === "meta_ads") return c.json({ erro: t("pesquisa.perfis.naoEncontrado") }, 404)
     if (await coletaEmAndamento(id)) return c.json({ iniciadas: 0, jaAndando: 1 }, 202)
     const r = await atualizarContas([conta], n)
@@ -325,7 +337,7 @@ rotasAcompanhados.put(
   async (c) => {
     const { id } = c.req.valid("param")
     const dados = c.req.valid("json")
-    const [dono] = await db.select({ id: acompanhados.id }).from(acompanhados).where(eq(acompanhados.id, id))
+    const dono = await acompanhadoDoProjeto(id)
     if (!dono) return c.json({ erro: t("pesquisa.acompanhados.naoEncontrado") }, 404)
     const contas = await contasDoAcompanhado(id)
     if (contas.length === 0) return c.json({ erro: t("pesquisa.atualizar.semContas") }, 409)
@@ -344,6 +356,8 @@ rotasAcompanhados.put(
 
 rotasAcompanhados.delete("/acompanhados/:id/agenda", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
+  // A agenda não guarda o projeto: só se mexe nela depois de conferir que o acompanhado é do projeto atual.
+  if (!(await acompanhadoDoProjeto(id))) return c.json({ erro: t("pesquisa.acompanhados.naoEncontrado") }, 404)
   await db.delete(agendas).where(eq(agendas.acompanhadoId, id))
   return c.json({ ok: true })
 })
@@ -351,8 +365,9 @@ rotasAcompanhados.delete("/acompanhados/:id/agenda", zValidator("param", idParam
 /** Tira um acompanhado da lista. As publicações já lidas somem junto; ler de novo custaria de novo, por isso a tela confirma antes. */
 rotasAcompanhados.delete("/acompanhados/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
+  if (!(await acompanhadoDoProjeto(id))) return c.json({ erro: t("pesquisa.acompanhados.naoEncontrado") }, 404)
   const contas = await contasDoAcompanhado(id)
-  if (contas.length > 0) await db.delete(perfis).where(inArray(perfis.id, contas.map((x) => x.id)))
-  await db.delete(acompanhados).where(eq(acompanhados.id, id))
+  if (contas.length > 0) await db.delete(perfis).where(and(inArray(perfis.id, contas.map((x) => x.id)), doProjeto(perfis.espacoId)))
+  await db.delete(acompanhados).where(and(eq(acompanhados.id, id), doProjeto(acompanhados.espacoId)))
   return c.json({ ok: true })
 })

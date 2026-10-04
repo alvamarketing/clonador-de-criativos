@@ -57,4 +57,8 @@ export default {
   "nucleo.projeto.arquivado": "Este proyecto está archivado. Elige otro proyecto o desarchívalo.",
   "nucleo.projeto.ausente": "Indica el proyecto en el que vale esta acción.",
   "nucleo.projeto.semContexto": "Esta operación necesita un proyecto y no se definió ninguno.",
+  "nucleo.projeto.nomeInvalido": "Escribe un nombre de proyecto de 1 a 60 caracteres.",
+  "nucleo.projeto.nomeJaExiste": "Ya existe un proyecto activo con ese nombre.",
+  "nucleo.projeto.ultimoAtivo": "Debe haber al menos un proyecto activo. Crea otro antes de archivar este.",
+  "nucleo.projeto.ajusteInvalido": "Indica el nuevo nombre del proyecto o si queda archivado.",
 } satisfies Record<string, string>

@@ -7,7 +7,8 @@ import { orcamentoUsdDia } from "../ajustes"
 import { config } from "../config"
 import { db } from "../db"
 import { custos, tarefas } from "../db/schema"
-import { gastoDoDia } from "../custos"
+import { gastoDoDia, gastoDoDiaDoProjeto } from "../custos"
+import { projetoAtual } from "../projeto-atual"
 import { caminhoSeguro } from "../midia"
 import { enfileirar } from "../queue"
 import { statusSegredos } from "../segredos"
@@ -16,6 +17,7 @@ import { rotasAjustes } from "./ajustes"
 import { rotasAparencia } from "./aparencia"
 import type { ModuloCarregado } from "../modulos"
 import { escopoDeProjeto } from "./escopo-de-projeto"
+import { rotasProjetos } from "./projetos"
 import { guardaLocal } from "./guarda"
 
 const idParam = z.object({ id: z.string().uuid() })
@@ -42,6 +44,7 @@ api.get("/modulos", (c) => c.json(instalados.map(({ id, nome, versao, descricao,
 api.route("/config", configuracoes)
 api.route("/", rotasAjustes)
 api.route("/", rotasAparencia)
+api.route("/", rotasProjetos)
 // As rotas dos módulos instalados entram aqui, montadas pelo carregador (index.ts), já atrás da guarda local.
 
 api.get("/saude", async (c) => {
@@ -54,21 +57,30 @@ api.get("/saude", async (c) => {
   })
 })
 
+/** A fila do projeto atual: o que está esperando, rodando, concluído ou com erro nele. */
 api.get("/fila", async (c) => {
+  const doProjeto = eq(tarefas.espacoId, projetoAtual())
   const porStatus = await db
     .select({ status: tarefas.status, total: sql<number>`count(*)::int` })
     .from(tarefas)
+    .where(doProjeto)
     .groupBy(tarefas.status)
   const recentesComErro = await db
     .select({ id: tarefas.id, tipo: tarefas.tipo, status: tarefas.status, tentativas: tarefas.tentativas, erro: tarefas.erro })
     .from(tarefas)
-    .where(sql`${tarefas.erro} is not null`)
+    .where(and(doProjeto, sql`${tarefas.erro} is not null`))
     .orderBy(desc(tarefas.atualizadoEm))
     .limit(10)
   return c.json({ porStatus, recentesComErro })
 })
 
+/**
+ * Os custos do projeto atual; com `?escopo=todos`, de todos os projetos. O gasto de hoje e o limite diário são do app inteiro
+ * (a carteira é uma só): `hojeUsd` soma tudo, `hojeDoProjetoUsd` é a parte do projeto atual.
+ */
 api.get("/custos", async (c) => {
+  const todos = c.req.query("escopo") === "todos"
+  const doEscopo = todos ? undefined : eq(custos.espacoId, projetoAtual())
   const porProvedor = await db
     .select({
       provedor: custos.provedor,
@@ -77,6 +89,7 @@ api.get("/custos", async (c) => {
       creditos: sql<string>`coalesce(sum(${custos.creditos}), 0)`,
     })
     .from(custos)
+    .where(doEscopo)
     .groupBy(custos.provedor)
     .orderBy(desc(sql`coalesce(sum(${custos.usd}), 0)`))
   // A operação de coleta leva o número da execução ("coletar:abc"): para somar, fica só a parte antes dos dois pontos.
@@ -88,6 +101,7 @@ api.get("/custos", async (c) => {
       usd: sql<string>`coalesce(sum(${custos.usd}), 0)`,
     })
     .from(custos)
+    .where(doEscopo)
     .groupBy(custos.provedor, sql`split_part(${custos.operacao}, ':', 1)`)
     .orderBy(desc(sql`coalesce(sum(${custos.usd}), 0)`))
   const porDia = await db
@@ -96,13 +110,13 @@ api.get("/custos", async (c) => {
       usd: sql<string>`coalesce(sum(${custos.usd}), 0)`,
     })
     .from(custos)
-    .where(sql`${custos.criadoEm} >= now() - interval '14 days'`)
+    .where(and(doEscopo, sql`${custos.criadoEm} >= now() - interval '14 days'`))
     .groupBy(sql`date_trunc('day', ${custos.criadoEm} at time zone 'utc')`)
     .orderBy(sql`date_trunc('day', ${custos.criadoEm} at time zone 'utc')`)
   const [mes] = await db
     .select({ usd: sql<string>`coalesce(sum(${custos.usd}), 0)` })
     .from(custos)
-    .where(sql`${custos.criadoEm} >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'`)
+    .where(and(doEscopo, sql`${custos.criadoEm} >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'`))
   const recentes = await db
     .select({
       id: custos.id,
@@ -114,10 +128,13 @@ api.get("/custos", async (c) => {
       criadoEm: custos.criadoEm,
     })
     .from(custos)
+    .where(doEscopo)
     .orderBy(desc(custos.criadoEm))
     .limit(30)
   return c.json({
+    escopo: todos ? "todos" : "projeto",
     hojeUsd: await gastoDoDia(),
+    hojeDoProjetoUsd: await gastoDoDiaDoProjeto(),
     mesUsd: Number(mes?.usd ?? 0),
     orcamentoUsdDia: await orcamentoUsdDia(),
     porProvedor: porProvedor.map((l) => ({ ...l, usd: Number(l.usd), creditos: Number(l.creditos) })),

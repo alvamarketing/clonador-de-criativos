@@ -4,7 +4,8 @@ import { Hono } from "hono"
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { z } from "zod"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
+import { doProjeto, projetoAtual } from "../../../projeto-atual"
 import { clones, marcas, materiais, type TipoMaterial } from "../schema"
 import { caminhoSeguro } from "../../../midia"
 import { tipoDaImagem } from "../../../imagem"
@@ -26,17 +27,18 @@ const EXTENSAO: Record<string, string> = { "image/jpeg": "jpg", "image/png": "pn
 export const rotasMarcas = new Hono()
 
 rotasMarcas.get("/marcas", async (c) => {
-  const lista = await db.select().from(marcas).where(eq(marcas.espacoId, ESPACO_PADRAO)).orderBy(marcas.nome)
+  const lista = await db.select().from(marcas).where(doProjeto(marcas.espacoId)).orderBy(marcas.nome)
   const contagens = await db
     .select({ marcaId: materiais.marcaId, total: count() })
     .from(materiais)
+    .where(doProjeto(materiais.espacoId))
     .groupBy(materiais.marcaId)
   // Até 3 imagens para a vitrine do cartão: o logo primeiro, depois fotos e produtos. O tipo "outro" fica de fora.
   const ORDEM: Record<string, number> = { logo: 0, foto: 1, produto: 2 }
   const imagens = await db
     .select({ id: materiais.id, marcaId: materiais.marcaId, tipo: materiais.tipo })
     .from(materiais)
-    .where(inArray(materiais.tipo, ["logo", "foto", "produto"]))
+    .where(and(doProjeto(materiais.espacoId), inArray(materiais.tipo, ["logo", "foto", "produto"])))
     .orderBy(materiais.criadoEm)
   const galeria = (marcaId: string) =>
     imagens
@@ -49,43 +51,47 @@ rotasMarcas.get("/marcas", async (c) => {
 
 rotasMarcas.get("/marcas/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [marca] = await db.select().from(marcas).where(eq(marcas.id, id))
+  const [marca] = await db.select().from(marcas).where(and(eq(marcas.id, id), doProjeto(marcas.espacoId)))
   if (!marca) return c.json({ erro: t("criacao.marcas.naoEncontrada") }, 404)
-  const arquivos = await db.select().from(materiais).where(eq(materiais.marcaId, id)).orderBy(materiais.criadoEm)
+  const arquivos = await db.select().from(materiais).where(and(eq(materiais.marcaId, id), doProjeto(materiais.espacoId))).orderBy(materiais.criadoEm)
   return c.json({ ...marca, materiais: arquivos })
 })
 
 rotasMarcas.post("/marcas", zValidator("json", corpoMarca, (r, c) => (r.success ? undefined : c.json({ erro: r.error.issues[0]?.message ?? t("criacao.erro.dadosInvalidos") }, 400))), async (c) => {
   const dados = c.req.valid("json")
-  const [existe] = await db.select({ id: marcas.id }).from(marcas).where(and(eq(marcas.espacoId, ESPACO_PADRAO), eq(marcas.nome, dados.nome)))
+  const [existe] = await db.select({ id: marcas.id }).from(marcas).where(and(doProjeto(marcas.espacoId), eq(marcas.nome, dados.nome)))
   if (existe) return c.json({ erro: t("criacao.marcas.nomeExistente") }, 409)
-  const [nova] = await db.insert(marcas).values({ espacoId: ESPACO_PADRAO, ...dados }).returning()
+  const [nova] = await db.insert(marcas).values({ espacoId: projetoAtual(), ...dados }).returning()
   return c.json({ ...nova, materiais: [] }, 201)
 })
 
 rotasMarcas.put("/marcas/:id", zValidator("param", idParam), zValidator("json", corpoMarca, (r, c) => (r.success ? undefined : c.json({ erro: r.error.issues[0]?.message ?? t("criacao.erro.dadosInvalidos") }, 400))), async (c) => {
   const { id } = c.req.valid("param")
   const dados = c.req.valid("json")
-  const [outra] = await db.select({ id: marcas.id }).from(marcas).where(and(eq(marcas.espacoId, ESPACO_PADRAO), eq(marcas.nome, dados.nome)))
+  const [outra] = await db.select({ id: marcas.id }).from(marcas).where(and(doProjeto(marcas.espacoId), eq(marcas.nome, dados.nome)))
   if (outra && outra.id !== id) return c.json({ erro: t("criacao.marcas.nomeExistente") }, 409)
-  const [m] = await db.update(marcas).set({ ...dados, atualizadoEm: new Date() }).where(eq(marcas.id, id)).returning()
+  const [m] = await db.update(marcas).set({ ...dados, atualizadoEm: new Date() }).where(and(eq(marcas.id, id), doProjeto(marcas.espacoId))).returning()
   if (!m) return c.json({ erro: t("criacao.marcas.naoEncontrada") }, 404)
   return c.json(m)
 })
 
 rotasMarcas.delete("/marcas/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
+  // Marca de outro projeto (ou que não existe) é "não encontrada": a rota não revela que o id existe em outro lugar.
+  const [marca] = await db.select({ id: marcas.id }).from(marcas).where(and(eq(marcas.id, id), doProjeto(marcas.espacoId)))
+  if (!marca) return c.json({ erro: t("criacao.marcas.naoEncontrada") }, 404)
+  // A marca já é deste projeto: tudo o que aponta para ela (clones que a usam, materiais que o banco apaga junto) conta, sem filtro.
   const [uso] = await db.select({ total: count() }).from(clones).where(eq(clones.marcaId, id))
   if ((uso?.total ?? 0) > 0) return c.json({ erro: t("criacao.marcas.emUso") }, 409)
   const arquivos = await db.select().from(materiais).where(eq(materiais.marcaId, id))
-  await db.delete(marcas).where(eq(marcas.id, id))
+  await db.delete(marcas).where(and(eq(marcas.id, id), doProjeto(marcas.espacoId)))
   for (const a of arquivos) await rm(caminhoSeguro(a.caminho), { force: true })
   return c.json({ ok: true })
 })
 
 rotasMarcas.post("/marcas/:id/materiais", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [marca] = await db.select({ id: marcas.id }).from(marcas).where(eq(marcas.id, id))
+  const [marca] = await db.select({ id: marcas.id }).from(marcas).where(and(eq(marcas.id, id), doProjeto(marcas.espacoId)))
   if (!marca) return c.json({ erro: t("criacao.marcas.naoEncontrada") }, 404)
   const corpo = await c.req.parseBody()
   const arquivo = corpo.arquivo
@@ -101,7 +107,7 @@ rotasMarcas.post("/marcas/:id/materiais", zValidator("param", idParam), async (c
   const [novo] = await db
     .insert(materiais)
     .values({
-      espacoId: ESPACO_PADRAO,
+      espacoId: projetoAtual(),
       marcaId: id,
       nome: String(arquivo.name || t("criacao.materiais.nomePadrao")).slice(0, 120),
       tipo,
@@ -113,6 +119,7 @@ rotasMarcas.post("/marcas/:id/materiais", zValidator("param", idParam), async (c
   return c.json(novo, 201)
 })
 
+// Rota de arquivo: o navegador a pede por <img> sem o cabeçalho do projeto, então busca só pelo id (um uuid), sem filtro de projeto.
 rotasMarcas.get("/materiais/:id/arquivo", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
   const [m] = await db.select().from(materiais).where(eq(materiais.id, id))
@@ -130,7 +137,8 @@ rotasMarcas.get("/materiais/:id/arquivo", zValidator("param", idParam), async (c
 
 rotasMarcas.delete("/materiais/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [m] = await db.delete(materiais).where(eq(materiais.id, id)).returning()
-  if (m) await rm(caminhoSeguro(m.caminho), { force: true })
+  const [m] = await db.delete(materiais).where(and(eq(materiais.id, id), doProjeto(materiais.espacoId))).returning()
+  if (!m) return c.json({ erro: t("criacao.materiais.naoEncontrado") }, 404)
+  await rm(caminhoSeguro(m.caminho), { force: true })
   return c.json({ ok: true })
 })

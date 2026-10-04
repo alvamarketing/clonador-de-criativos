@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator"
-import { desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 import {
@@ -13,8 +13,9 @@ import {
 import { diasNoAr, estimarPedidoUsd, limparDominio, palavrasDoPedido } from "../anuncios"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
 import { t } from "../../../i18n"
+import { doProjeto, projetoAtual } from "../../../projeto-atual"
 import { servico } from "../../../servicos"
 import { pedidoAnuncios, pedidos, perfis, publicacoes } from "../schema"
 import { gastoDoDia } from "../../../custos"
@@ -119,7 +120,7 @@ rotasPedidos.post(
     const [pedido] = await db
       .insert(pedidos)
       .values({
-        espacoId: ESPACO_PADRAO,
+        espacoId: projetoAtual(),
         tipo: dados.tipo,
         termo,
         limite: dados.limite,
@@ -152,7 +153,7 @@ rotasPedidos.get("/pedidos", zValidator("query", z.object({ tipo: tipoPedido.opt
     .from(pedidos)
     .leftJoin(pedidoAnuncios, eq(pedidoAnuncios.pedidoId, pedidos.id))
     .leftJoin(publicacoes, eq(publicacoes.id, pedidoAnuncios.publicacaoId))
-    .where(tipo ? eq(pedidos.tipo, tipo) : undefined)
+    .where(and(doProjeto(pedidos.espacoId), tipo ? eq(pedidos.tipo, tipo) : undefined))
     .groupBy(pedidos.id)
     .orderBy(desc(pedidos.criadoEm))
   const nomes = await nomesDeMarcas(linhas.map((l) => l.pedido.marcaId))
@@ -171,7 +172,7 @@ rotasPedidos.get("/pedidos/:id", zValidator("param", idParam), async (c) => {
   const [linha] = await db
     .select({ pedido: pedidos })
     .from(pedidos)
-    .where(eq(pedidos.id, id))
+    .where(and(eq(pedidos.id, id), doProjeto(pedidos.espacoId)))
   if (!linha) return c.json({ erro: t("pesquisa.pedidos.naoEncontrado") }, 404)
   const { pedido } = linha
 
@@ -240,6 +241,8 @@ rotasPedidos.get("/pedidos/:id", zValidator("param", idParam), async (c) => {
 /** Remove o pedido da lista. Os anúncios já lidos ficam guardados: ler de novo custaria de novo. */
 rotasPedidos.delete("/pedidos/:id", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  await db.delete(pedidos).where(eq(pedidos.id, id))
+  // Pedido de outro projeto é "não encontrado", igual a um id que não existe: nunca revela que existe lá.
+  const apagados = await db.delete(pedidos).where(and(eq(pedidos.id, id), doProjeto(pedidos.espacoId))).returning({ id: pedidos.id })
+  if (apagados.length === 0) return c.json({ erro: t("pesquisa.pedidos.naoEncontrado") }, 404)
   return c.json({ ok: true })
 })

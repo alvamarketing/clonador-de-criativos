@@ -2,12 +2,13 @@ import { eq } from "drizzle-orm"
 import { anunciosBuscados, estimarPedidoUsd, levaAoSite, normalizarAnuncios, urlsDaBusca } from "../anuncios"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
-import { db, ESPACO_PADRAO } from "../../../db"
+import { db } from "../../../db"
 import { t } from "../../../i18n"
 import { custos, tarefas } from "../../../db/schema"
 import { pedidoAnuncios, pedidos, perfis, publicacoes } from "../schema"
 import { baixarItens, esperarColeta } from "../../../providers/apify"
 import { iniciarColetaAnuncios } from "../providers/apify-anuncios"
+import { projetoAtual } from "../../../projeto-atual"
 import { enfileirar, ErroTemporario, type Tarefa } from "../../../queue"
 import { coletaJaCobrada } from "./custos-coleta"
 import { gastoDoDia } from "../../../custos"
@@ -76,7 +77,7 @@ async function executarColeta(tarefa: Tarefa) {
 
   if (!(await coletaJaCobrada(runId))) {
     await db.insert(custos).values({
-      espacoId: ESPACO_PADRAO,
+      espacoId: projetoAtual(),
       provedor: "apify",
       modelo: "facebook-ads-scraper",
       operacao: `coletar:${runId}`,
@@ -111,7 +112,7 @@ async function executarColeta(tarefa: Tarefa) {
   for (const [posicao, a] of anuncios.entries()) {
     const [perfil] = await db
       .insert(perfis)
-      .values({ espacoId: ESPACO_PADRAO, plataforma: "meta_ads", usuario: a.dados.pageId, nome: a.dados.pageName, coletadoEm: new Date() })
+      .values({ espacoId: projetoAtual(), plataforma: "meta_ads", usuario: a.dados.pageId, nome: a.dados.pageName, coletadoEm: new Date() })
       .onConflictDoUpdate({
         target: [perfis.espacoId, perfis.plataforma, perfis.usuario],
         set: { nome: a.dados.pageName, coletadoEm: new Date() },
@@ -120,7 +121,7 @@ async function executarColeta(tarefa: Tarefa) {
     const [pub] = await db
       .insert(publicacoes)
       .values({
-        espacoId: ESPACO_PADRAO,
+        espacoId: projetoAtual(),
         perfilId: perfil!.id,
         externoId: a.externoId,
         formato: a.formato,

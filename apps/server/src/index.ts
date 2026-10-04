@@ -1,3 +1,4 @@
+import net from "node:net"
 import { serve } from "@hono/node-server"
 import { Hono } from "hono"
 import { config } from "./config"
@@ -7,6 +8,10 @@ import { carregarIdioma } from "./idioma"
 import { carregarModulos, ErroDeModulo } from "./modulos"
 import { iniciarOperarios, recuperarTravadas, type Handler } from "./queue"
 import { montarApi } from "./routes/api"
+
+// O Node dá só 250 ms para cada tentativa de conexão (IPv4, depois IPv6). Os servidores de imagem do Instagram
+// ficam longe do Brasil e passam disso: o download falhava com "fetch failed" (ETIMEDOUT). 3 s resolve.
+net.setDefaultAutoSelectFamilyAttemptTimeout(3000)
 
 let modulos: Awaited<ReturnType<typeof carregarModulos>>
 try {

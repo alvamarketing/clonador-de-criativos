@@ -123,7 +123,7 @@ export function GooglePaginas({ detalhe, aoAbrir }: { detalhe: BuscaDetalhe; aoA
 
       <ul className="surface divide-y overflow-hidden">
         {paginas.map((p) => (
-          <li key={p.id} id={`pagina-${p.id}`} className="flex gap-3 p-3.5 sm:p-4">
+          <li key={p.id} id={`pagina-${p.id}`} className={`flex gap-3 p-3.5 sm:p-4 ${p.tipo === "fora_do_assunto" ? "opacity-60" : ""}`}>
             <input
               type="checkbox"
               checked={p.escolhida && mudavel(p)}

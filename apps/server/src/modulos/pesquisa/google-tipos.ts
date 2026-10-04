@@ -1,7 +1,7 @@
 /** Formatos guardados pela busca por palavra no Google. Ficam à parte do schema para o schema ficar só com tabelas. */
 
 /** Que tipo de página é, pelo título e pelo trecho que o Google mostra. Vem do Jev (ou do domínio, para redes sociais). */
-export const TIPOS_DE_PAGINA = ["venda_direta", "captura", "conteudo", "comparador", "marketplace", "institucional", "rede_social"] as const
+export const TIPOS_DE_PAGINA = ["venda_direta", "captura", "conteudo", "comparador", "marketplace", "institucional", "rede_social", "fora_do_assunto"] as const
 export type TipoDePagina = (typeof TIPOS_DE_PAGINA)[number]
 
 /** Quais tipos entram escolhidos para leitura. O resto a pessoa marca à mão. */

@@ -27,7 +27,7 @@ const organico = (url: string, titulo: string) => ({ title: titulo, url, display
 const LINHAS_DA_BUSCA = [
   {
     searchQuery: { term: "curso de inglês online", page: 1 },
-    paidResults: [{ title: "Inglês em 6 meses", description: "Aula grátis hoje", url: "https://anuncio.com.br/lp" }],
+    paidResults: [{ title: "Inglês em 6 meses", description: "Inglês em 6 mesesAnúncio Escolahttps://anuncio.com.br        Aula grátis hoje", url: "https://www.google.com/aclk?sa=L&gclid=abc", displayedUrl: "https://anuncio.com.br" }],
     organicResults: [
       organico("https://escolaa.com.br/ingles", "Inglês Online | Escola A"),
       organico("https://www.instagram.com/escolaa/", "Escola A no Instagram"),
@@ -37,11 +37,11 @@ const LINHAS_DA_BUSCA = [
   {
     searchQuery: { term: "curso de inglês online", page: 2 },
     paidResults: [],
-    organicResults: [organico("https://escolab.com.br/", "Escola B"), organico("https://escolaa.com.br/ingles/?utm_source=x", "Repetida")],
+    organicResults: [organico("https://escolab.com.br/", "Escola B"), organico("https://escolaa.com.br/ingles/?utm_source=x", "Repetida"), organico("https://delegaciaonline.gov.br/", "Delegacia Online")],
   },
 ]
 
-const TIPO_POR_DOMINIO: Record<string, string> = { "escolaa.com.br": "venda_direta", "blog.com": "conteudo", "escolab.com.br": "captura" }
+const TIPO_POR_DOMINIO: Record<string, string> = { "escolaa.com.br": "venda_direta", "blog.com": "conteudo", "escolab.com.br": "captura", "delegaciaonline.gov.br": "fora_do_assunto" }
 
 const DESCRICAO = {
   idioma: "pt",
@@ -144,7 +144,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     let d = await detalhe(id)
     expect(d.busca.status).toBe("buscado")
     // a repetida (mesmo endereço com rastreio) some; o Instagram já nasce como rede social
-    expect(d.paginas.map((p) => [p.posicao, p.dominio])).toEqual([[1, "escolaa.com.br"], [2, "instagram.com"], [3, "blog.com"], [4, "escolab.com.br"]])
+    expect(d.paginas.map((p) => [p.posicao, p.dominio])).toEqual([[1, "escolaa.com.br"], [2, "instagram.com"], [3, "blog.com"], [4, "escolab.com.br"], [5, "delegaciaonline.gov.br"]])
     expect(d.paginas[1]!.tipo).toBe("rede_social")
     expect(d.busca.anunciosPagos.map((a) => a.dominio)).toEqual(["anuncio.com.br"])
     const [custoBusca] = await db.select().from(schema.custos).where(eq(schema.custos.provedor, "apify"))
@@ -153,7 +153,9 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     // 2. O tipo de cada página pelo Jev (sem a posição) e a escolha automática: só as que vendem ou captam.
     await rodar("classificar_resultados_google", jobs.classificarResultadosGoogle as never)
     const chamadasDeTipo = mocks.chamarJev.mock.calls.filter((c) => "tipo" in (c[1] as object))
-    expect(chamadasDeTipo).toHaveLength(3)
+    expect(chamadasDeTipo).toHaveLength(4)
+    // o Jev recebe o que foi buscado, para poder dizer o que está fora do assunto
+    expect(chamadasDeTipo.every((c) => (c[0] as { busca: string }).busca === "curso de inglês online")).toBe(true)
     expect(JSON.stringify(chamadasDeTipo.map((c) => c[0]))).not.toMatch(/posicao|posição/i)
     d = await detalhe(id)
     expect(d.paginas.map((p) => [p.dominio, p.tipo, p.escolhida])).toEqual([
@@ -161,6 +163,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
       ["instagram.com", "rede_social", false],
       ["blog.com", "conteudo", false],
       ["escolab.com.br", "captura", true],
+      ["delegaciaonline.gov.br", "fora_do_assunto", false],
     ])
 
     // 3. A pessoa marca também o blog; a estimativa vem antes do clique.
@@ -217,8 +220,8 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     const por = (p: string) => custos.filter((c) => c.provedor === p).map((c) => c.operacao)
     expect(por("apify").sort()).toEqual(["coletar:run-busca", "coletar:run-paginas"])
     expect(por("openrouter").sort()).toEqual(["ler_pagina_google", "ler_pagina_google", "sintese_google"])
-    // 3 páginas tipadas (o Instagram dispensa o Jev) e 2 páginas classificadas depois de lidas
-    expect(por("jev")).toHaveLength(5)
+    // 4 páginas tipadas (o Instagram dispensa o Jev) e 2 páginas classificadas depois de lidas
+    expect(por("jev")).toHaveLength(6)
   })
 
   it("a busca recusa o que não dá: sem chave, país fora da lista, termo vazio e limite do dia", async () => {
@@ -258,7 +261,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     await db.update(schema.tarefas).set({ status: "pendente" }).where(eq(schema.tarefas.id, nova.find((x) => x.criadoEm > nova[0]!.criadoEm)?.id ?? nova[1]!.id))
     await rodar("buscar_google", jobs.buscarGoogle as never)
     expect((await detalhe(id)).busca.status).toBe("buscado")
-    expect((await detalhe(id)).paginas).toHaveLength(4)
+    expect((await detalhe(id)).paginas).toHaveLength(5)
   })
 
   it("síntese manual recusa com menos de 2 páginas lidas, e ler sem marcar nada também", async () => {

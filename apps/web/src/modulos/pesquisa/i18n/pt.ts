@@ -834,4 +834,5 @@ export default {
   "pesquisa.google.valor.perguntas.nao": "Não",
   "pesquisa.google.repetir": "Tentar de novo",
   "pesquisa.google.repetirNota": "Gasta de novo o custo da busca. A tentativa que falhou não foi cobrada se o Apify recusou o pedido.",
+  "pesquisa.google.tipo.fora_do_assunto": "Fora do assunto",
 } satisfies Record<string, string>

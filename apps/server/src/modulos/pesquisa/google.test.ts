@@ -8,7 +8,9 @@ import {
   estimarBuscaGoogle,
   estimarLeituraDePaginas,
   extrairLinks,
+  enderecoDoAnuncio,
   limparTermo,
+  limparTextoDeAnuncio,
   normalizarBusca,
   recortarTexto,
 } from "./google"
@@ -87,22 +89,56 @@ describe("normalizarBusca", () => {
       {
         organicResults: [organico("https://a.com/", "A")],
         paidResults: [
-          { title: "Curso de inglês", description: "Aprenda", url: "https://escola.com.br/lp" },
-          { title: "curso de inglês", description: "Aprenda", url: "https://escola.com.br/outra" },
+          { title: "Curso de inglês", description: "Aprenda", url: "https://www.google.com/aclk?sa=L&gclid=abc", displayedUrl: "https://www.escola.com.br" },
+          { title: "curso de inglês", description: "Aprenda", url: "https://www.google.com/aclk?sa=L&gclid=def", displayedUrl: "https://escola.com.br › outra" },
           { title: "Outro anúncio", description: "", displayedUrl: "https://outra.com" },
-          { title: "", url: "https://sem-titulo.com" },
+          { title: "Sem endereço público", description: "x", url: "https://www.google.com/aclk?sa=L&gclid=ghi" },
+          { title: "", displayedUrl: "https://sem-titulo.com" },
         ],
       },
     ]
     const { anuncios } = normalizarBusca(linhas, 10)
-    expect(anuncios.map((a) => [a.posicao, a.dominio, a.titulo])).toEqual([
-      [1, "escola.com.br", "Curso de inglês"],
-      [2, "outra.com", "Outro anúncio"],
+    // o link de rastreio do Google nunca é guardado: o endereço é o que o anúncio mostra
+    expect(anuncios.map((a) => [a.posicao, a.dominio, a.url, a.titulo])).toEqual([
+      [1, "escola.com.br", "https://www.escola.com.br", "Curso de inglês"],
+      [2, "outra.com", "https://outra.com", "Outro anúncio"],
     ])
   })
 
   it("ignora o que não é lista ou não é endereço da web", () => {
     expect(normalizarBusca([null, 3, { organicResults: "nada" }, { organicResults: [{ url: "mailto:a@b.c", title: "x" }] }], 10)).toEqual({ paginas: [], anuncios: [] })
+  })
+})
+
+describe("anúncios pagos do Google (amostras reais do Apify, 4 de outubro de 2026)", () => {
+  it("o endereço público vem do que o anúncio mostra, sem o caminho e sem o segundo endereço colado", () => {
+    expect(enderecoDoAnuncio("https://www.unyleya.edu.br")).toBe("https://www.unyleya.edu.br")
+    expect(enderecoDoAnuncio("https://www.institutoelainegranato.com.br › especialização › hofhttps://www.unyleya.edu.br")).toBe("https://www.institutoelainegranato.com.br")
+    expect(enderecoDoAnuncio("sem endereço")).toBeNull()
+    expect(enderecoDoAnuncio("")).toBeNull()
+  })
+
+  it("tira do texto o título, o nome e o endereço colados na frente", () => {
+    const bruto = "Harmonização OrofacialUnyleyahttps://www.unyleya.edu.brUnyleyahttps://www.unyleya.edu.br        Formação online e pensada para sua evolução profissional. Conheça a Pós-Graduação EAD."
+    expect(limparTextoDeAnuncio(bruto)).toBe("Formação online e pensada para sua evolução profissional. Conheça a Pós-Graduação EAD.")
+  })
+
+  it("descarta o bloco de JavaScript da página do Google que veio no meio do texto", () => {
+    const bruto = `(function(){var h=function(){return 1};window.IMVCy=function(a){};}).call(this);Harmonização OrofacialUnyleyahttps://www.unyleya.edu.brUnyleyahttps://www.unyleya.edu.br        Formação online e pensada para sua evolução‎Pós 100% Online · ‎Reconhecidos Pelo MEC`
+    const limpo = limparTextoDeAnuncio(bruto)
+    expect(limpo).toBe("Formação online e pensada para sua evolução Pós 100% Online · Reconhecidos Pelo MEC")
+    expect(limpo).not.toContain("function")
+  })
+
+  it("corta o começo de outro anúncio colado no fim", () => {
+    const bruto = "Especialização HOF | Presencial no Rio de Janeiroinstitutoelainegranato.com.brhttps://www.institutoelainegranato.com.brinstitutoelainegranato.com.brhttps://www.institutoelainegranato.com.br        Curso 100% voltado para profissionais da área. Matricule-se Agora Harmonização OrofacialUnyleyahttps://www.unyleya.edu.br        Formação online."
+    expect(limparTextoDeAnuncio(bruto)).toBe("Curso 100% voltado para profissionais da área. Matricule-se Agora Harmonização")
+  })
+
+  it("texto sem cabeçalho colado fica como está, e texto enorme é cortado", () => {
+    expect(limparTextoDeAnuncio("Aula grátis hoje")).toBe("Aula grátis hoje")
+    expect(limparTextoDeAnuncio("a ".repeat(500)).length).toBeLessThanOrEqual(400)
+    expect(limparTextoDeAnuncio("")).toBe("")
   })
 })
 

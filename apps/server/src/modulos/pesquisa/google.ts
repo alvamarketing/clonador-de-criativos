@@ -122,6 +122,42 @@ export function ehRedeSocial(dominio: string): boolean {
   return REDES_SOCIAIS.some((d) => dominio === d || dominio.endsWith(`.${d}`))
 }
 
+const FIM_DO_SCRIPT = "}).call(this);"
+const ENDERECO_NO_TEXTO = /https?:\/\/[^\s›]+/i
+
+/**
+ * O endereço público do anunciante, como o Google mostra. O `url` do anúncio é um link de rastreio do Google (clicar nele cobra o
+ * anunciante e marca quem clicou), então nunca é usado. O texto às vezes traz dois endereços colados e "›" com o caminho.
+ */
+export function enderecoDoAnuncio(exibido: string): string | null {
+  const achado = ENDERECO_NO_TEXTO.exec(exibido)
+  if (!achado) return null
+  // Dois endereços colados ("https://a.comhttps://b.com"): fica o primeiro.
+  const corte = achado[0].slice(8).search(/https?:\/\//i)
+  const endereco = corte >= 0 ? achado[0].slice(0, corte + 8) : achado[0]
+  return dominioDe(endereco) ? endereco : null
+}
+
+/**
+ * Texto do anúncio pago, limpo. Na saída do Apify o texto vem com o título, o nome do anunciante e o endereço colados na frente
+ * (separados do texto de verdade por vários espaços) e, às vezes, com um bloco de JavaScript da página do Google no meio ou com o
+ * começo de outro anúncio colado no fim. Fica o texto de verdade; o que sobrar de outro anúncio é cortado no endereço dele.
+ */
+export function limparTextoDeAnuncio(bruto: string, max = 400): string {
+  let s = bruto
+  const script = s.lastIndexOf(FIM_DO_SCRIPT)
+  if (script >= 0) s = s.slice(script + FIM_DO_SCRIPT.length)
+  const partes = s
+    .split(/\s{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  let corpo = partes.length > 1 ? partes.slice(1).join(" ") : (partes[0] ?? "")
+  const outro = corpo.search(/\S*https?:\/\//i)
+  if (outro > 0) corpo = corpo.slice(0, outro)
+  else if (outro === 0) corpo = ""
+  return corpo.replace(/\u200e/g, " ").replace(/\s+/g, " ").trim().slice(0, max)
+}
+
 export interface PaginaDaBusca {
   posicao: number
   url: string
@@ -159,14 +195,14 @@ export function normalizarBusca(linhas: unknown[], limite: number): { paginas: P
       paginas.push({ posicao: paginas.length + 1, url, dominio, titulo: texto(r.title, 300), trecho: texto(r.description, 600) })
     }
     for (const r of lista(linha.paidResults)) {
-      const url = texto(r.url, 2000) || texto(r.displayedUrl, 2000)
-      const dominio = dominioDe(url) ?? dominioDe(`https://${url}`)
+      const exibido = enderecoDoAnuncio(typeof r.displayedUrl === "string" ? r.displayedUrl : "")
+      const dominio = exibido ? dominioDe(exibido) : null
       const titulo = texto(r.title, 300)
-      if (!dominio || !titulo) continue
+      if (!exibido || !dominio || !titulo) continue
       const chave = `${dominio}|${titulo.toLowerCase()}`
       if (anunciosVistos.has(chave)) continue
       anunciosVistos.add(chave)
-      anuncios.push({ posicao: anuncios.length + 1, titulo, descricao: texto(r.description, 600), url, dominio })
+      anuncios.push({ posicao: anuncios.length + 1, titulo, descricao: limparTextoDeAnuncio(typeof r.description === "string" ? r.description : ""), url: exibido, dominio })
     }
   }
   return { paginas, anuncios }

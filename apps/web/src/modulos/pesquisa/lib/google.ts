@@ -10,6 +10,7 @@ export type TipoDePagina =
   | "marketplace"
   | "institucional"
   | "rede_social"
+  | "fora_do_assunto"
 
 export type StatusLeituraPagina = "nao_lida" | "na_fila" | "lendo" | "lida" | "falhou"
 export type StatusBusca = "buscando" | "buscado" | "falhou"

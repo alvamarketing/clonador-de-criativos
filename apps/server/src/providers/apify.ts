@@ -52,9 +52,18 @@ export async function esperarColeta(id: string, limiteSeg = 600): Promise<Execuc
     await new Promise((r) => setTimeout(r, 3000))
     execucao = (await chamar<{ data: ExecucaoApify }>(`/v2/actor-runs/${id}`)).data
   }
-  // No instante em que o status vira final, o Apify ainda não fechou a conta. Espera um pouco e lê de novo.
-  await new Promise((r) => setTimeout(r, 4000))
-  return (await chamar<{ data: ExecucaoApify }>(`/v2/actor-runs/${id}`)).data
+  // No instante em que o status vira final, o Apify ainda não fechou a conta, e eventos cobrados no fim (como os anúncios pagos
+  // do Google) entram depois: numa busca real, a primeira leitura deu US$ 0,023 e o total final foi US$ 0,034.
+  // Lê de novo até o total parar de mudar (duas leituras iguais, 3 segundos uma da outra), no máximo 6 vezes.
+  let atual = execucao
+  for (let i = 0; i < 6; i++) {
+    await new Promise((r) => setTimeout(r, i === 0 ? 4000 : 3000))
+    const proxima = (await chamar<{ data: ExecucaoApify }>(`/v2/actor-runs/${id}`)).data
+    const estavel = i > 0 && proxima.usageTotalUsd === atual.usageTotalUsd
+    atual = proxima
+    if (estavel) break
+  }
+  return atual
 }
 
 export async function baixarItens(datasetId: string, limite: number): Promise<unknown[]> {

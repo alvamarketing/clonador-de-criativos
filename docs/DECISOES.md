@@ -229,8 +229,20 @@ Era o Lote 3 do plano aprovado: achar concorrentes pelo que a pessoa digita no G
 - **Anúncios pagos do Google** para a mesma palavra ficam guardados como uma foto do momento da busca e entram na síntese (campo à parte).
 - **Tabelas novas** (`0004_buscas_google.sql`): `buscas_google` e `paginas_google`. Tarefas novas na fila: `buscar_google`, `classificar_resultados_google`, `ler_paginas_google`, `descrever_pagina_google`, `sintetizar_google`. A síntese dispara sozinha, uma vez só, quando a última página lida termina e há ao menos 2.
 - **Núcleo mudou**: `gerarSintese` e `OPENROUTER_MODELO_SINTESE`. O núcleo e a Pesquisa sobem juntos para 1.2.0.
-- **Não conferido ao vivo**: nenhuma busca real foi feita ainda. O formato das linhas vem do README público dos atores (4 de outubro de 2026). A tela foi conferida no navegador com uma busca fictícia (banco de teste).
-- Verificado: 266 testes do servidor com banco (27 novos: 22 de unidade e 5 de ponta a ponta com Apify, Jev e OpenRouter simulados), 24 da tela, tipos e lint.
+- **Conferido ao vivo**: a busca no Google (ver "Primeira busca real"). **Não conferido ao vivo**: a leitura das páginas (`website-content-crawler`) e a síntese. A tela foi conferida no navegador com uma busca fictícia (banco de teste).
+- Verificado: 276 testes do servidor com banco (37 novos de unidade e de ponta a ponta com Apify, Jev e OpenRouter simulados), 24 da tela, tipos e lint. A busca real aconteceu depois (seção abaixo). A leitura de páginas e a síntese ainda não rodaram ao vivo.
+
+## Primeira busca real no Google (4 de outubro de 2026)
+
+Busca "curso de hof online", 30 resultados com anúncios pagos, feita pelo Tai. Falhou duas vezes antes de dar certo, e cada falha ensinou uma regra:
+
+- **O ator do Google exige teto de US$ 0,50 por execução** (`minimalMaxTotalChargeUsd`, HTTP 400 `max-total-charge-usd-below-minimum`). O teto é só o limite; o que se paga são os eventos usados. Por isso `TETO_MINIMO_DA_BUSCA_USD`.
+- **`languageCode` só aceita `pt-BR` e `pt-PT`**, não `pt` (HTTP 400 `invalid-input`). `idiomaDaPaginaDoGoogle`. Um teste confere que todo país da lista vai com país e idioma da lista de valores aceitos do ator.
+- **A conta do Apify fecha depois do fim da execução.** A leitura 4 segundos depois deu US$ 0,023; o total final foi US$ 0,034, igual à estimativa. `esperarColeta` (núcleo) agora lê de novo até o total parar de mudar (duas leituras iguais, 3 segundos uma da outra, até 6 vezes). O custo gravado dessa busca foi corrigido à mão para US$ 0,034.
+- **Estimativa de custo da busca conferida**: US$ 0,034 para 30 resultados (3 páginas) com anúncios pagos, igual ao cobrado. A leitura de páginas segue sem medida.
+- **O Google mistura páginas de outros assuntos no fim da lista**: nos resultados 20 a 29 vieram delegacias, prefeituras e o TRE. O Jev agora recebe o que foi buscado e tem a classe `fora_do_assunto`, que sai da escolha automática e aparece esmaecida na tela.
+- **Anúncios pagos chegam sujos do Apify**: o `url` é link de rastreio do Google (clicar cobra o anunciante e marca quem clicou, então nunca é guardado nem mostrado); o `displayedUrl` é o endereço público; o texto vem com título, nome e endereço colados na frente (separados por 8 espaços), às vezes com um bloco de JavaScript da página do Google no meio e com o começo de outro anúncio colado no fim. `enderecoDoAnuncio` e `limparTextoDeAnuncio` tratam isso, com testes feitos sobre amostras reais. Anúncios iguais (mesmo domínio e título) viram um só.
+- A busca que falha ganhou o botão **Tentar de novo** (`POST /buscas-google/:id/repetir`, só para busca falhada).
 
 ## Primeiro pedido real de anúncios e um defeito de rede (4 de outubro de 2026)
 

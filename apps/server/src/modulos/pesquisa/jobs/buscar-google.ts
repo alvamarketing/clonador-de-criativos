@@ -16,7 +16,7 @@ import {
   type PaisBusca,
 } from "../google"
 import { TIPOS_DE_PAGINA, type TipoDePagina } from "../google-tipos"
-import { PERGUNTA_DO_TIPO } from "../perguntas-pagina"
+import { perguntaDoTipo } from "../perguntas-pagina"
 import { iniciarBuscaGoogle } from "../providers/apify-google"
 import { buscasGoogle, paginasGoogle } from "../schema"
 import { coletaJaCobrada } from "./custos-coleta"
@@ -113,6 +113,8 @@ export async function classificarResultadosGoogle(tarefa: Tarefa) {
   const { buscaId } = tarefa.carga as { buscaId?: string }
   if (!buscaId) throw new Error(t("pesquisa.google.semBuscaId"))
   const jev = Boolean(await obterSegredo("jev"))
+  const [busca] = await db.select({ termo: buscasGoogle.termo }).from(buscasGoogle).where(eq(buscasGoogle.id, buscaId))
+  if (!busca) throw new Error(t("pesquisa.google.naoEncontrada"))
 
   if (jev) {
     const pendentes = await db
@@ -122,7 +124,7 @@ export async function classificarResultadosGoogle(tarefa: Tarefa) {
       .orderBy(paginasGoogle.posicao)
     for (const p of pendentes) {
       // O Jev não recebe a posição: classifica sem saber se a página está bem colocada.
-      const r = await chamarJev({ endereco: p.url, dominio: p.dominio, titulo: p.titulo, trecho_do_google: p.trecho }, PERGUNTA_DO_TIPO)
+      const r = await chamarJev({ busca: busca.termo, endereco: p.url, dominio: p.dominio, titulo: p.titulo, trecho_do_google: p.trecho }, perguntaDoTipo(busca.termo))
       const a = r.answers.tipo
       const tipo = a?.type === "choice" && a.confidence >= CONFIANCA_MINIMA_DO_TIPO && (TIPOS_DE_PAGINA as readonly string[]).includes(a.choice) ? (a.choice as TipoDePagina) : null
       await db.update(paginasGoogle).set({ tipo, tipoConfianca: a?.type === "choice" ? Math.round(a.confidence * 1000) / 1000 : null }).where(eq(paginasGoogle.id, p.id))
@@ -142,7 +144,7 @@ export async function classificarResultadosGoogle(tarefa: Tarefa) {
   if (escolhidas.length === 0) {
     // Nenhuma classificada como página que vende (ou sem Jev): as primeiras que não são rede social.
     escolhidas = todas
-      .filter((p) => p.tipo !== "rede_social" && p.tipo !== "marketplace" && p.tipo !== "comparador")
+      .filter((p) => p.tipo !== "rede_social" && p.tipo !== "marketplace" && p.tipo !== "comparador" && p.tipo !== "fora_do_assunto")
       .slice(0, PAGINAS_ESCOLHIDAS_PADRAO / 2)
       .map((p) => p.id)
   }

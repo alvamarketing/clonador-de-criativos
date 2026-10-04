@@ -836,4 +836,5 @@ export default {
   "pesquisa.google.valor.perguntas.nao": "No",
   "pesquisa.google.repetir": "Try again",
   "pesquisa.google.repetirNota": "This spends the search cost again. The failed attempt was not charged if Apify refused the request.",
+  "pesquisa.google.tipo.fora_do_assunto": "Off topic",
 } satisfies Record<string, string>

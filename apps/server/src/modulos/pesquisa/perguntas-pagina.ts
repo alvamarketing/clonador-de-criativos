@@ -1,20 +1,28 @@
 import { escolha, type Pergunta } from "../../providers/jev"
 import { TIPOS_DE_PAGINA } from "./google-tipos"
 
-/** Pergunta única da busca: que tipo de página é, só pelo que o Google mostra. O Jev nunca vê a posição. */
-export const PERGUNTA_DO_TIPO: Record<"tipo", Pergunta> = {
-  tipo: escolha(
-    "Que tipo de página é esta, pelo endereço, pelo título e pelo trecho que o Google mostra? Escolha o que a página FAZ, não o assunto.",
-    {
-      venda_direta: "Vende o produto ou serviço da própria empresa, com preço, plano, matrícula ou botão de compra",
-      captura: "Quer um contato: formulário, WhatsApp, agendamento ou pedido de orçamento, para um vendedor falar depois",
-      conteudo: "Artigo, blog, guia, notícia ou vídeo que informa sem vender diretamente",
-      comparador: "Ranking, lista dos melhores ou comparação de opções, de portal ou afiliado",
-      marketplace: "Marketplace, catálogo ou diretório com muitos vendedores ou cursos de empresas diferentes",
-      institucional: "Site de empresa, escola ou instituição que se apresenta, sem foco numa oferta única",
-      rede_social: "Perfil ou publicação numa rede social",
-    },
-  ),
+/**
+ * Pergunta única da busca: que tipo de página é, só pelo que o Google mostra, e se ela tem a ver com o que foi buscado.
+ * O Jev nunca vê a posição. O Google costuma misturar páginas de outros assuntos no fim da lista (numa busca real sobre um curso,
+ * as últimas 10 eram de delegacias e prefeituras); "fora_do_assunto" tira essas da escolha automática.
+ */
+export function perguntaDoTipo(termo: string): Record<"tipo", Pergunta> {
+  return {
+    tipo: escolha(
+      `A pessoa buscou no Google: "${termo}". Que tipo de página é esta, pelo endereço, pelo título e pelo trecho que o Google mostra? ` +
+        "Escolha o que a página FAZ, não o assunto. Se a página não tem relação com o que foi buscado, escolha fora_do_assunto, mesmo que ela seja de outro tipo.",
+      {
+        venda_direta: "Vende o produto ou serviço da própria empresa, com preço, plano, matrícula ou botão de compra",
+        captura: "Quer um contato: formulário, WhatsApp, agendamento ou pedido de orçamento, para um vendedor falar depois",
+        conteudo: "Artigo, blog, guia, notícia ou vídeo que informa sem vender diretamente",
+        comparador: "Ranking, lista dos melhores ou comparação de opções, de portal ou afiliado",
+        marketplace: "Marketplace, catálogo ou diretório com muitos vendedores ou cursos de empresas diferentes",
+        institucional: "Site de empresa, escola ou instituição que se apresenta, sem foco numa oferta única",
+        rede_social: "Perfil ou publicação numa rede social",
+        fora_do_assunto: "Não tem relação com o assunto da busca: outro tema, outro mercado, serviço público ou governo",
+      },
+    ),
+  }
 }
 
 /** Perguntas sobre uma página já lida. Todas olham o que está escrito, nunca o que a página rendeu. */

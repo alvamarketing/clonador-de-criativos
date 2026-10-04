@@ -1,6 +1,6 @@
 {
   "id": "criacao",
-  "versao": "1.0.0",
+  "versao": "1.1.0",
   "arquivos": [
     {
       "caminho": "apps/server/src/modulos/criacao/geracao/geracao.test.ts",
@@ -74,18 +74,18 @@
     },
     {
       "caminho": "apps/server/src/modulos/criacao/index.ts",
-      "sha256": "e49bcb88daa2af6e17edb820141bf966ec0b4d5492da678acefa21f58ac44b46",
-      "bytes": 1395
+      "sha256": "e8ac16eb147e44e5861144064ab434875984829278b68494f65610d0b3ed978b",
+      "bytes": 1656
     },
     {
       "caminho": "apps/server/src/modulos/criacao/integracao.test.ts",
-      "sha256": "0dc9c349c940c7290cc45a1558ac744b048ff309fb8ab99af4f71125a2e81b70",
-      "bytes": 4439
+      "sha256": "83c0616bc10cfb1d742307193cf64b862c37cc47caa2e4e8b991943fc93ad89a",
+      "bytes": 16742
     },
     {
       "caminho": "apps/server/src/modulos/criacao/jobs/gerar-imagem.ts",
-      "sha256": "726bf4d3b8e7f69715db2dacb111fd89dcd321f5e68fd83d2959357a59328145",
-      "bytes": 7939
+      "sha256": "07015c9e7dcb8d0115b679cb9789a48243c323c90086b3508b886e1702c877c3",
+      "bytes": 8544
     },
     {
       "caminho": "apps/server/src/modulos/criacao/migracoes/0001_criacao.sql",
@@ -94,13 +94,13 @@
     },
     {
       "caminho": "apps/server/src/modulos/criacao/routes/clones.ts",
-      "sha256": "7a1e5c6552880342c0276c56711824dd1e2864c2689e83e778d8cc80f76acdde",
-      "bytes": 20748
+      "sha256": "ed34d768b3a1bf7cb464a229766c7f31784c74ccca4aae7c897193cc42fa0aa3",
+      "bytes": 21953
     },
     {
       "caminho": "apps/server/src/modulos/criacao/routes/marcas.ts",
-      "sha256": "be2d1d976a3a6f3f04861a24203a0a6f9b83bda7b2e499cf8d11801f79a89f8a",
-      "bytes": 6928
+      "sha256": "9cd8e9de1e264509f875af15b34365058851c5ebc5b6af9c88af01cde0e297d7",
+      "bytes": 7905
     },
     {
       "caminho": "apps/server/src/modulos/criacao/schema.ts",
@@ -249,23 +249,23 @@
     },
     {
       "caminho": "docs/modulos/criacao/INSTALAR.es.md",
-      "sha256": "793f96cca446ccf3032445b733ab250535c4d2b669db83a8f2828a0e619f5a2e",
-      "bytes": 8942
+      "sha256": "33fedbca61d89628593457c06889f29fb960965c59a9bd016aa4be6b537f6296",
+      "bytes": 9043
     },
     {
       "caminho": "docs/modulos/criacao/INSTALAR.md",
-      "sha256": "03b254bdd6464dabc505a25ae4f05cd12f5f71ff2cf432f8e15e48f3fa2d9183",
-      "bytes": 8638
+      "sha256": "a4ab7d8f6ac20107c0228a355a01a3421c024061ce7ec5208ddee1094dd05028",
+      "bytes": 8736
     },
     {
       "caminho": "docs/modulos/criacao/INSTALL.md",
-      "sha256": "b6568ee8e4874d57669c581f262ed1f44ccdd63bab271f2575004d6f5c3151f5",
-      "bytes": 8517
+      "sha256": "f97f39954d34136e3bb01896823f80420825c15e78455610c61b3d8e1e40959e",
+      "bytes": 8594
     },
     {
       "caminho": "modulos/criacao.json",
-      "sha256": "4845a79438b531a19b1fcfca3fcd8f9acfbd09b9ae551bcb489a776dd04a7ba1",
-      "bytes": 952
+      "sha256": "f4fdacca41a61c923607a04eae2d8d06153d3eb37e5876c3f21c0f95a52fa0a2",
+      "bytes": 979
     }
   ]
 }

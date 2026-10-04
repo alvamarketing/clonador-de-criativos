@@ -1,4 +1,4 @@
-# Instalar el módulo Pesquisa (versión 1.2.0)
+# Instalar el módulo Pesquisa (versión 1.3.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
@@ -7,9 +7,9 @@ Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores p
 ## Antes de empezar
 
 - El Clonador base ya está instalado y se abre en el navegador en http://localhost:5310.
-- Este módulo no necesita ningún otro módulo. Para ver qué ya está instalado, ejecuta `pnpm modulo listar`.
+- Este módulo necesita el núcleo **1.3.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: OpenRouter, Apify, Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.2.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.3.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -18,7 +18,7 @@ Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores p
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.2.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.3.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -31,13 +31,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-pesquisa-1.2.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-pesquisa-1.3.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.2.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.3.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -85,6 +85,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/pesquisa/index.ts`
 - `apps/server/src/modulos/pesquisa/instrucao-de-escrita.ts`
 - `apps/server/src/modulos/pesquisa/integracao.test.ts`
+- `apps/server/src/modulos/pesquisa/jobs-por-projeto.integracao.test.ts`
 - `apps/server/src/modulos/pesquisa/json-da-resposta.ts`
 - `apps/server/src/modulos/pesquisa/nota.ts`
 - `apps/server/src/modulos/pesquisa/pagina-leitura.ts`
@@ -254,7 +255,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 133 archivos.
+Total: 134 archivos.
 
 ## Si algo sale mal
 

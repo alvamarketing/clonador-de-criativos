@@ -10,6 +10,9 @@
  * Exceções declaradas (rotas de arquivo, que o navegador pede por <img> sem cabeçalho e que buscam só pelo id uuid): ARQUIVOS.
  * Quem criar uma rota por id que devolve arquivo acrescenta o padrão dela ali; qualquer outra rota nova precisa filtrar por projeto.
  *
+ * Este arquivo mora no núcleo e por isso NÃO importa código de módulo: a semente usa SQL puro, e as partes da Criação só rodam se o
+ * módulo estiver instalado (o pacote base vem só com a Pesquisa).
+ *
  * Como rodar: veja testes/ajuda-integracao.ts.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -56,9 +59,8 @@ const ENTIDADE_DA_ROTA: Record<string, keyof typeof DO_A> = {
 describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () => {
   let api: typeof import("./routes/api").api
   let db: Awaited<ReturnType<typeof iniciarApp>>["db"]
-  let schema: typeof import("./db/schema") & typeof import("./modulos/pesquisa/schema") & typeof import("./modulos/criacao/schema")
-  let eq: typeof import("drizzle-orm").eq
   let sql: typeof import("drizzle-orm").sql
+  let temCriacao = false
   let comoB: (caminho: string, init?: RequestInit) => Promise<Response>
   let comoA: (caminho: string, init?: RequestInit) => Promise<Response>
 
@@ -66,6 +68,13 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
 
   /** Quantas linhas o projeto A tem em cada tabela de dados (as filhas sem espaco_id contam todas, só o A tem). */
   const contagens = async () => {
+    const criacao = temCriacao
+      ? sql`
+      union all select 'marcas', count(*)::int from marcas where espaco_id = ${A}
+      union all select 'materiais', count(*)::int from materiais where espaco_id = ${A}
+      union all select 'clones', count(*)::int from clones where espaco_id = ${A}
+      union all select 'clone_imagens', count(*)::int from clone_imagens where espaco_id = ${A}`
+      : sql``
     const linhas = await db.execute(sql`
       select 'perfis' t, count(*)::int n from perfis where espaco_id = ${A}
       union all select 'publicacoes', count(*)::int from publicacoes where espaco_id = ${A}
@@ -75,26 +84,23 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
       union all select 'buscas_google', count(*)::int from buscas_google where espaco_id = ${A}
       union all select 'paginas_google', count(*)::int from paginas_google
       union all select 'agendas', count(*)::int from agendas
-      union all select 'marcas', count(*)::int from marcas where espaco_id = ${A}
-      union all select 'materiais', count(*)::int from materiais where espaco_id = ${A}
-      union all select 'clones', count(*)::int from clones where espaco_id = ${A}
-      union all select 'clone_imagens', count(*)::int from clone_imagens where espaco_id = ${A}
       union all select 'tarefas', count(*)::int from tarefas where espaco_id = ${A}
       union all select 'custos', count(*)::int from custos where espaco_id = ${A}
+      ${criacao}
       order by 1`)
     return Object.fromEntries((linhas as unknown as { t: string; n: number }[]).map((l) => [l.t, l.n]))
   }
 
   const limpar = async () => {
-    await limparTabelas(["clone_imagens", "clones", "materiais", "marcas", "paginas_google", "buscas_google", "pedido_anuncios", "pedidos", "agendas", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"])
+    await limparTabelas([...(temCriacao ? ["clone_imagens", "clones", "materiais", "marcas"] : []), "paginas_google", "buscas_google", "pedido_anuncios", "pedidos", "agendas", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"])
     await db.execute(sql`delete from espacos where id in (${A}, ${B})`)
   }
 
   beforeAll(async () => {
     const app = await iniciarApp(["pesquisa", "criacao"])
     db = app.db
-    schema = { ...(await import("./db/schema")), ...(await import("./modulos/pesquisa/schema")), ...(await import("./modulos/criacao/schema")) }
-    ;({ eq, sql } = await import("drizzle-orm"))
+    temCriacao = app.modulos.some((m) => m.id === "criacao")
+    ;({ sql } = await import("drizzle-orm"))
     ;({ api } = await import("./routes/api"))
     const segredos = await import("./segredos")
     // O limite diário é do app inteiro e soma os dois projetos: com o gasto semeado no A, o padrão (US$ 1) barraria os pedidos do B.
@@ -111,25 +117,24 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
     comoB = como(B)
 
     await limpar()
-    await db.insert(schema.espacos).values([
-      { id: A, nome: "Projeto A" },
-      { id: B, nome: "Projeto B" },
-    ])
-    // Dados do projeto A, em todas as tabelas de dados.
-    await db.insert(schema.acompanhados).values({ id: DO_A.acompanhado, espacoId: A, nome: "Conta Secreta do A" })
-    await db.insert(schema.perfis).values({ id: DO_A.perfil, espacoId: A, acompanhadoId: DO_A.acompanhado, plataforma: "instagram", usuario: "conta_a", nome: "Conta Secreta do A" })
-    await db.insert(schema.publicacoes).values({ id: DO_A.publicacao, espacoId: A, perfilId: DO_A.perfil, externoId: "post_a", formato: "imagem", legenda: "legenda secreta do A" })
-    await db.insert(schema.agendas).values({ acompanhadoId: DO_A.acompanhado, intervaloDias: 7, proximaEm: new Date("2030-01-01") })
-    await db.insert(schema.pedidos).values({ id: DO_A.pedido, espacoId: A, tipo: "palavra", termo: "termo secreto do A", limite: 10 })
-    await db.insert(schema.pedidoAnuncios).values({ pedidoId: DO_A.pedido, publicacaoId: DO_A.publicacao })
-    await db.insert(schema.buscasGoogle).values({ id: DO_A.busca, espacoId: A, termo: "busca secreta do A", pais: "br", idioma: "pt", resultados: 10, status: "buscado" })
-    await db.insert(schema.paginasGoogle).values({ id: DO_A.pagina, buscaId: DO_A.busca, posicao: 1, url: "https://secreto-do-a.com/", dominio: "secreto-do-a.com" })
-    await db.insert(schema.marcas).values({ id: DO_A.marca, espacoId: A, nome: "Marca Secreta do A" })
-    await db.insert(schema.materiais).values({ id: DO_A.material, espacoId: A, marcaId: DO_A.marca, nome: "material do A", caminho: "marcas/x/y.png", mime: "image/png", bytes: 10 })
-    await db.insert(schema.clones).values({ id: DO_A.clone, espacoId: A, publicacaoId: DO_A.publicacao, marcaId: DO_A.marca })
-    await db.insert(schema.cloneImagens).values({ id: DO_A.imagem, espacoId: A, cloneId: DO_A.clone, lamina: 1 })
-    await db.insert(schema.tarefas).values({ id: DO_A.tarefa, espacoId: A, tipo: "tarefa_do_a", carga: {}, status: "falhou", erro: "erro secreto do A" })
-    await db.insert(schema.custos).values({ id: DO_A.custo, espacoId: A, provedor: "apify", operacao: "operacao_secreta_do_a", usd: "7.770000" })
+    await db.execute(sql`insert into espacos (id, nome) values (${A}, 'Projeto A'), (${B}, 'Projeto B')`)
+    // Dados do projeto A, em todas as tabelas de dados (SQL puro: o núcleo não importa código de módulo).
+    await db.execute(sql`insert into acompanhados (id, espaco_id, nome) values (${DO_A.acompanhado}, ${A}, 'Conta Secreta do A')`)
+    await db.execute(sql`insert into perfis (id, espaco_id, acompanhado_id, plataforma, usuario, nome) values (${DO_A.perfil}, ${A}, ${DO_A.acompanhado}, 'instagram', 'conta_a', 'Conta Secreta do A')`)
+    await db.execute(sql`insert into publicacoes (id, espaco_id, perfil_id, externo_id, formato, legenda) values (${DO_A.publicacao}, ${A}, ${DO_A.perfil}, 'post_a', 'imagem', 'legenda secreta do A')`)
+    await db.execute(sql`insert into agendas (acompanhado_id, intervalo_dias, proxima_em) values (${DO_A.acompanhado}, 7, '2030-01-01')`)
+    await db.execute(sql`insert into pedidos (id, espaco_id, tipo, termo, limite) values (${DO_A.pedido}, ${A}, 'palavra', 'termo secreto do A', 10)`)
+    await db.execute(sql`insert into pedido_anuncios (pedido_id, publicacao_id) values (${DO_A.pedido}, ${DO_A.publicacao})`)
+    await db.execute(sql`insert into buscas_google (id, espaco_id, termo, pais, idioma, resultados, status) values (${DO_A.busca}, ${A}, 'busca secreta do A', 'br', 'pt', 10, 'buscado')`)
+    await db.execute(sql`insert into paginas_google (id, busca_id, posicao, url, dominio) values (${DO_A.pagina}, ${DO_A.busca}, 1, 'https://secreto-do-a.com/', 'secreto-do-a.com')`)
+    await db.execute(sql`insert into tarefas (id, espaco_id, tipo, carga, status, erro) values (${DO_A.tarefa}, ${A}, 'tarefa_do_a', '{}'::jsonb, 'falhou', 'erro secreto do A')`)
+    await db.execute(sql`insert into custos (id, espaco_id, provedor, operacao, usd) values (${DO_A.custo}, ${A}, 'apify', 'operacao_secreta_do_a', 7.77)`)
+    if (temCriacao) {
+      await db.execute(sql`insert into marcas (id, espaco_id, nome) values (${DO_A.marca}, ${A}, 'Marca Secreta do A')`)
+      await db.execute(sql`insert into materiais (id, espaco_id, marca_id, nome, caminho, mime, bytes) values (${DO_A.material}, ${A}, ${DO_A.marca}, 'material do A', 'marcas/x/y.png', 'image/png', 10)`)
+      await db.execute(sql`insert into clones (id, espaco_id, publicacao_id, marca_id) values (${DO_A.clone}, ${A}, ${DO_A.publicacao}, ${DO_A.marca})`)
+      await db.execute(sql`insert into clone_imagens (id, espaco_id, clone_id, lamina) values (${DO_A.imagem}, ${A}, ${DO_A.clone}, 1)`)
+    }
   })
 
   afterAll(limpar)
@@ -137,9 +142,13 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   const rotas = () => api.routes.filter((r) => r.method !== "ALL" && r.path !== "*")
 
   it("a semente do projeto A existe, e o A enxerga o que é dele", async () => {
-    expect(await contagens()).toMatchObject({ perfis: 1, pedidos: 1, buscas_google: 1, marcas: 1, clones: 1, custos: 1, tarefas: 1 })
-    const marcas = await json<{ id: string }[]>(await comoA("/marcas"))
-    expect(marcas.map((m) => m.id)).toContain(DO_A.marca)
+    expect(await contagens()).toMatchObject({ perfis: 1, pedidos: 1, buscas_google: 1, custos: 1, tarefas: 1, ...(temCriacao ? { marcas: 1, clones: 1 } : {}) })
+    const pedidos = await json<{ id: string }[]>(await comoA("/pedidos"))
+    expect(pedidos.map((p) => p.id)).toContain(DO_A.pedido)
+    if (temCriacao) {
+      const marcas = await json<{ id: string }[]>(await comoA("/marcas"))
+      expect(marcas.map((m) => m.id)).toContain(DO_A.marca)
+    }
   })
 
   describe("núcleo", () => {
@@ -166,11 +175,13 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   describe.each([
     { area: "Pesquisa", prefixos: ["/pedidos", "/perfis", "/publicacoes", "/acompanhados", "/buscas-google", "/analises"] },
     { area: "Criação", prefixos: ["/marcas", "/materiais", "/clones"] },
-  ])("$area", ({ prefixos }) => {
+  ])("$area", ({ area, prefixos }) => {
     const dela = (caminho: string) => prefixos.some((p) => caminho === p || caminho.startsWith(`${p}/`))
 
-    it("nenhuma listagem do projeto B mostra algo do projeto A", async () => {
+    it("nenhuma listagem do projeto B mostra algo do projeto A", async (ctx) => {
       const listagens = rotas().filter((r) => r.method === "GET" && !r.path.includes(":") && dela(r.path) && !GLOBAIS.some((g) => g.test(r.path)))
+      // Área de módulo que não está instalado (o pacote base vem só com a Pesquisa): não há o que provar.
+      if (listagens.length === 0 && area === "Criação" && !temCriacao) return ctx.skip()
       expect(listagens.length).toBeGreaterThan(0)
       for (const r of listagens) {
         const resposta = await comoB(r.path)
@@ -182,9 +193,10 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
       }
     })
 
-    it("toda rota com :id, chamada no B com um id do A, é recusada e o A continua intacto", async () => {
+    it("toda rota com :id, chamada no B com um id do A, é recusada e o A continua intacto", async (ctx) => {
       const antes = await contagens()
       const porId = rotas().filter((r) => r.path.includes(":id") && dela(r.path) && !ARQUIVOS.some((a) => a.test(r.path)) && !GLOBAIS.some((g) => g.test(r.path)))
+      if (porId.length === 0 && area === "Criação" && !temCriacao) return ctx.skip()
       expect(porId.length).toBeGreaterThan(0)
       for (const r of porId) {
         const entidade = ENTIDADE_DA_ROTA[r.path.split("/")[1] ?? ""]
@@ -201,14 +213,16 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   })
 
   describe("referências entre projetos", () => {
-    it("um pedido ou uma busca do B não aceita marca do A", async () => {
+    it("um pedido ou uma busca do B não aceita marca do A", async (ctx) => {
+      if (!temCriacao) return ctx.skip()
       const pedido = await comoB("/pedidos", { method: "POST", body: JSON.stringify({ tipo: "palavra", termo: "botox", limite: 10, marcaId: DO_A.marca }) })
       expect(pedido.status).toBe(404)
       const busca = await comoB("/buscas-google", { method: "POST", body: JSON.stringify({ termo: "botox", pais: "br", resultados: 10, marcaId: DO_A.marca }) })
       expect(busca.status).toBe(404)
     })
 
-    it("um clone do B não junta a publicação do A com uma marca do B (nem o contrário)", async () => {
+    it("um clone do B não junta a publicação do A com uma marca do B (nem o contrário)", async (ctx) => {
+      if (!temCriacao) return ctx.skip()
       const marcaB = await json<{ id: string }>(await comoB("/marcas", { method: "POST", body: JSON.stringify({ nome: "Marca do B" }) }))
       expect(marcaB.id).toBeTruthy()
       const publicacaoDoA = await comoB("/clones", { method: "POST", body: JSON.stringify({ publicacaoId: DO_A.publicacao, marcaId: marcaB.id }) })
@@ -220,14 +234,14 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
     it("a mesma conta acompanhada no B é uma linha nova: o perfil do A não é movido nem reaproveitado", async () => {
       const resposta = await comoB("/analises", { method: "POST", body: JSON.stringify({ usuario: "conta_a", limite: 5, plataforma: "instagram" }) })
       expect(resposta.status).toBe(202)
-      const linhas = await db.select().from(schema.perfis).where(eq(schema.perfis.usuario, "conta_a"))
-      expect(linhas.map((l) => l.espacoId).sort()).toEqual([A, B].sort())
-      const doA = linhas.find((l) => l.espacoId === A)!
-      expect(doA.acompanhadoId).toBe(DO_A.acompanhado)
-      expect(linhas.find((l) => l.espacoId === B)!.acompanhadoId).not.toBe(DO_A.acompanhado)
+      const linhas = (await db.execute(sql`select espaco_id, acompanhado_id from perfis where usuario = 'conta_a'`)) as unknown as { espaco_id: string; acompanhado_id: string | null }[]
+      expect(linhas.map((l) => l.espaco_id).sort()).toEqual([A, B].sort())
+      expect(linhas.find((l) => l.espaco_id === A)!.acompanhado_id).toBe(DO_A.acompanhado)
+      expect(linhas.find((l) => l.espaco_id === B)!.acompanhado_id).not.toBe(DO_A.acompanhado)
     })
 
-    it("a mesma marca pode existir nos dois projetos (o nome é único só dentro do projeto)", async () => {
+    it("a mesma marca pode existir nos dois projetos (o nome é único só dentro do projeto)", async (ctx) => {
+      if (!temCriacao) return ctx.skip()
       const criada = await comoB("/marcas", { method: "POST", body: JSON.stringify({ nome: "Marca Secreta do A" }) })
       expect(criada.status).toBeLessThan(300)
       const marcasDoB = await json<{ nome: string }[]>(await comoB("/marcas"))

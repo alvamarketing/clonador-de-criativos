@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
+import { versaoDoNucleo } from "../../versao"
 import {
   caminhosDoInstalar,
   compararVersoes,
@@ -58,6 +59,11 @@ export function conferirModulo(raiz: string, id: string): Conferencia {
   for (const d of manifesto.depende) {
     if (instalados.has(d)) bom(t("cli.conferir.dependeOk", { dep: d }))
     else ruim(t("cli.conferir.dependeFalta", { dep: d }))
+  }
+  if (manifesto.nucleoMinimo) {
+    const nucleo = versaoDoNucleo(raiz)
+    if (nucleo && compararVersoes(nucleo, manifesto.nucleoMinimo) < 0) ruim(t("cli.conferir.nucleoAntigo", { minimo: manifesto.nucleoMinimo, nucleo }))
+    else bom(t("cli.conferir.nucleoOk", { minimo: manifesto.nucleoMinimo }))
   }
 
   const lista = lerLista(raiz, id)
@@ -122,6 +128,11 @@ export function planejarInstalacao(raiz: string, zip: Buffer): PlanoDeInstalacao
       if (!jaInstalados.has(d) && !ids.includes(d)) {
         throw new ErroDeInstalacao(t("cli.instalar.precisaDe", { id, dep: d }))
       }
+    }
+    // O módulo usa funções do núcleo que só existem a partir de certa versão: núcleo mais velho quebraria ao ligar.
+    const nucleo = versaoDoNucleo(raiz)
+    if (manifesto.nucleoMinimo && nucleo && compararVersoes(nucleo, manifesto.nucleoMinimo) < 0) {
+      throw new ErroDeInstalacao(t("cli.instalar.nucleoAntigo", { id, minimo: manifesto.nucleoMinimo, nucleo }))
     }
     const jaTem = jaInstalados.has(id) ? lerManifesto(raiz, id) : null
     if (jaTem && compararVersoes(manifesto.versao, jaTem.versao) < 0) {

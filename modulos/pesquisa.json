@@ -1,8 +1,9 @@
 {
   "id": "pesquisa",
   "nome": "Pesquisa",
-  "versao": "1.2.0",
+  "versao": "1.3.0",
   "depende": [],
+  "nucleoMinimo": "1.3.0",
   "descricao": "Espie concorrentes e perfis: anúncios da Meta Ad Library, concorrentes por site ou pela palavra no Google (com leitura das páginas e a síntese do que elas têm em comum) e perfis orgânicos do Instagram, TikTok, Facebook e YouTube, com leitura por IA, atualização automática e padrões do que funciona.",
   "base": true,
   "chaves": [

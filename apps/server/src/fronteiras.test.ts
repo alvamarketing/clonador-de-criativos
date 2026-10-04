@@ -21,7 +21,6 @@ const ARVORES = [
 const EXCECOES_DO_NUCLEO: Record<string, string> = {
   "modulos.integracao.test.ts": "testa o carregador com os módulos de verdade",
   "scripts/esquemas-todos.ts": "ferramenta de desenvolvimento que junta os esquemas de todos os módulos",
-  "isolamento.integracao.test.ts": "teste canário: semeia dados nas tabelas de todos os módulos para provar que um projeto não vê o outro",
 }
 
 const IMPORT = [

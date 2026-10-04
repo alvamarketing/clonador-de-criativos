@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import type { Hono } from "hono"
 import { registrarMensagens, type Mensagens } from "./i18n"
 import type { Handler } from "./queue"
+import { compararVersoes, versaoDoNucleo } from "./versao"
 
 /** O que um módulo entrega ao núcleo. Id, nome e versão vêm do manifesto (`modulos/<id>.json`, na raiz do projeto). */
 export interface ModuloServidor {
@@ -25,6 +26,8 @@ export interface Manifesto {
   /** Módulos que precisam estar instalados antes deste. */
   depende: string[]
   descricao: string
+  /** Versão mínima do núcleo em que o módulo funciona (a do package.json da raiz). */
+  nucleoMinimo?: string
 }
 
 export interface ModuloCarregado extends ModuloServidor, Manifesto {}
@@ -44,7 +47,7 @@ async function lerManifesto(id: string): Promise<Manifesto> {
   }
   const m = JSON.parse(bruto) as Partial<Manifesto>
   if (m.id !== id || !m.nome || !m.versao) throw new ErroDeModulo(`O manifesto modulos/${id}.json está incompleto (precisa de id, nome e versao).`)
-  return { id, nome: m.nome, versao: m.versao, depende: m.depende ?? [], descricao: m.descricao ?? "" }
+  return { id, nome: m.nome, versao: m.versao, depende: m.depende ?? [], descricao: m.descricao ?? "", nucleoMinimo: m.nucleoMinimo }
 }
 
 /** Põe cada módulo depois dos que ele precisa. Dependência que não está instalada é erro com instrução clara. */
@@ -81,6 +84,11 @@ export async function carregarModulos(somente?: string[]): Promise<ModuloCarrega
   const carregados: ModuloCarregado[] = []
   for (const id of ids) {
     const manifesto = await lerManifesto(id)
+    // Antes de importar o código do módulo: núcleo mais velho que o exigido quebraria no import, com um erro difícil de entender.
+    const nucleo = versaoDoNucleo(RAIZ)
+    if (manifesto.nucleoMinimo && nucleo && compararVersoes(nucleo, manifesto.nucleoMinimo) < 0) {
+      throw new ErroDeModulo(`O módulo "${id}" precisa do núcleo ${manifesto.nucleoMinimo} ou mais novo, e este projeto tem o ${nucleo}. Instale o pacote base novo (versão ${manifesto.nucleoMinimo} ou mais nova) antes.`)
+    }
     const corpo = ((await import(`./modulos/${id}/index`)) as { modulo: ModuloServidor }).modulo
     if (corpo.mensagens) registrarMensagens(corpo.mensagens)
     carregados.push({ ...manifesto, ...corpo })

@@ -3,7 +3,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { IDIOMAS, type Idioma } from "../../i18n"
+import { compararVersoes } from "../../versao"
 import { t } from "./mensagens"
+
+export { compararVersoes }
 
 /** Raiz do projeto: apps/server/src/scripts/modulo/ fica cinco pastas abaixo dela. */
 export const RAIZ_PADRAO = fileURLToPath(new URL("../../../../../", import.meta.url))
@@ -17,6 +20,8 @@ export interface ManifestoDoModulo {
   descricao: string
   /** Entra no pacote base (o app que já vem com este módulo). */
   base?: boolean
+  /** Versão mínima do núcleo (a do package.json da raiz) em que este módulo funciona. Sem ela, vale qualquer núcleo. */
+  nucleoMinimo?: string
   /** Chaves que o módulo usa, em palavras: "OpenRouter", "Apify". */
   chaves?: string[]
   /** Telas que aparecem no menu depois de instalar. */
@@ -136,6 +141,7 @@ export function interpretarManifesto(texto: string, idEsperado: string): Manifes
     throw new Error(t("cli.manifesto.incompleto", { id: idEsperado }))
   }
   if (!/^\d+\.\d+\.\d+$/.test(m.versao)) throw new Error(t("cli.manifesto.versao", { versao: m.versao, id: idEsperado }))
+  if (m.nucleoMinimo !== undefined && !/^\d+\.\d+\.\d+$/.test(m.nucleoMinimo)) throw new Error(t("cli.manifesto.nucleoMinimo", { versao: String(m.nucleoMinimo), id: idEsperado }))
   return { ...m, id: idEsperado, nome: m.nome, versao: m.versao, depende: m.depende ?? [], descricao: m.descricao ?? "" }
 }
 
@@ -157,10 +163,3 @@ export function impressoes(raiz: string, caminhos: string[]): ArquivoDoModulo[] 
   })
 }
 
-/** Compara versões "1.2.3". Devolve negativo, zero ou positivo. */
-export function compararVersoes(a: string, b: string): number {
-  const pa = a.split(".").map(Number)
-  const pb = b.split(".").map(Number)
-  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0)
-  return 0
-}

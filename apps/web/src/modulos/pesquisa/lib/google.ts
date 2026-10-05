@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n"
 import type { Provedor } from "@/lib/types"
 import type { ComEtiquetas } from "./types"
 
@@ -17,6 +18,8 @@ export type TipoDePagina =
 export type StatusLeituraPagina = "nao_lida" | "varrendo" | "varrida" | "na_fila" | "lendo" | "lida" | "falhou"
 export type StatusBusca = "buscando" | "buscado" | "falhou"
 export type StatusSintese = "nenhuma" | "gerando" | "pronta" | "falhou"
+/** O modelo de página tem o próprio estado, separado da síntese. */
+export type StatusModelo = "nenhum" | "gerando" | "pronto" | "falhou"
 export type Confianca = "alta" | "media" | "baixa"
 
 export const RESULTADOS = [10, 20, 30, 40, 50] as const
@@ -56,6 +59,10 @@ export interface EstimativaLeitura {
 /** O custo da varredura tem a forma da estimativa de leitura, sem as linhas de IA (a varredura só abre as páginas). */
 export type EstimativaVarredura = Pick<EstimativaLeitura, "paginas" | "coletaUsd" | "totalUsd" | "hojeUsd" | "orcamentoUsdDia" | "chaves">
 
+/** O custo de gerar o modelo de página ou de reler com a leitura nova: só o modelo de IA entra na conta, sem Apify. Em `paginas`, as que entram na conta. */
+export type EstimativaModelo = Pick<EstimativaLeitura, "paginas" | "totalUsd" | "hojeUsd" | "orcamentoUsdDia" | "chaves">
+export type EstimativaReleitura = EstimativaModelo
+
 export interface NovaBusca {
   termo: string
   pais: string
@@ -74,6 +81,7 @@ export interface BuscaResumo extends ComEtiquetas {
   status: StatusBusca
   erro: string | null
   sinteseStatus: StatusSintese
+  modeloStatus: StatusModelo
   estimativaUsd: number | null
   marcaNome: string | null
   tiraRuido: boolean
@@ -83,6 +91,14 @@ export interface BuscaResumo extends ComEtiquetas {
   lidas: number
   lendo: number
   varrendo: number
+}
+
+/** Uma parte da página, na ordem em que aparece. `exemplo` é uma frase curta copiada da própria página. */
+export interface SecaoDaLeitura {
+  funcao: string
+  titulo: string
+  resumo: string
+  exemplo: string
 }
 
 export interface DescricaoPagina {
@@ -98,6 +114,13 @@ export interface DescricaoPagina {
   urgencia: string
   tomDeVoz: string
   incerto: string[]
+  /** A leitura nova (v2) acrescenta estes campos. Página lida na leitura antiga não os traz. */
+  secoes?: SecaoDaLeitura[]
+  titulosPrincipais?: string[]
+  perguntasFrequentes?: { pergunta: string; resposta: string }[]
+  bonus?: string[]
+  ancoraDePreco?: string
+  leituraVersao?: number
 }
 
 export interface LinksDaPagina {
@@ -159,6 +182,43 @@ export interface SinteseGoogle {
   ressalvas: string[]
 }
 
+/** O que cada seção de uma página faz. Valor que a tela não conhece vale "outro". */
+export const FUNCOES_DO_ROTEIRO = ["gancho", "problema", "solucao", "mecanismo", "prova", "autoridade", "oferta", "bonus", "garantia", "perguntas", "urgencia", "chamada", "outro"] as const
+export type FuncaoDoRoteiro = (typeof FUNCOES_DO_ROTEIRO)[number]
+
+/** Quem é cada número citado no modelo ou na síntese. */
+export interface PaginaCitada {
+  indice: number
+  posicao: number
+  dominio: string
+  url: string
+}
+
+export interface SecaoDoRoteiro {
+  ordem: number
+  funcao: string
+  titulo: string
+  oQueFaz: string
+  porQue: string
+  /** Quais páginas (pelo número citado) sustentam esta seção. */
+  paginas: number[]
+  /** Frases que constam nas páginas citadas: referência, nunca para copiar. */
+  exemplos: { texto: string; pagina: number }[]
+}
+
+/** O roteiro de uma página nova, montado com o que as páginas lidas têm em comum. */
+export interface ModeloDePagina {
+  modelo: string
+  geradaEm: string
+  paginasLidas: number
+  paginas: PaginaCitada[]
+  roteiro: SecaoDoRoteiro[]
+  angulos: AchadoDaSintese[]
+  frasesDeReferencia: { texto: string; pagina: number; funcao: string }[]
+  diferenciais: AchadoDaSintese[]
+  ressalvas: string[]
+}
+
 export interface AnuncioPagoGoogle {
   posicao: number
   titulo: string
@@ -190,8 +250,12 @@ export interface BuscaDetalhe {
     sinteseStatus: StatusSintese
     sintese: SinteseGoogle | null
     sinteseErro: string | null
+    modeloStatus: StatusModelo
+    modeloErro: string | null
     criadoEm: string
   }
+  /** O modelo de página, ou nulo enquanto não foi gerado. Fica fora de `busca`, no mesmo nível de `paginas`. */
+  modelo: ModeloDePagina | null
   paginas: PaginaDaBusca[]
   padroes: Record<string, ContagemDePadrao[]>
   progresso: { buscando: boolean; classificando: boolean; lendo: number; lidas: number; falhas: number; gerandoSintese: boolean }
@@ -204,10 +268,20 @@ export const estaVarrendo = (p: Pick<PaginaDaBusca, "statusLeitura">) => p.statu
 export const podeMarcarParaLer = (p: Pick<PaginaDaBusca, "statusLeitura">) =>
   p.statusLeitura === "nao_lida" || p.statusLeitura === "varrida" || p.statusLeitura === "falhou"
 
-/** A busca está andando: busca no Google, classificação, varredura ou leitura de páginas, ou síntese. */
-export function buscaEmAndamento(d: Pick<BuscaDetalhe, "progresso" | "paginas">): boolean {
+/** A busca está andando: busca no Google, classificação, varredura ou leitura de páginas, síntese ou modelo de página. */
+export function buscaEmAndamento(d: Pick<BuscaDetalhe, "progresso" | "paginas"> & { busca: Pick<BuscaDetalhe["busca"], "modeloStatus"> }): boolean {
   const p = d.progresso
-  return p.buscando || p.classificando || p.lendo > 0 || p.gerandoSintese || d.paginas.some(estaVarrendo)
+  return p.buscando || p.classificando || p.lendo > 0 || p.gerandoSintese || d.busca.modeloStatus === "gerando" || d.paginas.some(estaVarrendo)
+}
+
+/** O modelo cita as páginas no texto como [3]. Na tela, a página tem o número que o Google deu (#4), o mesmo da lista: troca. */
+export function comCitacoes(texto: string, paginas: { indice: number; posicao: number }[]): string {
+  return texto
+    .replace(/\[A(\d+)\]/g, (_, n: string) => `(${t("pesquisa.google.sintese.anuncioN", { n: Number(n) }).toLowerCase()})`)
+    .replace(/\[(\d+)\]/g, (inteiro, n: string) => {
+      const p = paginas.find((x) => x.indice === Number(n))
+      return p ? `(#${p.posicao})` : inteiro
+    })
 }
 
 /** O endereço vem de terceiros: só http e https viram link. */

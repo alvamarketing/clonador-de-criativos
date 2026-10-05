@@ -5,11 +5,13 @@ import type {
   BuscaResumo,
   EstimativaBusca,
   EstimativaLeitura,
+  EstimativaModelo,
+  EstimativaReleitura,
   EstimativaVarredura,
   NovaBusca,
 } from "./google"
 
-/** Busca por palavra no Google. Criar a busca, varrer as páginas e mandar ler são os momentos que autorizam gasto: a tela mostra a estimativa antes de cada um. */
+/** Busca por palavra no Google. Criar a busca, varrer, ler, reler e gerar o modelo de página são os momentos que autorizam gasto: a tela mostra a estimativa antes de cada um. */
 export const apiGoogle = {
   estimarBusca: (resultados: number, comAnuncios: boolean) =>
     servidor<EstimativaBusca>(
@@ -44,6 +46,23 @@ export const apiGoogle = {
   /** Abre as páginas relevantes e acha checkout, WhatsApp e preço, sem IA. Sem `paginaIds`, varre todas as que ainda não foram varridas nem lidas. */
   varrerPaginas: (id: string, paginaIds?: string[]) =>
     servidor<{ paginas: number; tetoUsd: number }>(`/buscas-google/${id}/varrer`, {
+      method: "POST",
+      body: JSON.stringify(paginaIds ? { paginaIds } : {}),
+    }),
+
+  estimarModelo: (id: string) =>
+    servidor<EstimativaModelo>(`/buscas-google/${id}/estimativa-modelo`),
+
+  estimarReleitura: (id: string) =>
+    servidor<EstimativaReleitura>(`/buscas-google/${id}/estimativa-releitura`),
+
+  /** Gera o modelo de página com as páginas lidas. Gasta o custo do modelo forte, de novo a cada vez. */
+  gerarModelo: (id: string) =>
+    servidor<{ ok: true }>(`/buscas-google/${id}/modelo`, { method: "POST" }),
+
+  /** Relê, com a leitura nova, o texto já guardado das páginas lidas na antiga. Sem `paginaIds`, relê todas as que ainda não têm as seções. Não coleta nada de novo. */
+  reler: (id: string, paginaIds?: string[]) =>
+    servidor<{ paginas: number }>(`/buscas-google/${id}/reler`, {
       method: "POST",
       body: JSON.stringify(paginaIds ? { paginaIds } : {}),
     }),

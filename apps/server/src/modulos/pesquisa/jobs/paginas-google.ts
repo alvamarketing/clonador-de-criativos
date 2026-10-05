@@ -8,7 +8,7 @@ import { gerarJson } from "../../../providers/openrouter"
 import { enfileirar, ErroTemporario, type Tarefa } from "../../../queue"
 import { obterSegredo } from "../../../segredos"
 import { chaveDaUrl, estimarVarredura, extrairLinks, extrairPrecos, recortarTexto, temSinalDeCompra, USD } from "../google"
-import type { StatusLeituraPagina } from "../google-tipos"
+import type { DescricaoPagina, StatusLeituraPagina } from "../google-tipos"
 import { interpretarDescricaoPagina, montarPromptDaPagina } from "../pagina-leitura"
 import { PERGUNTAS_DA_PAGINA } from "../perguntas-pagina"
 import { iniciarLeituraDePaginas } from "../providers/apify-google"
@@ -162,18 +162,32 @@ async function executarVarredura(tarefa: Tarefa, carga: CargaLeitura) {
   }
 }
 
+/** A tarefa que descreve uma página. A releitura (`reler`) leva também a leitura que a página tinha, para não perdê-la se falhar. */
+interface CargaDescricao {
+  paginaId?: string
+  reler?: boolean
+  leituraAnterior?: DescricaoPagina | null
+}
+
 /**
  * Descreve a página pelo modelo e, com o Jev, responde as perguntas fixas sobre ela. Os dois passos são seguros para repetir:
  * se a tarefa cair no meio, o que já foi pago não é pago de novo.
+ *
+ * Na releitura (`reler`) a leitura da página foi zerada e o texto guardado vale: só o modelo de leitura é chamado, nunca o Apify
+ * nem o Jev, e o fim da leitura não dispara a síntese (a pessoa não pediu uma nova). Se a releitura esgota as tentativas, a página
+ * volta a `lida` com a leitura de antes e o motivo vai para `erro`, em vez de ficar `falhou` sem leitura nenhuma.
  */
 export async function descreverPaginaGoogle(tarefa: Tarefa) {
-  const { paginaId } = tarefa.carga as { paginaId?: string }
+  const carga = tarefa.carga as CargaDescricao
+  const { paginaId } = carga
   if (!paginaId) throw new Error(t("pesquisa.google.semPaginaId"))
   const [pagina] = await db.select().from(paginasGoogle).where(eq(paginasGoogle.id, paginaId))
   if (!pagina) throw new Error(t("pesquisa.google.paginaNaoEncontrada"))
   if (pagina.statusLeitura === "lida") return
   if (!pagina.texto) throw new Error(t("pesquisa.google.paginaSemTexto"))
 
+  const releitura = carga.reler === true
+  let novaLeituraGravada = false
   try {
     let leitura = pagina.leitura
     if (!leitura) {
@@ -185,9 +199,10 @@ export async function descreverPaginaGoogle(tarefa: Tarefa) {
       if (!interpretada.ok) throw new ErroTemporario(interpretada.erro)
       leitura = interpretada.descricao
       await db.update(paginasGoogle).set({ leitura }).where(eq(paginasGoogle.id, pagina.id))
+      novaLeituraGravada = true
     }
 
-    if (!pagina.classificacao && (await obterSegredo("jev"))) {
+    if (!releitura && !pagina.classificacao && (await obterSegredo("jev"))) {
       // O Jev recebe a descrição e o texto, nunca a posição no Google.
       const r = await chamarJev({ descricao: leitura, texto_da_pagina: recortarTexto(pagina.texto, 12_000) }, PERGUNTAS_DA_PAGINA)
       const labels: Record<string, { valor: string; confianca: number }> = {}
@@ -212,21 +227,29 @@ export async function descreverPaginaGoogle(tarefa: Tarefa) {
   } catch (e) {
     const ultimaTentativa = e instanceof ErroTemporario ? e.contaTentativa && tarefa.tentativas >= tarefa.maxTentativas : true
     if (ultimaTentativa) {
-      await marcarFalha([pagina.id], e instanceof Error ? e.message : t("pesquisa.google.leituraFalhou"))
-      await verificarFimDaLeitura(pagina.buscaId)
+      const motivo = e instanceof Error ? e.message : t("pesquisa.google.leituraFalhou")
+      // Só se devolve a leitura de antes quando nenhuma leitura nova existe (nem desta tentativa, nem de uma anterior que caiu no fim).
+      if (releitura && carga.leituraAnterior && !novaLeituraGravada && !pagina.leitura) {
+        await db.update(paginasGoogle).set({ leitura: carga.leituraAnterior, statusLeitura: "lida", erro: t("pesquisa.google.releituraFalhou", { motivo }) }).where(eq(paginasGoogle.id, pagina.id))
+      } else {
+        await marcarFalha([pagina.id], motivo)
+      }
+      await verificarFimDaLeitura(pagina.buscaId, { sintetizar: !releitura })
     }
     throw e
   }
 
   await db.update(paginasGoogle).set({ statusLeitura: "lida", erro: null }).where(eq(paginasGoogle.id, pagina.id))
-  await verificarFimDaLeitura(pagina.buscaId)
+  await verificarFimDaLeitura(pagina.buscaId, { sintetizar: !releitura })
 }
 
 /**
  * Quando nenhuma página está mais esperando nem sendo lida, a síntese começa (uma vez só).
  * A síntese precisa de ao menos duas páginas lidas: com uma só, não há o que comparar.
+ * `sintetizar: false` é o fim de uma releitura: reler não é pedir uma síntese nova, e quem quiser a refaz pelo botão.
  */
-export async function verificarFimDaLeitura(buscaId: string) {
+export async function verificarFimDaLeitura(buscaId: string, { sintetizar = true }: { sintetizar?: boolean } = {}) {
+  if (!sintetizar) return
   const paginas = await db.select({ status: paginasGoogle.statusLeitura }).from(paginasGoogle).where(eq(paginasGoogle.buscaId, buscaId))
   if (paginas.some((p) => p.status === "na_fila" || p.status === "lendo")) return
   const lidas = paginas.filter((p) => p.status === "lida").length

@@ -334,6 +334,101 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
     })
   })
 
+  describe("releitura e Modelo de página", () => {
+    const OUTRA_PAGINA_DO_A = "a0000000-0000-4000-8000-0000000000c1"
+    const BUSCA_DO_B = "bbbbbbbb-0000-4000-8000-0000000000c1"
+    const PAGINAS_DO_B = ["bbbbbbbb-0000-4000-8000-0000000000c2", "bbbbbbbb-0000-4000-8000-0000000000c3", "bbbbbbbb-0000-4000-8000-0000000000c4"]
+    const LEITURA_DO_A = JSON.stringify({ idioma: "pt", resumo: "leitura secreta do A", estrutura: ["promessa"] })
+    const TEXTO_DO_A = `texto secreto do A ${"x".repeat(250)}`
+    const ROTAS_DE_ESCRITA: [string, string, unknown][] = [
+      ["POST", "reler", {}],
+      ["POST", "reler", { paginaIds: [DO_A.pagina, OUTRA_PAGINA_DO_A] }],
+      ["POST", "modelo", undefined],
+    ]
+    /** Tudo o que as rotas novas poderiam mudar numa busca e nas páginas dela. */
+    const estadoDoA = async () =>
+      (await db.execute(sql`
+        select b.modelo_status, b.modelo, b.modelo_erro, p.id, p.status_leitura, p.leitura, p.texto, p.erro
+        from buscas_google b join paginas_google p on p.busca_id = b.id where b.id = ${DO_A.busca} order by p.id`)) as unknown as Record<string, unknown>[]
+    const tarefasDaLeituraFunda = async () =>
+      (await db.execute(sql`select tipo, espaco_id, carga from tarefas where tipo in ('descrever_pagina_google', 'gerar_modelo_google') order by criado_em`)) as unknown as { tipo: string; espaco_id: string; carga: { paginaId?: string; buscaId?: string } }[]
+
+    /** O A com duas páginas lidas (texto e leitura guardados): se uma rota vazasse, haveria o que reler e o que gerar. */
+    beforeAll(async () => {
+      await db.execute(sql`update paginas_google set status_leitura = 'lida', texto = ${TEXTO_DO_A}, leitura = ${LEITURA_DO_A}::jsonb where id = ${DO_A.pagina}`)
+      await db.execute(sql`insert into paginas_google (id, busca_id, posicao, url, dominio, status_leitura, texto, leitura) values (${OUTRA_PAGINA_DO_A}, ${DO_A.busca}, 2, 'https://secreto-do-a-2.com/', 'secreto-do-a-2.com', 'lida', ${TEXTO_DO_A}, ${LEITURA_DO_A}::jsonb)`)
+    })
+    afterAll(async () => {
+      await db.execute(sql`delete from tarefas where tipo in ('descrever_pagina_google', 'gerar_modelo_google')`)
+      await db.execute(sql`delete from paginas_google where id = ${OUTRA_PAGINA_DO_A}`)
+      await db.execute(sql`update paginas_google set status_leitura = 'nao_lida', texto = null, leitura = null where id = ${DO_A.pagina}`)
+      await db.execute(sql`update buscas_google set modelo_status = 'nenhum', modelo = null, modelo_erro = null where id = ${DO_A.busca}`)
+    })
+
+    it("as estimativas, a releitura e o Modelo de uma busca do A, vistos do B, respondem 404; nada é enfileirado e o A não muda", async () => {
+      const antes = JSON.stringify(await estadoDoA())
+      const contagensAntes = await contagens()
+      for (const final of ["estimativa-releitura", "estimativa-modelo"]) {
+        expect((await comoB(`/buscas-google/${DO_A.busca}/${final}`)).status, `GET ${final}`).toBe(404)
+      }
+      for (const [metodo, final, corpo] of ROTAS_DE_ESCRITA) {
+        const r = await comoB(`/buscas-google/${DO_A.busca}/${final}`, { method: metodo, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
+        expect(r.status, `${metodo} ${final}`).toBe(404)
+      }
+      expect(await tarefasDaLeituraFunda()).toEqual([])
+      expect(JSON.stringify(await estadoDoA())).toBe(antes)
+      expect(await contagens()).toEqual(contagensAntes)
+      // e o dono enxerga o que é dele: as duas páginas lidas
+      expect(await json(await comoA(`/buscas-google/${DO_A.busca}/estimativa-releitura`))).toMatchObject({ paginas: 2 })
+      expect(await json(await comoA(`/buscas-google/${DO_A.busca}/estimativa-modelo`))).toMatchObject({ paginas: 2, modeloUsd: 0.06 })
+    })
+
+    it("o B não relê página do A pelo id, e cada projeto conta, relê e gera só com as páginas da própria busca", async () => {
+      await db.execute(sql`insert into buscas_google (id, espaco_id, termo, pais, idioma, resultados, status) values (${BUSCA_DO_B}, ${B}, 'busca do B', 'br', 'pt', 10, 'buscado')`)
+      for (const [i, pagina] of PAGINAS_DO_B.entries()) {
+        await db.execute(sql`insert into paginas_google (id, busca_id, posicao, url, dominio, status_leitura, texto, leitura) values (${pagina}, ${BUSCA_DO_B}, ${i + 1}, ${`https://pagina-${i}-do-b.com/`}, ${`pagina-${i}-do-b.com`}, 'lida', ${"texto do B ".repeat(30)}, ${JSON.stringify({ idioma: "pt", resumo: "leitura do B", estrutura: [] })}::jsonb)`)
+      }
+      try {
+        const antes = JSON.stringify(await estadoDoA())
+        // o id da página do A, numa busca do B, não vale nada: nenhuma página do B é pedida, então não há o que reler
+        const intruso = await comoB(`/buscas-google/${BUSCA_DO_B}/reler`, { method: "POST", body: JSON.stringify({ paginaIds: [DO_A.pagina, OUTRA_PAGINA_DO_A] }) })
+        expect(intruso.status).toBe(400)
+        expect(JSON.stringify(await estadoDoA())).toBe(antes)
+        expect(await tarefasDaLeituraFunda()).toEqual([])
+
+        // cada um conta só as próprias páginas (o A tem 2, o B tem 3)
+        expect(await json(await comoB(`/buscas-google/${BUSCA_DO_B}/estimativa-releitura`))).toMatchObject({ paginas: 3 })
+        expect(await json(await comoB(`/buscas-google/${BUSCA_DO_B}/estimativa-modelo`))).toMatchObject({ paginas: 3 })
+        expect(await json(await comoA(`/buscas-google/${DO_A.busca}/estimativa-releitura`))).toMatchObject({ paginas: 2 })
+
+        // a releitura e o Modelo do B enfileiram tarefas do projeto B, só com ids do B
+        // (o Modelo primeiro: ao reler, as páginas deixam de estar lidas até a releitura terminar)
+        const modelo = await comoB(`/buscas-google/${BUSCA_DO_B}/modelo`, { method: "POST" })
+        expect(modelo.status).toBe(202)
+        const releitura = await comoB(`/buscas-google/${BUSCA_DO_B}/reler`, { method: "POST", body: JSON.stringify({}) })
+        expect(releitura.status).toBe(202)
+        expect(await json(releitura)).toMatchObject({ paginas: 3 })
+        const tarefas = await tarefasDaLeituraFunda()
+        expect(tarefas.every((t) => t.espaco_id === B)).toBe(true)
+        expect(tarefas.filter((t) => t.tipo === "descrever_pagina_google").map((t) => t.carga.paginaId).sort()).toEqual([...PAGINAS_DO_B].sort())
+        expect(tarefas.filter((t) => t.tipo === "gerar_modelo_google").map((t) => t.carga.buscaId)).toEqual([BUSCA_DO_B])
+
+        // o A segue exatamente como estava, e o estado do Modelo aparece só na lista de cada dono
+        expect(JSON.stringify(await estadoDoA())).toBe(antes)
+        const listaB = await json<{ id: string; modeloStatus: string }[]>(await comoB("/buscas-google"))
+        expect(listaB.map((b) => [b.id, b.modeloStatus])).toEqual([[BUSCA_DO_B, "gerando"]])
+        const listaA = await json<{ id: string; modeloStatus: string }[]>(await comoA("/buscas-google"))
+        expect(listaA.find((b) => b.id === DO_A.busca)).toMatchObject({ modeloStatus: "nenhum" })
+        // e o detalhe do B traz o estado do Modelo dele, que o A nunca vê
+        expect((await json<{ busca: { modeloStatus: string }; modelo: unknown }>(await comoB(`/buscas-google/${BUSCA_DO_B}`)))).toMatchObject({ busca: { modeloStatus: "gerando" }, modelo: null })
+        expect((await comoA(`/buscas-google/${BUSCA_DO_B}`)).status).toBe(404)
+      } finally {
+        await db.execute(sql`delete from tarefas where tipo in ('descrever_pagina_google', 'gerar_modelo_google')`)
+        await db.execute(sql`delete from buscas_google where id = ${BUSCA_DO_B}`)
+      }
+    })
+  })
+
   describe("referências entre projetos", () => {
     it("um pedido ou uma busca do B não aceita marca do A", async (ctx) => {
       if (!temCriacao) return ctx.skip()

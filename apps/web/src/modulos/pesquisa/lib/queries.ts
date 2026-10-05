@@ -55,17 +55,17 @@ export function useAcompanhado(id: string | undefined) {
   })
 }
 
-/** Lista de buscas no Google, só as de uma pessoa ou negócio quando há `etiqueta`. Enquanto alguma ainda busca, lê ou escreve a síntese, olha de novo a cada 4 segundos. */
+/** Lista de buscas no Google, só as de uma pessoa ou negócio quando há `etiqueta`. Enquanto alguma ainda busca, lê, escreve a síntese ou gera o modelo de página, olha de novo a cada 4 segundos. */
 export function useBuscasGoogle(etiqueta?: string) {
   return useQuery({
     queryKey: chaveComEtiqueta(["buscas-google"], etiqueta),
     queryFn: () => apiGoogle.listarBuscas(etiqueta),
     refetchInterval: (q) =>
-      q.state.data?.some((b) => b.status === "buscando" || b.lendo > 0 || b.varrendo > 0 || b.sinteseStatus === "gerando") ? 4000 : false,
+      q.state.data?.some((b) => b.status === "buscando" || b.lendo > 0 || b.varrendo > 0 || b.sinteseStatus === "gerando" || b.modeloStatus === "gerando") ? 4000 : false,
   })
 }
 
-/** Uma busca com as páginas e a síntese. Atualiza sozinha enquanto algo anda. */
+/** Uma busca com as páginas, a síntese e o modelo de página. Atualiza sozinha enquanto algo anda. */
 export function useBuscaGoogle(id: string | undefined) {
   return useQuery({
     queryKey: ["busca-google", id],
@@ -89,10 +89,37 @@ export function useEstimativaVarredura(id: string, habilitada: boolean) {
   })
 }
 
-/** O que a varredura muda: o estado das páginas, a lista de buscas e os dois custos (a leitura funda deixa de cobrar a coleta das páginas varridas). */
+/**
+ * O custo de gerar o modelo de página. `habilitada` fica falsa quando não dá para gerar (poucas páginas lidas, ou algo andando).
+ * Mantém o valor anterior enquanto o novo chega, como a varredura.
+ */
+export function useEstimativaModelo(id: string, habilitada: boolean) {
+  return useQuery({
+    queryKey: ["estimativa-modelo", id],
+    queryFn: () => apiGoogle.estimarModelo(id),
+    enabled: habilitada,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+}
+
+/** O custo de reler, com a leitura nova, as páginas lidas na antiga. `habilitada` fica falsa quando não há o que reler. */
+export function useEstimativaReleitura(id: string, habilitada: boolean) {
+  return useQuery({
+    queryKey: ["estimativa-releitura", id],
+    queryFn: () => apiGoogle.estimarReleitura(id),
+    enabled: habilitada,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+}
+
+/** O que um trabalho da busca muda: o estado das páginas e do modelo, a lista de buscas e todos os custos (o que se gastou entra na conta do dia). */
 function atualizarTelasDaBusca(cliente: QueryClient, id: string) {
   return Promise.all(
-    [["busca-google", id], ["buscas-google"], ["estimativa-varredura", id], ["estimativa-leitura", id]].map((queryKey) => cliente.invalidateQueries({ queryKey }))
+    [["busca-google", id], ["buscas-google"], ["estimativa-varredura", id], ["estimativa-leitura", id], ["estimativa-releitura", id], ["estimativa-modelo", id]].map((queryKey) =>
+      cliente.invalidateQueries({ queryKey })
+    )
   )
 }
 
@@ -108,14 +135,35 @@ export function useVarrerPaginas(id: string) {
   })
 }
 
-/** Quando a última página deixa de estar "varrendo", refaz os custos e a lista de buscas: o que a varredura pagou já não entra na leitura funda. */
-export function useAoTerminarVarredura(id: string, varrendo: number) {
+/** Manda reler as páginas lidas na leitura antiga. As páginas passam a "lendo": a mutação só sai de "pendente" quando a tela já as mostra assim. */
+export function useReler(id: string) {
+  const cliente = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiGoogle.reler(id),
+    onSuccess: () => atualizarTelasDaBusca(cliente, id),
+  })
+}
+
+/** Manda gerar o modelo de página. Fica "pendente" até a tela já saber que o modelo está sendo gerado, pelo mesmo motivo da varredura. */
+export function useGerarModelo(id: string) {
+  const cliente = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiGoogle.gerarModelo(id),
+    onSuccess: () => atualizarTelasDaBusca(cliente, id),
+  })
+}
+
+/**
+ * Quando um trabalho da busca acaba (a contagem do que anda cai a zero), refaz a lista de buscas e os custos:
+ * o que ele gastou já conta no limite do dia, e o que ele fez muda o que ainda dá para fazer.
+ */
+export function useAoTerminar(id: string, emAndamento: number) {
   const cliente = useQueryClient()
   const antes = useRef(0)
   useEffect(() => {
-    if (antes.current > 0 && varrendo === 0) void atualizarTelasDaBusca(cliente, id)
-    antes.current = varrendo
-  }, [cliente, id, varrendo])
+    if (antes.current > 0 && emAndamento === 0) void atualizarTelasDaBusca(cliente, id)
+    antes.current = emAndamento
+  }, [cliente, id, emAndamento])
 }
 
 /**

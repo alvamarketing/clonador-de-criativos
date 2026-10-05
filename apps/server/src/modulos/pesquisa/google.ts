@@ -52,6 +52,10 @@ export const PAGINAS_ESCOLHIDAS_PADRAO = 10
  * (Apify US$ 0,0025 por página, modelo US$ 0,0016, Jev US$ 0,00013, síntese US$ 0,043) e arredondados para cima. Servem para a
  * estimativa à vista; o gasto real entra em Custos quando a coleta termina.
  *
+ * A leitura v2 (seções, perguntas, bônus e frases copiadas) devolve bem mais texto que a v1: `descricaoDePagina` subiu de 0,002 para
+ * 0,004 e o Modelo de página (`modelo`, uma chamada ao modelo forte sobre as descrições das páginas lidas) começou em 0,06. Os dois
+ * são PALPITES arredondados para cima, de 5 de outubro de 2026, a corrigir com o gasto real do primeiro teste.
+ *
  * A coleta de página é cobrada por uso do navegador, não por página: 12 páginas custaram US$ 0,0025 cada (4 de outubro de 2026), mas a
  * primeira varredura real, de 5 páginas (uma delas pesada, de 19 mil caracteres, e uma que não abriu), custou US$ 0,0367 (US$ 0,0073
  * cada). A estimativa usa US$ 0,008 por página para não ficar abaixo do que se paga.
@@ -61,9 +65,10 @@ export const USD = {
   paginaDeResultados: 0.0045,
   anunciosPagosPorPagina: 0.0065,
   leituraDePagina: 0.008,
-  descricaoDePagina: 0.002,
+  descricaoDePagina: 0.004,
   classificacaoDePagina: 0.00015,
   sintese: 0.045,
+  modelo: 0.06,
 } as const
 
 const arredonda = (n: number) => Math.round(n * 10_000) / 10_000
@@ -92,6 +97,21 @@ export function estimarLeituraDePaginas(paginas: number, comSintese = true, jaAb
 export function estimarVarredura(paginas: number) {
   const coletaUsd = arredonda(paginas * USD.leituraDePagina)
   return { coletaUsd, totalUsd: coletaUsd }
+}
+
+/** A releitura usa o texto que já está guardado: só paga o modelo de leitura. Sem Apify, sem Jev, sem síntese e sem Modelo. */
+export function estimarReleitura(paginas: number) {
+  const leituraUsd = arredonda(paginas * USD.descricaoDePagina)
+  return { leituraUsd, totalUsd: leituraUsd }
+}
+
+/** O Modelo de página precisa de ao menos 2 páginas lidas: com uma só, não há o que comparar. */
+export const PAGINAS_MINIMAS_DO_MODELO = 2
+
+/** Uma chamada ao modelo forte, de preço fixo (palpite, ver `USD`). Sem páginas suficientes não há o que gerar, então não custa nada. */
+export function estimarModelo(paginasLidas: number) {
+  const modeloUsd = paginasLidas >= PAGINAS_MINIMAS_DO_MODELO ? USD.modelo : 0
+  return { modeloUsd, totalUsd: modeloUsd }
 }
 
 /** Palavra de busca limpa: sem espaços sobrando e com no máximo 32 palavras (o limite do Google). */
@@ -315,6 +335,19 @@ export function paginasAVarrer(paginas: { id: string; tipo: TipoDePagina | null;
   const pedidas = paginaIds ? new Set(paginaIds) : null
   return paginas
     .filter((p) => (p.tipo === null || !TIPOS_QUE_NAO_SE_VARREM.includes(p.tipo)) && STATUS_QUE_SE_VARREM.includes(p.statusLeitura) && !p.temTexto && (!pedidas || pedidas.has(p.id)))
+    .map((p) => p.id)
+}
+
+/**
+ * Ids das páginas que a releitura refaz. Só vale página `lida` com o texto guardado (é dele que a releitura parte, sem abrir nada).
+ * Sem `paginaIds`, são as que ainda não têm a leitura v2: a v2 sempre grava a chave `secoes` (mesmo vazia), então uma página relida
+ * nunca volta a ser escolhida sozinha. Com `paginaIds`, a pessoa pediu: vale até para quem já tem `secoes`, e id que não valha
+ * (outra busca, outro estado, sem texto) é ignorado em silêncio.
+ */
+export function paginasAReler(paginas: { id: string; statusLeitura: StatusLeituraPagina; temTexto: boolean; leitura: object | null }[], paginaIds?: string[]): string[] {
+  const pedidas = paginaIds ? new Set(paginaIds) : null
+  return paginas
+    .filter((p) => p.statusLeitura === "lida" && p.temTexto && (pedidas ? pedidas.has(p.id) : p.leitura !== null && !("secoes" in p.leitura)))
     .map((p) => p.id)
 }
 

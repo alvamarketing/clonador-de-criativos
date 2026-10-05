@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fmtData, fmtUsd } from "@/lib/analise"
 import { localeAtual, t } from "@/lib/i18n"
 import { useTentarDeNovoSeForaDoAr } from "@/modulos/pesquisa/components/anuncios-util"
+import { GoogleModelo } from "@/modulos/pesquisa/components/google-modelo"
 import { GooglePaginaSheet } from "@/modulos/pesquisa/components/google-pagina-sheet"
 import { GooglePaginas } from "@/modulos/pesquisa/components/google-paginas"
 import { GooglePainel, type AbaDaBusca } from "@/modulos/pesquisa/components/google-painel"
@@ -84,6 +85,10 @@ function BuscaConteudo({ data }: { data: BuscaDetalhe }) {
               <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">{busca.anunciosPagos.length}</span>
             </TabsTrigger>
           )}
+          <TabsTrigger value="modelo" className="flex-none gap-2 px-3 py-2">
+            {t("pesquisa.google.aba.modelo")}
+            {busca.modeloStatus === "gerando" && <LoaderCircle className="size-3.5 animate-spin text-brand-soft" aria-hidden />}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="resultado" className="space-y-8">
@@ -165,6 +170,10 @@ function BuscaConteudo({ data }: { data: BuscaDetalhe }) {
             <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">{t("pesquisa.google.anunciosPagos.nota")}</p>
           </TabsContent>
         )}
+
+        <TabsContent value="modelo" className="space-y-4">
+          <GoogleModelo detalhe={data} aoAbrirPagina={abrirPorPosicao} aoIrParaPaginas={() => setAba("paginas")} />
+        </TabsContent>
       </Tabs>
 
       <GooglePaginaSheet pagina={paginaAberta} aoFechar={() => setAberta(null)} />

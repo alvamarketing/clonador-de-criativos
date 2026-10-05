@@ -50,6 +50,13 @@ function Selo({ busca }: { busca: BuscaResumo }) {
         {t("pesquisa.google.estado.escrevendo")}
       </Badge>
     )
+  if (busca.modeloStatus === "gerando")
+    return (
+      <Badge variant="outline" className="gap-1.5 text-brand-soft">
+        <LoaderCircle className="animate-spin" />
+        {t("pesquisa.google.estado.gerandoModelo")}
+      </Badge>
+    )
   return (
     <Badge variant="outline" className={busca.sinteseStatus === "pronta" ? "text-ok" : "text-muted-foreground"}>
       {busca.sinteseStatus === "pronta" ? t("pesquisa.google.estado.sinteseProntaSelo") : t("pesquisa.google.estado.pronta")}

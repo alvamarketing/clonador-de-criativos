@@ -19,10 +19,12 @@ import type {
   AnuncioPagoGoogle,
   DescricaoPagina,
   LinksDaPagina,
+  ModeloDePagina,
   PrecoDaPagina,
   SinteseGoogle,
   StatusBuscaGoogle,
   StatusLeituraPagina,
+  StatusModelo,
   StatusSintese,
   TipoDePagina,
 } from "./google-tipos"
@@ -265,6 +267,10 @@ export const buscasGoogle = pgTable(
     sinteseStatus: text("sintese_status").$type<StatusSintese>().notNull().default("nenhuma"),
     sintese: jsonb("sintese").$type<SinteseGoogle>(),
     sinteseErro: text("sintese_erro"),
+    /** O Modelo de página (o roteiro de uma landing nova), uma saída à parte da síntese. Só nasce com o clique da pessoa. */
+    modeloStatus: text("modelo_status").$type<StatusModelo>().notNull().default("nenhum"),
+    modelo: jsonb("modelo").$type<ModeloDePagina>(),
+    modeloErro: text("modelo_erro"),
     criadoEm: criadoEm(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },

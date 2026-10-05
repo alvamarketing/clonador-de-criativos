@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator"
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orcamentoUsdDia } from "../../../ajustes"
@@ -17,10 +17,14 @@ import {
   ehPaisBusca,
   estimarBuscaGoogle,
   estimarLeituraDePaginas,
+  estimarModelo,
+  estimarReleitura,
   estimarVarredura,
   idiomaDoPais,
   limparTermo,
+  paginasAReler,
   paginasAVarrer,
+  PAGINAS_MINIMAS_DO_MODELO,
   PAGINAS_POR_LEITURA_MAX,
   PAISES_BUSCA,
   RESULTADOS_MAX,
@@ -153,7 +157,8 @@ rotasGoogle.post("/buscas-google/:id/repetir", zValidator("param", idParam), asy
   await db.delete(paginasGoogle).where(eq(paginasGoogle.buscaId, id))
   await db
     .update(buscasGoogle)
-    .set({ status: "buscando", erro: null, anunciosPagos: [], tiraRuido: aplicaTiraRuido(busca.termo, busca.pais, busca.tiraRuido), atualizadoEm: new Date() })
+    // As páginas velhas foram apagadas, então o Modelo que saiu delas também vai.
+    .set({ status: "buscando", erro: null, anunciosPagos: [], modelo: null, modeloStatus: "nenhum", modeloErro: null, tiraRuido: aplicaTiraRuido(busca.termo, busca.pais, busca.tiraRuido), atualizadoEm: new Date() })
     .where(buscaDoProjeto(id))
   await enfileirar("buscar_google", { buscaId: id, tetoUsd: tetoDaBusca(estimativa.totalUsd) })
   return c.json({ ok: true }, 202)
@@ -187,6 +192,7 @@ rotasGoogle.get("/buscas-google", zValidator("query", z.object({ etiqueta: z.str
       status: busca.status,
       erro: busca.erro,
       sinteseStatus: busca.sinteseStatus,
+      modeloStatus: busca.modeloStatus,
       estimativaUsd: busca.estimativaUsd === null ? null : Number(busca.estimativaUsd),
       marcaNome: busca.marcaId ? (nomes[busca.marcaId] ?? null) : null,
       criadoEm: busca.criadoEm,
@@ -266,8 +272,12 @@ rotasGoogle.get("/buscas-google/:id", zValidator("param", idParam), async (c) =>
       sinteseStatus: busca.sinteseStatus,
       sintese: busca.sintese,
       sinteseErro: busca.sinteseErro,
+      modeloStatus: busca.modeloStatus,
+      modeloErro: busca.modeloErro,
       criadoEm: busca.criadoEm,
     },
+    /** O Modelo de página, ou nulo enquanto não foi gerado. */
+    modelo: busca.modelo,
     paginas,
     padroes: contarPadroes(lidas.map((p) => ({ posicao: p.posicao, classificacao: p.classificacao as ClassificacaoDaPagina | null }))),
     progresso: {
@@ -417,6 +427,116 @@ rotasGoogle.post("/buscas-google/:id/varrer", zValidator("param", idParam), asyn
   const tetoUsd = Math.max(0.1, Math.round(estimarVarredura(reivindicadas.length).coletaUsd * 2 * 1000) / 1000)
   await enfileirar("varrer_paginas_google", { buscaId: id, paginaIds: reivindicadas.map((p) => p.id), tetoUsd })
   return c.json({ paginas: reivindicadas.length, tetoUsd }, 202)
+})
+
+/** A releitura parte do texto guardado: só vale página lida que ainda o tem. Só o indicador de texto sai, nunca o texto. */
+const linhasParaReler = (id: string) =>
+  db.select({ id: paginasGoogle.id, statusLeitura: paginasGoogle.statusLeitura, leitura: paginasGoogle.leitura, temTexto }).from(paginasGoogle).where(eq(paginasGoogle.buscaId, id)).orderBy(paginasGoogle.posicao)
+
+/** O custo de reler as páginas lidas com a leitura nova: só o modelo de leitura, sobre o texto que já está guardado. */
+rotasGoogle.get("/buscas-google/:id/estimativa-releitura", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select({ id: buscasGoogle.id }).from(buscasGoogle).where(buscaDoProjeto(id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+  const aReler = paginasAReler(await linhasParaReler(id)).length
+  return c.json({
+    paginas: aReler,
+    ...estimarReleitura(aReler),
+    hojeUsd: await gastoDoDia(),
+    orcamentoUsdDia: await orcamentoUsdDia(),
+    chaves: await chavesConfiguradas(),
+  })
+})
+
+const corpoReleitura = z.object({ paginaIds: z.array(z.string().uuid()).max(RESULTADOS_MAX).optional() })
+
+/**
+ * Relê as páginas já lidas com a leitura nova (seções, perguntas, bônus), sem abrir nada de novo: nenhuma chamada ao Apify nem ao
+ * Jev, e o fim da releitura não dispara a síntese nem o Modelo. Só custa o modelo de leitura, e só o clique dispara.
+ */
+rotasGoogle.post("/buscas-google/:id/reler", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select({ id: buscasGoogle.id }).from(buscasGoogle).where(buscaDoProjeto(id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+  // O corpo é opcional: sem ele, relê as lidas que ainda não têm a leitura nova.
+  const corpo = corpoReleitura.safeParse(await c.req.json().catch(() => ({})))
+  if (!corpo.success) return c.json({ erro: t("pesquisa.google.corpoInvalido") }, 400)
+
+  if (!(await chavesConfiguradas()).openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
+
+  const linhas = await linhasParaReler(id)
+  const candidatas = paginasAReler(linhas, corpo.data.paginaIds)
+  if (candidatas.length === 0) return c.json({ erro: t("pesquisa.google.nadaParaReler") }, 400)
+
+  const custo = estimarReleitura(candidatas.length)
+  const passou = await conferirLimite(custo.totalUsd)
+  if (passou) {
+    return c.json({ erro: t("pesquisa.google.limiteDoDiaReleitura", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: custo.totalUsd.toFixed(2) }) }, 409)
+  }
+
+  // Reserva as páginas no próprio UPDATE: dois cliques seguidos não relêem (nem cobram) a mesma página duas vezes. A leitura é
+  // zerada para a tarefa chamar o modelo; a classificação do Jev fica. A leitura de antes vai na carga da tarefa, para voltar se a
+  // releitura falhar.
+  const reservadas = await db
+    .update(paginasGoogle)
+    .set({ statusLeitura: "lendo", leitura: null, erro: null })
+    .where(and(inArray(paginasGoogle.id, candidatas), eq(paginasGoogle.statusLeitura, "lida"), isNotNull(paginasGoogle.texto)))
+    .returning({ id: paginasGoogle.id })
+  if (reservadas.length === 0) return c.json({ erro: t("pesquisa.google.nadaParaReler") }, 400)
+
+  const anteriores = new Map(linhas.map((l) => [l.id, l.leitura]))
+  // No máximo 2 tentativas por página: cada uma é paga (o modelo de leitura), e uma resposta torta não deve ser paga 5 vezes.
+  for (const p of reservadas) await enfileirar("descrever_pagina_google", { paginaId: p.id, reler: true, leituraAnterior: anteriores.get(p.id) ?? null }, { maxTentativas: 2 })
+  return c.json({ ok: true, paginas: reservadas.length }, 202)
+})
+
+/** As páginas lidas (com leitura) de uma busca: é delas que o Modelo de página nasce. */
+const lidasDaBusca = async (id: string) => {
+  const [{ lidas } = { lidas: 0 }] = await db
+    .select({ lidas: sql<number>`count(*)::int` })
+    .from(paginasGoogle)
+    .where(and(eq(paginasGoogle.buscaId, id), eq(paginasGoogle.statusLeitura, "lida"), isNotNull(paginasGoogle.leitura)))
+  return lidas
+}
+
+/** O custo do Modelo de página: uma chamada ao modelo forte, de preço fixo. Sem 2 páginas lidas não há o que gerar. */
+rotasGoogle.get("/buscas-google/:id/estimativa-modelo", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select({ id: buscasGoogle.id }).from(buscasGoogle).where(buscaDoProjeto(id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+  const lidas = await lidasDaBusca(id)
+  return c.json({
+    paginas: lidas,
+    minimo: PAGINAS_MINIMAS_DO_MODELO,
+    ...estimarModelo(lidas),
+    hojeUsd: await gastoDoDia(),
+    orcamentoUsdDia: await orcamentoUsdDia(),
+    chaves: await chavesConfiguradas(),
+  })
+})
+
+/** Gera (ou refaz) o Modelo de página com as páginas lidas até agora. Só o clique dispara, e a pessoa vê o custo antes. */
+rotasGoogle.post("/buscas-google/:id/modelo", zValidator("param", idParam), async (c) => {
+  const { id } = c.req.valid("param")
+  const [busca] = await db.select().from(buscasGoogle).where(buscaDoProjeto(id))
+  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
+  if (busca.modeloStatus === "gerando") return c.json({ erro: t("pesquisa.google.modeloEmAndamento") }, 409)
+  if ((await lidasDaBusca(id)) < PAGINAS_MINIMAS_DO_MODELO) return c.json({ erro: t("pesquisa.google.poucasPaginasModelo") }, 409)
+  if (!(await chavesConfiguradas()).openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
+  const passou = await conferirLimite(USD.modelo)
+  if (passou) {
+    return c.json({ erro: t("pesquisa.google.limiteDoDiaModelo", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: USD.modelo.toFixed(2) }) }, 409)
+  }
+  // Reivindica no próprio UPDATE: dois cliques seguidos não geram (nem cobram) o Modelo duas vezes.
+  const reivindicada = await db
+    .update(buscasGoogle)
+    .set({ modeloStatus: "gerando", modeloErro: null, atualizadoEm: new Date() })
+    .where(and(buscaDoProjeto(id), ne(buscasGoogle.modeloStatus, "gerando")))
+    .returning({ id: buscasGoogle.id })
+  if (reivindicada.length === 0) return c.json({ erro: t("pesquisa.google.modeloEmAndamento") }, 409)
+  // Cada tentativa é paga (o modelo forte): no máximo 2.
+  await enfileirar("gerar_modelo_google", { buscaId: id }, { maxTentativas: 2 })
+  return c.json({ ok: true }, 202)
 })
 
 /** Refaz a síntese com as páginas lidas até agora. */

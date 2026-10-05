@@ -8,7 +8,8 @@ import { fmtData } from "@/lib/analise"
 import { idiomaAtual, t, temChave } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
-import { legivel, type AchadoDaSintese, type BuscaDetalhe, type ContagemDePadrao } from "@/modulos/pesquisa/lib/google"
+import { comCitacoes, legivel, type AchadoDaSintese, type BuscaDetalhe, type ContagemDePadrao } from "@/modulos/pesquisa/lib/google"
+import { ChipDePagina } from "./google-chip-pagina"
 
 const textoDe = (chave: string, valor: string) => (temChave(idiomaAtual(), chave) ? t(chave) : legivel(valor))
 
@@ -49,17 +50,7 @@ export function GooglePadroes({ padroes, total }: { padroes: Record<string, Cont
   )
 }
 
-/** O modelo cita as páginas no texto como [3]. Na tela, a página tem o número que o Google deu (#4), o mesmo da lista: troca. */
-export function comCitacoes(texto: string, paginas: { indice: number; posicao: number }[]): string {
-  return texto
-    .replace(/\[A(\d+)\]/g, (_, n: string) => `(${t("pesquisa.google.sintese.anuncioN", { n: Number(n) }).toLowerCase()})`)
-    .replace(/\[(\d+)\]/g, (inteiro, n: string) => {
-      const p = paginas.find((x) => x.indice === Number(n))
-      return p ? `(#${p.posicao})` : inteiro
-    })
-}
-
-function Achado({ a, indice, citar, paginas }: { a: AchadoDaSintese; indice: number; citar: (n: number) => ReactNode; paginas: { indice: number; posicao: number }[] }) {
+export function Achado({ a, indice, citar, paginas }: { a: AchadoDaSintese; indice: number; citar: (n: number) => ReactNode; paginas: { indice: number; posicao: number }[] }) {
   return (
     <li className="surface space-y-1.5 p-4" key={indice}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -74,12 +65,30 @@ function Achado({ a, indice, citar, paginas }: { a: AchadoDaSintese; indice: num
   )
 }
 
-function Bloco({ titulo, nota, achados, citar, paginas }: { titulo: string; nota?: string; achados: AchadoDaSintese[]; citar: (n: number) => ReactNode; paginas: { indice: number; posicao: number }[] }) {
+export function Bloco({
+  titulo,
+  nota,
+  selo,
+  achados,
+  citar,
+  paginas,
+}: {
+  titulo: string
+  nota?: string
+  /** Rótulo curto ao lado do título (por exemplo "Hipótese"). */
+  selo?: string
+  achados: AchadoDaSintese[]
+  citar: (n: number) => ReactNode
+  paginas: { indice: number; posicao: number }[]
+}) {
   if (achados.length === 0) return null
   return (
     <section className="space-y-2.5">
       <div>
-        <h3 className="text-base font-medium">{titulo}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-base font-medium">{titulo}</h3>
+          {selo && <Badge variant="outline">{selo}</Badge>}
+        </div>
         {nota && <p className="text-xs text-muted-foreground">{nota}</p>}
       </div>
       <ul className="grid gap-3 md:grid-cols-2">
@@ -104,17 +113,7 @@ export function GoogleSintese({ detalhe, aoAbrirPagina }: { detalhe: BuscaDetalh
   const citarPagina = (n: number) => {
     const p = s?.paginas.find((x) => x.indice === n)
     if (!p) return null
-    return (
-      <button
-        key={n}
-        type="button"
-        onClick={() => aoAbrirPagina(p.posicao)}
-        title={p.dominio}
-        className="rounded-full border bg-accent/40 px-2 py-0.5 text-xs tabular-nums transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        #{p.posicao} {p.dominio}
-      </button>
-    )
+    return <ChipDePagina key={n} posicao={p.posicao} dominio={p.dominio} aoAbrir={aoAbrirPagina} />
   }
   const citarAnuncio = (n: number) => {
     const a = busca.anunciosPagos[n - 1]

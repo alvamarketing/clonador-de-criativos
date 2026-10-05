@@ -9,6 +9,7 @@ import { classificarPublicacao, enfileirarClassificacoesPendentes } from "./jobs
 import { coletarAnuncios } from "./jobs/coletar-anuncios"
 import { buscarGoogle, classificarResultadosGoogle } from "./jobs/buscar-google"
 import { coletarPerfil } from "./jobs/coletar-perfil"
+import { gerarModeloGoogle } from "./jobs/gerar-modelo"
 import { descreverPaginaGoogle, lerPaginasGoogle, varrerPaginasGoogle } from "./jobs/paginas-google"
 import { sintetizarGoogle } from "./jobs/sintetizar-google"
 import { lerPublicacao } from "./jobs/ler-publicacao"
@@ -45,6 +46,7 @@ export const modulo: ModuloServidor = {
     ler_paginas_google: lerPaginasGoogle,
     descrever_pagina_google: descreverPaginaGoogle,
     sintetizar_google: sintetizarGoogle,
+    gerar_modelo_google: gerarModeloGoogle,
     classificar_etiquetas: classificarEtiquetas,
   },
   migracoes: fileURLToPath(new URL("./migracoes/", import.meta.url)),

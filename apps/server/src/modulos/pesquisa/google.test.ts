@@ -9,6 +9,8 @@ import {
   escolhaInicial,
   estimarBuscaGoogle,
   estimarLeituraDePaginas,
+  estimarModelo,
+  estimarReleitura,
   estimarVarredura,
   extrairLinks,
   extrairPrecos,
@@ -16,10 +18,13 @@ import {
   limparTermo,
   limparTextoDeAnuncio,
   normalizarBusca,
+  paginasAReler,
   paginasAVarrer,
+  PAGINAS_MINIMAS_DO_MODELO,
   separarTitulo,
   recortarTexto,
   temSinalDeCompra,
+  USD,
 } from "./google"
 import { interpretarDescricaoPagina } from "./pagina-leitura"
 import { interpretarSintese, montarPromptDaSintese, type PaginaParaSintese } from "./sintese"
@@ -47,6 +52,28 @@ describe("estimativas", () => {
   it("a varredura só paga a coleta: páginas vezes o preço da leitura, sem modelo nem síntese", () => {
     expect(estimarVarredura(12)).toEqual({ coletaUsd: 0.096, totalUsd: 0.096 })
     expect(estimarVarredura(0).totalUsd).toBe(0)
+  })
+
+  it("a leitura v2 custa mais por página (US$ 0,004) e o Modelo de página começa em US$ 0,06: palpites até o primeiro gasto real", () => {
+    expect(USD.descricaoDePagina).toBe(0.004)
+    expect(USD.modelo).toBe(0.06)
+    // a leitura funda de 10 páginas usa o preço novo: 10 x (0,004 + 0,00015)
+    expect(estimarLeituraDePaginas(10, false, 10).leituraUsd).toBeCloseTo(0.0415, 6)
+  })
+
+  it("a releitura só paga o modelo de leitura sobre o texto guardado: páginas vezes o preço da descrição, sem coleta, Jev, síntese nem Modelo", () => {
+    expect(estimarReleitura(12)).toEqual({ leituraUsd: 0.048, totalUsd: 0.048 })
+    expect(estimarReleitura(1)).toEqual({ leituraUsd: 0.004, totalUsd: 0.004 })
+    expect(estimarReleitura(0)).toEqual({ leituraUsd: 0, totalUsd: 0 })
+    expect(Object.keys(estimarReleitura(3)).sort()).toEqual(["leituraUsd", "totalUsd"])
+  })
+
+  it("o Modelo de página é uma chamada de preço fixo e só existe com 2 ou mais páginas lidas", () => {
+    expect(PAGINAS_MINIMAS_DO_MODELO).toBe(2)
+    expect(estimarModelo(2)).toEqual({ modeloUsd: 0.06, totalUsd: 0.06 })
+    expect(estimarModelo(15)).toEqual({ modeloUsd: 0.06, totalUsd: 0.06 })
+    expect(estimarModelo(1)).toEqual({ modeloUsd: 0, totalUsd: 0 })
+    expect(estimarModelo(0).totalUsd).toBe(0)
   })
 
   it("a leitura funda não cobra a coleta das páginas que a varredura já abriu, mas cobra a descrição de todas", () => {
@@ -659,5 +686,38 @@ describe("temSinalDeCompra", () => {
   it("acento e caixa não atrapalham", () => {
     expect(temSinalDeCompra("[QUERO ME MATRICULAR](https://x.com)")).toBe(true)
     expect(temSinalDeCompra("[Faça sua inscrição](https://x.com)")).toBe(true)
+  })
+})
+
+describe("paginasAReler", () => {
+  const velha = { idioma: "pt", resumo: "r", estrutura: ["a"] }
+  const nova = { ...velha, secoes: [], leituraVersao: 2 }
+  const pagina = (id: string, statusLeitura: StatusLeituraPagina, temTexto: boolean, leitura: object | null) => ({ id, statusLeitura, temTexto, leitura })
+  const todas = [
+    pagina("velha", "lida", true, velha),
+    pagina("velha-2", "lida", true, velha),
+    // a v2 sempre grava `secoes`, mesmo vazia: página já relida não volta a ser escolhida sozinha (nem a cobrar de novo)
+    pagina("nova", "lida", true, nova),
+    pagina("nova-com-secoes", "lida", true, { ...nova, secoes: [{ funcao: "gancho" }] }),
+    // lida, mas o texto não está mais guardado: não há de onde reler
+    pagina("sem-texto", "lida", false, velha),
+    pagina("lida-sem-leitura", "lida", true, null),
+    pagina("varrida", "varrida", true, null),
+    pagina("lendo", "lendo", true, velha),
+    pagina("na-fila", "na_fila", true, null),
+    pagina("falhou", "falhou", true, velha),
+    pagina("nao-lida", "nao_lida", false, null),
+  ]
+
+  it("sem ids, pega as lidas com texto guardado e sem a leitura nova, na ordem em que vieram", () => {
+    expect(paginasAReler(todas)).toEqual(["velha", "velha-2"])
+    expect(paginasAReler([])).toEqual([])
+  })
+
+  it("com ids pedidos, vale até para quem já tem a leitura nova; o que não é lida com texto é ignorado em silêncio", () => {
+    expect(paginasAReler(todas, ["nova", "velha-2", "sem-texto", "varrida", "lendo", "falhou", "nao-lida", "nao-existe"])).toEqual(["velha-2", "nova"])
+    // lida e com texto, mesmo sem leitura (algo estranho), a pessoa pode pedir: a releitura a escreve
+    expect(paginasAReler(todas, ["lida-sem-leitura"])).toEqual(["lida-sem-leitura"])
+    expect(paginasAReler(todas, [])).toEqual([])
   })
 })

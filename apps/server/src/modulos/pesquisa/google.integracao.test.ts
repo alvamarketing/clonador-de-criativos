@@ -436,7 +436,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
 
     // só a descrição e a síntese entram na conta
     const estimativa = await json<{ paginas: number; coletaUsd: number; leituraUsd: number; sinteseUsd: number; totalUsd: number }>(await pedir(`/buscas-google/${id}/estimativa-leitura`))
-    expect(estimativa).toMatchObject({ paginas: 2, coletaUsd: 0, leituraUsd: 0.0043, sinteseUsd: 0.045, totalUsd: 0.0493 })
+    expect(estimativa).toMatchObject({ paginas: 2, coletaUsd: 0, leituraUsd: 0.0083, sinteseUsd: 0.045, totalUsd: 0.0533 })
 
     const ler = await pedir(`/buscas-google/${id}/ler`, { method: "POST" })
     expect(ler.status).toBe(202)

@@ -47,7 +47,8 @@ const hotmart = { checkout: [{ plataforma: "Hotmart", url: "https://pay.hotmart.
 const preco = (valorCentavos: number | null, tipo: PrecoDaPagina["tipo"] = "preco", texto = ""): PrecoDaPagina => ({ texto, valorCentavos, tipo })
 
 const parado = { buscando: false, classificando: false, lendo: 0, lidas: 0, falhas: 0, gerandoSintese: false }
-const busca = (paginas: PaginaDaBusca[], progresso: Partial<BuscaDetalhe["progresso"]> = {}): Pick<BuscaDetalhe, "paginas" | "progresso"> => ({
+const busca = (paginas: PaginaDaBusca[], progresso: Partial<BuscaDetalhe["progresso"]> = {}): Pick<BuscaDetalhe, "paginas" | "progresso"> & { busca: { modeloStatus: "nenhum" } } => ({
+  busca: { modeloStatus: "nenhum" },
   paginas,
   progresso: { ...parado, ...progresso },
 })

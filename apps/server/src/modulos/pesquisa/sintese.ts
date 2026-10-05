@@ -42,6 +42,13 @@ const FORMATO = `{
   "ressalvas": ["..."]
 }`
 
+/** As contagens por pergunta, uma linha cada, como entram nos prompts da síntese e do Modelo de página. */
+export function formatarContagens(contagens: Record<string, ContagemDePadrao[]>, totalDePaginas: number): string {
+  return Object.entries(contagens)
+    .map(([dim, itens]) => `  ${dim}: ${itens.map((c) => `${c.valor} ${c.paginas}/${totalDePaginas}${c.nasCinco ? ` (${c.nasCinco} nas 5 primeiras)` : ""}`).join(", ")}`)
+    .join("\n")
+}
+
 export function montarPromptDaSintese(entrada: {
   termo: string
   pais: string
@@ -49,9 +56,7 @@ export function montarPromptDaSintese(entrada: {
   contagens: Record<string, ContagemDePadrao[]>
   anunciosPagos: AnuncioPagoGoogle[]
 }): string {
-  const contagens = Object.entries(entrada.contagens)
-    .map(([dim, itens]) => `  ${dim}: ${itens.map((c) => `${c.valor} ${c.paginas}/${entrada.paginas.length}${c.nasCinco ? ` (${c.nasCinco} nas 5 primeiras)` : ""}`).join(", ")}`)
-    .join("\n")
+  const contagens = formatarContagens(entrada.contagens, entrada.paginas.length)
   const anuncios = entrada.anunciosPagos
     .slice(0, 12)
     .map((a, i) => `[A${i + 1}] ${a.dominio}: ${a.titulo}${a.descricao ? ` | ${a.descricao}` : ""}`)
@@ -92,13 +97,13 @@ ${FORMATO}`
 const confianca = z.enum(["alta", "media", "baixa"]).catch("baixa")
 
 /** Número de página citado: aceita 3, "3", "#3", "[3]" e "A3" (o modelo cita os anúncios pagos assim). Qualquer outra coisa some. */
-const numeroCitado = (v: unknown): number[] => {
+export const numeroCitado = (v: unknown): number[] => {
   if (typeof v === "number") return Number.isInteger(v) ? [v] : []
   const achado = typeof v === "string" ? /\d+/.exec(v) : null
   return achado ? [Number(achado[0])] : []
 }
 
-const achado = z.object({
+export const achadoBruto = z.object({
   titulo: z.string().default("").transform((s) => s.trim().slice(0, 160)),
   descricao: z.string().default("").transform((s) => s.trim().slice(0, 700)),
   paginas: z.array(z.unknown()).default([]).transform((itens) => itens.flatMap(numeroCitado)),
@@ -107,7 +112,7 @@ const achado = z.object({
 /** Um achado torto some sozinho: não derruba a síntese inteira (e não faz pagar o modelo de novo). */
 const lista = z.array(z.unknown()).default([]).transform((itens) =>
   itens.flatMap((i) => {
-    const r = achado.safeParse(i)
+    const r = achadoBruto.safeParse(i)
     return r.success ? [r.data] : []
   })
 )
@@ -121,6 +126,28 @@ const sinteseSchema = z.object({
   mensagensDosAnunciosPagos: lista,
   ressalvas: z.array(z.unknown()).default([]).transform((itens) => itens.filter((x): x is string => typeof x === "string")),
 })
+
+/**
+ * Até 6 achados que se sustentam: o que cita página que não existe (ou nenhuma, quando `exigirPagina`) ou não tem título e descrição
+ * é descartado. A confiança é recalculada pelo número de páginas citadas (4 ou mais, alta; 2 ou 3, média; 1, baixa). Quando a
+ * página não é exigida (lacuna, ausência), vale a confiança do modelo, mas nunca passa de "media".
+ */
+export function limparAchados(itens: z.output<typeof achadoBruto>[], limiteDePaginas: number, exigirPagina: boolean): { achados: AchadoDaSintese[]; descartados: number } {
+  const achados: AchadoDaSintese[] = []
+  let descartados = 0
+  for (const a of itens.slice(0, 6)) {
+    const paginas = [...new Set(a.paginas)].filter((n) => n >= 1 && n <= limiteDePaginas).sort((x, y) => x - y)
+    if ((exigirPagina && paginas.length === 0) || !a.titulo || !a.descricao) {
+      descartados += 1
+      continue
+    }
+    const nivel = paginas.length >= 4 ? "alta" : paginas.length >= 2 ? "media" : "baixa"
+    // Gap é ausência: a confiança que o modelo deu vale, mas nunca passa de "media".
+    const final = exigirPagina ? nivel : a.confianca === "alta" ? "media" : a.confianca
+    achados.push({ titulo: a.titulo, descricao: a.descricao, paginas, confianca: final })
+  }
+  return { achados, descartados }
+}
 
 /**
  * Lê a resposta e tira o que não se sustenta: achado que cita página que não existe, ou que não cita nenhuma (gaps ficam).
@@ -140,20 +167,10 @@ export function interpretarSintese(
   if (!r.success) return { ok: false, erro: `${t("pesquisa.google.sinteseFormatoInesperado")} (${r.error.issues[0]?.path.join(".") || "raiz"})` }
 
   let descartados = 0
-  const limpar = (itens: z.output<typeof achado>[], limiteDePaginas: number, exigirPagina: boolean): AchadoDaSintese[] => {
-    const saida: AchadoDaSintese[] = []
-    for (const a of itens.slice(0, 6)) {
-      const paginas = [...new Set(a.paginas)].filter((n) => n >= 1 && n <= limiteDePaginas).sort((x, y) => x - y)
-      if ((exigirPagina && paginas.length === 0) || !a.titulo || !a.descricao) {
-        descartados += 1
-        continue
-      }
-      const nivel = paginas.length >= 4 ? "alta" : paginas.length >= 2 ? "media" : "baixa"
-      // Gap é ausência: a confiança que o modelo deu vale, mas nunca passa de "media".
-      const final = exigirPagina ? nivel : a.confianca === "alta" ? "media" : a.confianca
-      saida.push({ titulo: a.titulo, descricao: a.descricao, paginas, confianca: final })
-    }
-    return saida
+  const limpar = (itens: z.output<typeof achadoBruto>[], limiteDePaginas: number, exigirPagina: boolean): AchadoDaSintese[] => {
+    const r = limparAchados(itens, limiteDePaginas, exigirPagina)
+    descartados += r.descartados
+    return r.achados
   }
 
   const d = r.data

@@ -11,6 +11,8 @@ export const TIPOS_QUE_VENDEM: readonly TipoDePagina[] = ["venda_direta", "captu
 export type StatusLeituraPagina = "nao_lida" | "varrendo" | "varrida" | "na_fila" | "lendo" | "lida" | "falhou"
 export type StatusBuscaGoogle = "buscando" | "buscado" | "falhou"
 export type StatusSintese = "nenhuma" | "gerando" | "pronta" | "falhou"
+/** O Modelo de página tem os próprios estados: `nenhum` (ainda não foi gerado), `gerando`, `pronto` e `falhou`. */
+export type StatusModelo = "nenhum" | "gerando" | "pronto" | "falhou"
 
 /** Um anúncio pago que o Google mostrou para a palavra, na hora da busca. */
 export interface AnuncioPagoGoogle {
@@ -41,7 +43,22 @@ export interface PrecoDaPagina {
   tipo: TipoDePreco
 }
 
-/** O que o modelo viu na página. Tudo sai do texto dela: o que não consta fica vazio. */
+/** O papel de cada seção de uma página de venda. O que não cabe em nenhum é `outro`. */
+export const FUNCOES_DE_SECAO = ["gancho", "problema", "solucao", "mecanismo", "prova", "autoridade", "oferta", "bonus", "garantia", "perguntas", "urgencia", "chamada", "outro"] as const
+export type FuncaoDeSecao = (typeof FUNCOES_DE_SECAO)[number]
+
+/** Uma seção da página, na ordem em que aparece. `exemplo` é uma frase curta COPIADA da página (até 160 caracteres), ou vazio. */
+export interface SecaoDaPagina {
+  funcao: FuncaoDeSecao
+  titulo: string
+  resumo: string
+  exemplo: string
+}
+
+/**
+ * O que o modelo viu na página. Tudo sai do texto dela: o que não consta fica vazio.
+ * Os campos marcados como "leitura v2" são opcionais de propósito: uma leitura feita antes deles continua válida, só sem eles.
+ */
 export interface DescricaoPagina {
   idioma: string
   resumo: string
@@ -50,11 +67,24 @@ export interface DescricaoPagina {
   oferta: { descricao: string; preco: string; condicoes: string[]; garantia: string }
   provasSociais: { tipo: string; texto: string }[]
   objecoesTratadas: { objecao: string; como: string }[]
+  /** Os títulos das seções, na ordem. Na leitura v2 sai das `secoes` quando o modelo não a traz. */
   estrutura: string[]
   chamadas: { texto: string; destino: string }[]
   urgencia: string
   tomDeVoz: string
   incerto: string[]
+  /** 2 nas leituras feitas com o prompt da leitura v2. Ausente nas antigas. */
+  leituraVersao?: number
+  /** Leitura v2: os títulos H1 e H2 como estão escritos. */
+  titulosPrincipais?: string[]
+  /** Leitura v2: as seções com a função de cada uma e uma frase copiada da página. Ausente nas leituras antigas. */
+  secoes?: SecaoDaPagina[]
+  /** Leitura v2: perguntas frequentes da página, cada uma com a resposta em uma frase. */
+  perguntasFrequentes?: { pergunta: string; resposta: string }[]
+  /** Leitura v2: os bônus, como estão escritos. */
+  bonus?: string[]
+  /** Leitura v2: o "de X por Y" como está escrito, ou vazio. */
+  ancoraDePreco?: string
 }
 
 export type Confianca = "alta" | "media" | "baixa"
@@ -80,5 +110,42 @@ export interface SinteseGoogle {
   objecoes: AchadoDaSintese[]
   gaps: AchadoDaSintese[]
   mensagensDosAnunciosPagos: AchadoDaSintese[]
+  ressalvas: string[]
+}
+
+/** Seção do roteiro do Modelo: o que uma página nova deve ter nesta posição, e por quê. `paginas` são as que sustentam a seção. */
+export interface SecaoDoRoteiro {
+  ordem: number
+  funcao: FuncaoDeSecao
+  titulo: string
+  oQueFaz: string
+  porQue: string
+  paginas: number[]
+  /** Frases COPIADAS das páginas citadas, só para inspirar: a tela as marca como referência, não copie. */
+  exemplos: { texto: string; pagina: number }[]
+}
+
+export interface FraseDeReferencia {
+  texto: string
+  pagina: number
+  funcao: FuncaoDeSecao
+}
+
+/**
+ * O Modelo de página: o roteiro que uma landing nova deve seguir, tirado das páginas lidas. Uma saída à parte da síntese,
+ * escrita pelo modelo forte e conferida por código (frase que não consta na página citada é descartada).
+ */
+export interface ModeloDePagina {
+  modelo: string
+  geradaEm: string
+  /** Quantas páginas lidas entraram no modelo. */
+  paginasLidas: number
+  /** Quem é cada número citado (1, 2, 3...). Guardado aqui porque as páginas lidas podem mudar depois. */
+  paginas: { indice: number; posicao: number; dominio: string; url: string }[]
+  roteiro: SecaoDoRoteiro[]
+  angulos: AchadoDaSintese[]
+  frasesDeReferencia: FraseDeReferencia[]
+  /** O que quase nenhuma página faz: hipótese, nunca prova. */
+  diferenciais: AchadoDaSintese[]
   ressalvas: string[]
 }

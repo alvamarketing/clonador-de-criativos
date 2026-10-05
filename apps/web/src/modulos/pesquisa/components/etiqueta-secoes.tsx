@@ -3,10 +3,10 @@ import { Link } from "react-router"
 import { motion } from "motion/react"
 import {
   ArrowRight,
+  Globe,
   Megaphone,
-  Radar,
   Search,
-  Sprout,
+  Share2,
   WandSparkles,
   type LucideIcon,
 } from "lucide-react"
@@ -95,7 +95,7 @@ export function SecaoOrganico({ etiqueta }: { etiqueta: string }) {
   return (
     <SecaoDeLista
       titulo={t("pesquisa.etiquetas.secao.organico")}
-      icone={Sprout}
+      icone={Share2}
       itens={q.data?.acompanhados}
       carregando={q.isLoading}
       erro={q.error}
@@ -122,7 +122,7 @@ export function SecaoPedidos({
           ? "pesquisa.etiquetas.secao.anuncios"
           : "pesquisa.etiquetas.secao.concorrentes"
       )}
-      icone={tipo === "palavra" ? Megaphone : Radar}
+      icone={tipo === "palavra" ? Megaphone : Globe}
       itens={q.data}
       carregando={q.isLoading}
       erro={q.error}

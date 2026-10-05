@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge"
 import { t } from "@/lib/i18n"
 import { usePerfis } from "@/modulos/pesquisa/lib/queries"
 
-/** Selo do cabeçalho: aparece enquanto a Orgânico mostra perfis fictícios. */
+/** Selo do cabeçalho: aparece enquanto as Redes sociais mostram perfis fictícios. */
 export function SeloDemonstracao() {
   const { data } = usePerfis()
   if (!data?.modoDemo) return null

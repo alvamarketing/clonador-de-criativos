@@ -9,6 +9,7 @@ import { fmtData } from "@/lib/analise"
 import { localeAtual, t } from "@/lib/i18n"
 import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
 import { nomeDoPais, type BuscaResumo } from "@/modulos/pesquisa/lib/google"
+import { destinoDoGoogle } from "@/modulos/pesquisa/lib/novo-pedido"
 import { EtiquetaSelos } from "./etiqueta-selo"
 import { SeloTiraRuido } from "./google-selo-ruido"
 import { itemLista } from "./perfil-card"
@@ -78,7 +79,7 @@ export function GoogleBuscaCard({ busca, aoEscolherEtiqueta }: { busca: BuscaRes
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">
           <Link
-            to={`/concorrentes/google/${busca.id}`}
+            to={destinoDoGoogle(busca.id)}
             aria-label={t("pesquisa.google.card.abrir", { termo: busca.termo })}
             className="block rounded-md after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >

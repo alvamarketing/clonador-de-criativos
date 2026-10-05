@@ -3,10 +3,10 @@ import { motion } from "motion/react"
 import {
   EyeOff,
   FileText,
+  Globe,
   Megaphone,
-  Radar,
   Search,
-  Sprout,
+  Share2,
   WandSparkles,
   type LucideIcon,
 } from "lucide-react"
@@ -19,12 +19,15 @@ import type { Etiqueta } from "@/modulos/pesquisa/lib/types"
 import { IconeDeTipo, nomeDoTipoDeEtiqueta } from "./etiqueta-tipo"
 import { itemLista } from "./perfil-card"
 
-/** Ícone e rótulo curto de cada tela em que uma etiqueta tem itens. Os ícones são os do menu. */
+/**
+ * Ícone e rótulo curto de cada tela em que uma etiqueta tem itens. Os ícones são os do menu e os do Novo pedido.
+ * "anuncios" são os pedidos por palavra e "concorrentes" os por site: as duas contagens do servidor, cada uma com o nome novo.
+ */
 const TELAS: Record<TelaDaEtiqueta, { icone: LucideIcon; rotulo: string }> = {
-  organico: { icone: Sprout, rotulo: "pesquisa.etiquetas.tela.organico" },
+  organico: { icone: Share2, rotulo: "pesquisa.etiquetas.tela.organico" },
   anuncios: { icone: Megaphone, rotulo: "pesquisa.etiquetas.tela.anuncios" },
   concorrentes: {
-    icone: Radar,
+    icone: Globe,
     rotulo: "pesquisa.etiquetas.tela.concorrentes",
   },
   buscas: { icone: Search, rotulo: "pesquisa.etiquetas.tela.buscas" },

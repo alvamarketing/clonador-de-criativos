@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { anunciosBuscados, estimarPedidoUsd, levaAoSite, normalizarAnuncios, urlsDaBusca } from "../anuncios"
+import { anunciosBuscados, estimarPedidoUsd, levaAoSite, normalizarAnuncios, paisDoPedido, urlsDaBusca } from "../anuncios"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
 import { db } from "../../../db"
@@ -50,7 +50,11 @@ async function executarColeta(tarefa: Tarefa) {
   const [pedido] = await db.select().from(pedidos).where(eq(pedidos.id, carga.pedidoId))
   if (!pedido) throw new Error(t("pesquisa.pedidos.naoEncontrado"))
 
-  const urls = urlsDaBusca(pedido.tipo, pedido.termo, { apenasAtivos: pedido.apenasAtivos, incluirVideos: pedido.incluirVideos })
+  const urls = urlsDaBusca(pedido.tipo, pedido.termo, {
+    apenasAtivos: pedido.apenasAtivos,
+    incluirVideos: pedido.incluirVideos,
+    pais: paisDoPedido(pedido.pais),
+  })
   if (urls.length === 0) await falhar(pedido.id, t("pesquisa.coleta.semBusca"))
   const buscados = anunciosBuscados(pedido.tipo, pedido.limite)
   const limitePorUrl = Math.ceil(buscados / urls.length)

@@ -1,3 +1,4 @@
+import { ehPaisBusca, type PaisBusca } from "./google"
 import type { DadosAnuncio, Formato, TipoPedido } from "./schema"
 
 /** Um anúncio já limpo, pronto para entrar no banco como publicação. */
@@ -217,7 +218,11 @@ export function palavrasDoPedido(termo: string): string[] {
     .slice(0, 3)
 }
 
+/** País do pedido de anúncios. Pedido sem país (os de antes do país existir) vale Brasil. */
+export const paisDoPedido = (pais: string | null | undefined): PaisBusca => (ehPaisBusca(pais) ? pais : "br")
+
 export interface OpcoesBusca {
+  /** Código do país (de `PAISES_BUSCA`, em qualquer caixa): a Ad Library recebe em maiúsculas. Sem ele, Brasil. */
   pais?: string
   apenasAtivos: boolean
   incluirVideos: boolean
@@ -230,7 +235,7 @@ export function urlsDaBusca(tipo: TipoPedido, termo: string, opcoes: OpcoesBusca
     const p = new URLSearchParams({
       active_status: opcoes.apenasAtivos ? "active" : "all",
       ad_type: "all",
-      country: opcoes.pais ?? "BR",
+      country: (opcoes.pais ?? "BR").toUpperCase(),
       is_targeted_country: "false",
       media_type: opcoes.incluirVideos ? "all" : "image",
       q,

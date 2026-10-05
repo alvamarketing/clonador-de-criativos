@@ -36,6 +36,8 @@ const anuncio = (id: string, pagina: string, destino: string, extra: Record<stri
   ...extra,
 })
 
+const TABELAS = ["etiquetas", "pedidos", "pedido_anuncios", "publicacoes", "perfis", "tarefas", "custos", "ajustes"]
+
 describe.skipIf(!bancoLigado)("Pesquisa: pedidos de anúncios, de ponta a ponta", () => {
   let pedir: Awaited<ReturnType<typeof iniciarApp>>["pedir"]
   let db: Awaited<ReturnType<typeof iniciarApp>>["db"]
@@ -65,7 +67,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: pedidos de anúncios, de ponta a ponta"
   })
 
   beforeEach(async () => {
-    await limparTabelas(["etiquetas", "pedidos", "pedido_anuncios", "publicacoes", "perfis", "tarefas", "custos", "ajustes"])
+    await limparTabelas(TABELAS)
     apify.iniciarColetaAnuncios.mockReset().mockResolvedValue({ id: "run-1", status: "RUNNING", defaultDatasetId: "ds-1" })
     apify.esperarColeta.mockReset().mockResolvedValue({ id: "run-1", status: "SUCCEEDED", defaultDatasetId: "ds-1", usageTotalUsd: 0.0174 })
     apify.baixarItens.mockReset().mockResolvedValue([])
@@ -184,6 +186,112 @@ describe.skipIf(!bancoLigado)("Pesquisa: pedidos de anúncios, de ponta a ponta"
     expect(semChave.corpo.erro).toMatch(/OpenRouter/)
     expect(await db.select().from(schema.pedidos)).toHaveLength(0)
     expect(apify.iniciarColetaAnuncios).not.toHaveBeenCalled()
+  })
+
+  describe("país do pedido", () => {
+    type PedidoNaLista = { id: string; pais: string }
+    const buscaFeita = (n = 0) => new URL((apify.iniciarColetaAnuncios.mock.calls[n]![0] as { urls: string[] }).urls[0]!).searchParams.get("country")
+    const detalheDe = async (id: string) => (await (await pedir(`/pedidos/${id}`)).json()) as { pedido: PedidoNaLista }
+
+    it("sem país, o pedido busca no Brasil: guarda nulo e devolve \"br\" na lista e no detalhe", async () => {
+      apify.baixarItens.mockResolvedValue([anuncio("7000000000001", "111", "https://a.com/x")])
+      const r = await criar({ tipo: "palavra", termo: "botox", limite: 5 })
+      expect(r.status).toBe(202)
+      expect((await db.select().from(schema.pedidos))[0]!.pais).toBeNull()
+
+      await rodarColeta()
+      expect(buscaFeita()).toBe("BR")
+
+      const lista = (await (await pedir("/pedidos")).json()) as PedidoNaLista[]
+      expect(lista).toHaveLength(1)
+      expect(lista[0]!.pais).toBe("br")
+      expect((await detalheDe(r.corpo.id!)).pedido.pais).toBe("br")
+    })
+
+    it("com país, a Ad Library recebe o país em maiúsculas, o banco guarda em minúsculas e a lista e o detalhe devolvem o país", async () => {
+      apify.baixarItens.mockResolvedValue([anuncio("7000000000001", "111", "https://a.com/x")])
+      const r = await criar({ tipo: "palavra", termo: "botox", limite: 5, pais: "pt" })
+      expect(r.status).toBe(202)
+      expect((await db.select().from(schema.pedidos))[0]!.pais).toBe("pt")
+
+      await rodarColeta()
+      expect(buscaFeita()).toBe("PT")
+
+      const lista = (await (await pedir("/pedidos?tipo=palavra")).json()) as PedidoNaLista[]
+      expect(lista.map((p) => p.pais)).toEqual(["pt"])
+      expect((await detalheDe(r.corpo.id!)).pedido.pais).toBe("pt")
+    })
+
+    it("o pedido por site também busca no país escolhido, e o país não muda quem \"leva ao site\" nem a estimativa", async () => {
+      apify.baixarItens.mockResolvedValue([
+        anuncio("7000000000001", "111", "https://clinicasol.com.br/botox"),
+        anuncio("7000000000002", "222", "https://outrosite.com/oferta"),
+      ])
+      const comPais = await criar({ tipo: "site", termo: "clinicasol.com.br", limite: 10, pais: "mx" })
+      const semPais = await criar({ tipo: "site", termo: "clinicasol.com.br", limite: 10 })
+      const estimativa = async (id: string) => (await db.select().from(schema.pedidos).where(eq(schema.pedidos.id, id)))[0]!.estimativaUsd
+      expect(await estimativa(comPais.corpo.id!)).toBe(await estimativa(semPais.corpo.id!))
+
+      // roda só a coleta do pedido com país
+      const tarefas = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "coletar_anuncios"))
+      await rodarTarefa(tarefas.find((t) => (t.carga as { pedidoId: string }).pedidoId === comPais.corpo.id)!, coletarAnuncios)
+      expect(buscaFeita()).toBe("MX")
+      expect((await db.select().from(schema.publicacoes)).map((p) => p.externoId)).toEqual(["7000000000001"])
+    })
+
+    it("aceita o país em qualquer caixa e guarda em minúsculas", async () => {
+      expect((await criar({ tipo: "palavra", termo: "botox", limite: 5, pais: " FR " })).status).toBe(202)
+      expect((await db.select().from(schema.pedidos))[0]!.pais).toBe("fr")
+    })
+
+    it("país fora da lista da busca é recusado com 400, sem criar pedido nem gastar", async () => {
+      for (const pais of ["xx", "brasil", "", "br,pt", "uk"]) {
+        const r = await criar({ tipo: "palavra", termo: "botox", limite: 5, pais })
+        expect(r.status, `pais "${pais}"`).toBe(400)
+        expect(r.corpo.erro).toBe("Esse país não está na lista de buscas.")
+      }
+      // tipo errado no campo cai na validação geral do corpo
+      expect((await criar({ tipo: "palavra", termo: "botox", limite: 5, pais: 55 })).status).toBe(400)
+      expect(await db.select().from(schema.pedidos)).toHaveLength(0)
+      expect(await db.select().from(schema.tarefas)).toHaveLength(0)
+      expect(apify.iniciarColetaAnuncios).not.toHaveBeenCalled()
+    })
+
+    it("o país é do projeto: o outro projeto não vê o pedido, e cada coleta busca no país do pedido do próprio projeto", async () => {
+      const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02"
+      await db.insert(schema.espacos).values({ id: B, nome: "Projeto B" })
+      try {
+        apify.baixarItens.mockResolvedValue([anuncio("7000000000001", "111", "https://a.com/x")])
+        apify.iniciarColetaAnuncios
+          .mockResolvedValueOnce({ id: "run-a", status: "RUNNING", defaultDatasetId: "ds-1" })
+          .mockResolvedValueOnce({ id: "run-b", status: "RUNNING", defaultDatasetId: "ds-1" })
+        const doA = await criar({ tipo: "palavra", termo: "botox", limite: 5, pais: "pt" })
+        const respostaB = await pedir("/pedidos", {
+          method: "POST",
+          headers: { "X-Projeto": B },
+          body: JSON.stringify({ tipo: "palavra", termo: "lipo", limite: 5, pais: "us" }),
+        })
+        expect(respostaB.status).toBe(202)
+        const idB = ((await respostaB.json()) as { id: string }).id
+
+        // cada projeto lê só o dele, com o país dele
+        const listaA = (await (await pedir("/pedidos")).json()) as PedidoNaLista[]
+        const listaB = (await (await pedir("/pedidos", { headers: { "X-Projeto": B } })).json()) as PedidoNaLista[]
+        expect(listaA.map((p) => [p.id, p.pais])).toEqual([[doA.corpo.id, "pt"]])
+        expect(listaB.map((p) => [p.id, p.pais])).toEqual([[idB, "us"]])
+        expect((await pedir(`/pedidos/${doA.corpo.id}`, { headers: { "X-Projeto": B } })).status).toBe(404)
+        expect((await pedir(`/pedidos/${idB}`)).status).toBe(404)
+
+        // a tarefa de cada projeto busca no país do pedido do projeto
+        const tarefas = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "coletar_anuncios"))
+        expect(tarefas).toHaveLength(2)
+        for (const tarefa of tarefas.sort((x, y) => (x.espacoId === B ? 1 : 0) - (y.espacoId === B ? 1 : 0))) await rodarTarefa(tarefa, coletarAnuncios)
+        expect([buscaFeita(0), buscaFeita(1)]).toEqual(["PT", "US"])
+      } finally {
+        await limparTabelas(TABELAS)
+        await db.delete(schema.espacos).where(eq(schema.espacos.id, B))
+      }
+    })
   })
 
   it("estimativa e custos respondem mesmo vazios", async () => {

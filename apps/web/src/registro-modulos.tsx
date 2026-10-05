@@ -18,8 +18,8 @@ export interface ItemDeMenu {
   /** Chave de tradução do nome do item. É chave, não texto: o menu traduz na hora de desenhar. */
   texto: string
   icone: LucideIcon
-  /** Outros caminhos que também deixam este item marcado (por exemplo, páginas internas). */
-  tambem?: string
+  /** Outros caminhos que também deixam este item marcado (por exemplo, páginas internas). Pode ser um ou vários. */
+  tambem?: string | readonly string[]
   destaque?: boolean
 }
 

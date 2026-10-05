@@ -310,6 +310,18 @@ Pedido do Tai: achar a página certa antes de ler a fundo (na busca real, 0 de 1
 - **Revisão independente (opus) achou e foi corrigido:** cobrança repetida de página que já tinha texto; preço em negrito do markdown que sumia ("R$ **97**") e número que continua virando "R$ 1"; "chamada de compra" em portais ("Assinar", "Inscreva-se no canal"); busca ficando "buscada" com `tira_ruido` verdadeiro sem a consulta ter mudado; andamento da varredura mostrando "0 de 12" até o fim (a varredura é uma execução só e grava tudo no fim, então a tela mostra "Varrendo N páginas", sem razão).
 - **Ainda aberto (não é desta fase):** se o servidor cair no meio de uma varredura ou leitura, a tarefa só é recuperada na próxima subida e só depois de 15 minutos (`queue.ts`), e a busca fica em "varrendo"; a leitura funda que esgota as tentativas passageiras pode deixar páginas em `na_fila`; o limite diário não conta gasto ainda em andamento (varreduras de buscas diferentes em sequência podem passar juntas do limite).
 
+## Pesquisar do mesmo jeito: um pedido só (5 de outubro de 2026)
+
+Pedido do Tai: todas as pesquisas deviam começar do mesmo jeito, mudando só a fonte. Desenho em `docs/superpowers/specs/2026-10-05-pesquisar-do-mesmo-jeito-design.md`. Núcleo 1.5.0, Pesquisa 1.6.0, Criação 1.3.0.
+
+- **Modelo:** "Onde buscar" (Anúncios, Google, Redes sociais) x "Buscar por" (Palavra, Site, Perfil). Existe: Anúncios x Palavra, Anúncios x Site, Google x Palavra, Redes x Perfil. "Em breve" (desabilitado, com a dica escrita): Anúncios x Perfil, Google x Site (será "Mapear um site"), Redes x Palavra. Combinação sem sentido (Google x Perfil, Redes x Site) não aparece.
+- **A página Novo pedido (`/`) é o único lugar de começar um pedido** (decisão minha, página e não janelinha: já tem custo e opções à vista). O endereço guarda a escolha (`?fonte=` e `?por=`); `?tipo=` antigo continua valendo. Cada combinação guarda o que foi digitado.
+- **Cada tela virou histórico** (lista, barra de etiquetas e botão "Novo pedido" na fonte certa). Menu: Novo pedido, **Anúncios** (pedidos por palavra e por site juntos, cada cartão marcado), **Google**, **Redes sociais**, Pessoas e negócios. "Concorrentes" e "Orgânico" saíram do menu; `/concorrentes`, `/concorrentes/google` e `/organico` redirecionam (a etiqueta escolhida na URL é preservada) e os endereços de detalhe continuam iguais. A janelinha "Analisar novo perfil" e o formulário próprio de Concorrentes foram removidos.
+- **País nos Anúncios** (`pedidos.pais`, migração 0007; nulo vale Brasil): antes a busca era sempre no Brasil. Mesmos 12 países do Google. **Não confirmei** com a Meta se aceita todos os códigos (por exemplo `GB`): só se saberá no primeiro pedido real em cada país.
+- **Marca opcional também no Google** (o servidor já aceitava).
+- **Criativos fica como está** ("Novo criativo" cria uma peça, não é pesquisa), com os nomes novos nos botões e no seletor de origem.
+- **Mexeu no núcleo da tela de forma compatível:** `Segmentado` aceita opção desabilitada com dica; o menu aceita vários prefixos por item e marca o item que cobre mais do endereço.
+
 ## Pendências
 
 - Manifesto com versão mínima de um módulo do qual se depende (hoje só o núcleo é conferido; Criação 1.2.0 exige Pesquisa 1.4.0).

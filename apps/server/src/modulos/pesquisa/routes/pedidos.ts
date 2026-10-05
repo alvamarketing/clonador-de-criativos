@@ -10,7 +10,8 @@ import {
   textosMaisUsados,
   type AnuncioParaAnalise,
 } from "../anuncios-analise"
-import { diasNoAr, estimarPedidoUsd, limparDominio, palavrasDoPedido } from "../anuncios"
+import { diasNoAr, estimarPedidoUsd, limparDominio, paisDoPedido, palavrasDoPedido } from "../anuncios"
+import { ehPaisBusca } from "../google"
 import { pedidoDaEtiqueta, SEM_SELOS, selosDePedidos } from "../etiquetas"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
@@ -33,6 +34,8 @@ const corpoPedido = z.object({
   limite: limite.default(30),
   incluirVideos: z.boolean().default(true),
   apenasAtivos: z.boolean().default(true),
+  /** País da busca na Ad Library, entre os da busca no Google (em qualquer caixa; vale a minúscula). Sem ele, Brasil. */
+  pais: z.string().trim().toLowerCase().optional(),
   marcaId: z.string().uuid().optional(),
 })
 
@@ -92,6 +95,8 @@ rotasPedidos.post(
       termo = palavras.join(", ")
     }
 
+    if (dados.pais !== undefined && !ehPaisBusca(dados.pais)) return c.json({ erro: t("pesquisa.google.paisInvalido") }, 400)
+
     const chaves = await chavesConfiguradas()
     if (!chaves.apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
     if (!chaves.openrouter) return c.json({ erro: t("pesquisa.pedidos.faltaOpenrouter") }, 409)
@@ -127,6 +132,8 @@ rotasPedidos.post(
         limite: dados.limite,
         incluirVideos: dados.incluirVideos,
         apenasAtivos: dados.apenasAtivos,
+        // Sem país, fica nulo (vale Brasil): o pedido de antes do país existir e o de agora ficam iguais.
+        pais: dados.pais ?? null,
         marcaId: dados.marcaId ?? null,
         estimativaUsd: estimativa.totalUsd.toFixed(4),
       })
@@ -162,6 +169,8 @@ rotasPedidos.get("/pedidos", zValidator("query", z.object({ tipo: tipoPedido.opt
   return c.json(
     linhas.map(({ pedido, ...resto }) => ({
       ...pedido,
+      // A tela nunca lida com país nulo: nulo vale Brasil.
+      pais: paisDoPedido(pedido.pais),
       estimativaUsd: pedido.estimativaUsd === null ? null : Number(pedido.estimativaUsd),
       marcaNome: pedido.marcaId ? (nomes[pedido.marcaId] ?? null) : null,
       ...resto,
@@ -221,6 +230,7 @@ rotasPedidos.get("/pedidos/:id", zValidator("param", idParam), async (c) => {
   return c.json({
     pedido: {
       ...pedido,
+      pais: paisDoPedido(pedido.pais),
       estimativaUsd: pedido.estimativaUsd === null ? null : Number(pedido.estimativaUsd),
       marcaNome: await nomeDaMarca(pedido.marcaId),
     },

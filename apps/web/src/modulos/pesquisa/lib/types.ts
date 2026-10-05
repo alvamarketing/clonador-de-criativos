@@ -146,7 +146,7 @@ export interface DadosAnuncio {
   grupoId: string | null
 }
 
-/** Um anúncio já pronto para a tela: a publicação (mesma leitura e painel do Orgânico) mais os dados de anúncio. */
+/** Um anúncio já pronto para a tela: a publicação (mesma leitura e painel das Redes sociais) mais os dados de anúncio. */
 export interface Anuncio extends Publicacao {
   /** Perfil do anunciante, o mesmo id que o clone usa. */
   perfilId: string
@@ -171,6 +171,8 @@ export interface PedidoResumo extends ComEtiquetas {
   apenasAtivos: boolean
   marcaId: string | null
   marcaNome: string | null
+  /** País da busca na Ad Library, em minúsculas ("br"). O servidor devolve "br" quando o pedido não escolheu país. */
+  pais: string
   status: StatusPedido
   erro: string | null
   estimativaUsd: number | null
@@ -253,6 +255,8 @@ export interface NovoPedido {
   incluirVideos: boolean
   apenasAtivos: boolean
   marcaId?: string
+  /** Um dos países da busca no Google (`PAISES_BUSCA`). Sem ele, o servidor busca no Brasil. */
+  pais?: string
 }
 
 /** Uma conta de rede social dentro de um acompanhado, com as medidas que a visão geral mostra. */

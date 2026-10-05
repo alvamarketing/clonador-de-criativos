@@ -1,34 +1,27 @@
-import { Link } from "react-router"
 import { motion } from "motion/react"
-import { Megaphone, Plus, SearchX, ServerOff } from "lucide-react"
-import { Aviso } from "@/components/aviso"
-import {
-  mensagemDeErro,
-  useTentarDeNovoSeForaDoAr,
-} from "@/modulos/pesquisa/components/anuncios-util"
+import { Megaphone } from "lucide-react"
+import { useTentarDeNovoSeForaDoAr } from "@/modulos/pesquisa/components/anuncios-util"
 import { PageHeader } from "@/components/page-header"
 import {
   FiltroEtiquetas,
   VazioDaEtiqueta,
 } from "@/modulos/pesquisa/components/filtro-etiquetas"
+import {
+  BotaoNovoPedido,
+  ErroDaLista,
+  GRADE_DA_LISTA,
+} from "@/modulos/pesquisa/components/historico-lista"
 import { PedidoCard } from "@/modulos/pesquisa/components/pedido-card"
 import { EstadoVazio } from "@/modulos/pesquisa/components/pedido-estado"
-import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { t } from "@/lib/i18n"
 import { useFiltroDeEtiqueta } from "@/modulos/pesquisa/lib/filtro-etiqueta"
 import { usePedidos } from "@/modulos/pesquisa/lib/queries"
 
-const grade = {
-  oculto: {},
-  visivel: { transition: { staggerChildren: 0.07 } },
-}
-
-const NOVO_PEDIDO = "/?tipo=palavra"
-
+/** Histórico dos pedidos de anúncios: por palavra e por site, juntos. Pedir de novo é pelo botão Novo pedido. */
 export function AnunciosPage() {
   const { etiqueta, definir } = useFiltroDeEtiqueta()
-  const { data, isLoading, error, refetch } = usePedidos("palavra", etiqueta)
+  const { data, isLoading, error, refetch } = usePedidos(undefined, etiqueta)
   useTentarDeNovoSeForaDoAr(error, refetch)
 
   return (
@@ -37,20 +30,16 @@ export function AnunciosPage() {
         eyebrow={t("pesquisa.menu.grupo")}
         titulo={t("pesquisa.anuncios.titulo")}
         descricao={t("pesquisa.anuncios.descricao")}
-        acao={
-          <Button asChild className="gap-2">
-            <Link to={NOVO_PEDIDO}>
-              <Plus className="size-4" />
-              {t("pesquisa.menu.novoPedido")}
-            </Link>
-          </Button>
-        }
+        acao={<BotaoNovoPedido fonte="anuncios" />}
       />
 
-      <FiltroEtiquetas lista="anuncios" />
+      <FiltroEtiquetas lista="pedidos" />
 
       {error && !data ? (
-        <ListaComErro erro={error} />
+        <ErroDaLista
+          erro={error}
+          titulo={t("pesquisa.anuncios.erroCarregar")}
+        />
       ) : isLoading || !data ? (
         <div className="grid gap-4 md:grid-cols-2">
           {[0, 1, 2, 3].map((i) => (
@@ -65,18 +54,17 @@ export function AnunciosPage() {
           titulo={t("pesquisa.anuncios.vazioTitulo")}
           texto={t("pesquisa.anuncios.vazioTexto")}
           acao={
-            <Button asChild className="mt-2 gap-2">
-              <Link to={NOVO_PEDIDO}>
-                <Plus className="size-4" />
-                {t("pesquisa.anuncios.vazioAcao")}
-              </Link>
-            </Button>
+            <BotaoNovoPedido
+              fonte="anuncios"
+              rotulo={t("pesquisa.anuncios.vazioAcao")}
+              className="mt-2"
+            />
           }
         />
       ) : (
         <motion.div
           className="grid gap-4 md:grid-cols-2"
-          variants={grade}
+          variants={GRADE_DA_LISTA}
           initial="oculto"
           animate="visivel"
         >
@@ -86,24 +74,5 @@ export function AnunciosPage() {
         </motion.div>
       )}
     </div>
-  )
-}
-
-function ListaComErro({ erro }: { erro: unknown }) {
-  const { fora, texto } = mensagemDeErro(erro)
-  return (
-    <Aviso
-      icone={
-        fora ? <ServerOff className="size-4" /> : <SearchX className="size-4" />
-      }
-      tom={fora ? "info" : "perigo"}
-    >
-      <b className="font-medium text-foreground">
-        {fora
-          ? t("pesquisa.comum.servidorDesligado")
-          : t("pesquisa.anuncios.erroCarregar")}
-      </b>{" "}
-      {texto}
-    </Aviso>
   )
 }

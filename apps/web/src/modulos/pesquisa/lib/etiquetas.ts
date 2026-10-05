@@ -1,10 +1,20 @@
-import type { Etiqueta, EtiquetaResumo, TipoDeEtiqueta } from "./types"
+import type {
+  ContagensDeEtiqueta,
+  Etiqueta,
+  EtiquetaResumo,
+  TipoDeEtiqueta,
+} from "./types"
 
 /** Lógica pura das etiquetas (pessoas e negócios): filtros, selos e o parâmetro da URL. Sem React, para testar fácil. */
 
-/** De qual tela é a barra de etiquetas. Cada tela conta só os itens dela. */
+/** De qual tela é a barra de etiquetas. Cada tela conta só os itens dela. "pedidos" é a tela Anúncios: pedidos por palavra e por site juntos. */
 export type ListaDeEtiquetas =
-  "anuncios" | "concorrentes" | "buscas" | "organico" | "criativos"
+  | "pedidos"
+  | "anuncios"
+  | "concorrentes"
+  | "buscas"
+  | "organico"
+  | "criativos"
 
 export type FiltroDeTipo = "todos" | TipoDeEtiqueta
 
@@ -49,6 +59,17 @@ export const alternarEtiqueta = (
   clicada: string
 ): string | null => (atual === clicada ? null : clicada)
 
+/** O endereço de uma lista, levando junto a etiqueta escolhida (?etiqueta=...) quando há. Os outros parâmetros não vão. */
+export const enderecoComEtiqueta = (
+  caminho: string,
+  params: URLSearchParams
+): string => {
+  const etiqueta = lerEtiquetaDaUrl(params)
+  return etiqueta
+    ? `${caminho}?${escreverEtiquetaNaUrl(new URLSearchParams(), etiqueta)}`
+    : caminho
+}
+
 /** O parâmetro que vai ao servidor: só um uuid. Lixo na URL não vira filtro (a barra avisa que a etiqueta não existe). */
 export const etiquetaParaServidor = (
   etiqueta: string | undefined
@@ -78,10 +99,24 @@ export const chaveComEtiqueta = (
 export const normalizar = (texto: string): string =>
   texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim()
 
+/** Quais contagens da etiqueta entram em cada lista. */
+const CONTAGENS_DA_LISTA: Record<
+  ListaDeEtiquetas,
+  readonly (keyof ContagensDeEtiqueta)[]
+> = {
+  pedidos: ["anuncios", "concorrentes"],
+  anuncios: ["anuncios"],
+  concorrentes: ["concorrentes"],
+  buscas: ["buscas"],
+  organico: ["organico"],
+  criativos: ["criativos"],
+}
+
 export const contagemNaLista = (
   e: Pick<Etiqueta, "contagens">,
   lista: ListaDeEtiquetas
-): number => e.contagens[lista]
+): number =>
+  CONTAGENS_DA_LISTA[lista].reduce((soma, tela) => soma + e.contagens[tela], 0)
 
 /** As etiquetas que têm itens nesta lista. As ocultas não entram. */
 export const candidatasDaLista = (

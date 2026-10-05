@@ -18,6 +18,7 @@ import {
   type ItemDeMenu,
 } from "@/registro-modulos"
 import { t } from "@/lib/i18n"
+import { itemMarcado } from "@/lib/menu"
 import { useAparencia } from "./aparencia-provider"
 import { MarcaLogo } from "./marca"
 import { ProjetoSeletor } from "./projeto-seletor"
@@ -63,15 +64,15 @@ const CLASSE_ICONE_ATIVO = "[&_svg]:transition-colors data-[active=true]:[&_svg]
 const MENU = montarMenu()
 const TEM_RODAPE = temEncaixe("menu-rodape")
 
+const TODOS_OS_ITENS: ItemDeMenu[] = [
+  ...MENU.destaques,
+  ...MENU.grupos.flatMap((g) => g.itens),
+]
+
 export function AppSidebar() {
   const { pathname } = useLocation()
   const { nome } = useAparencia()
-  const ativo = ({ para, tambem }: ItemDeMenu) =>
-    para === "/"
-      ? pathname === "/"
-      : pathname === para ||
-        pathname.startsWith(`${para}/`) ||
-        (tambem !== undefined && pathname.startsWith(tambem))
+  const ativo = (i: ItemDeMenu) => itemMarcado(i, TODOS_OS_ITENS, pathname)
 
   // Recolhido, o menu vira uma faixa estreita só com os ícones; o nome da página aparece numa dica ao passar o mouse.
   return (

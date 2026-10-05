@@ -17,6 +17,7 @@ import {
   limparDominio,
   normalizarAnuncio,
   normalizarAnuncios,
+  paisDoPedido,
   palavrasDoPedido,
   urlsDaBusca,
 } from "./anuncios"
@@ -219,6 +220,26 @@ describe("busca e estimativa", () => {
     expect(p.get("media_type")).toBe("image")
     expect(urlsDaBusca("palavra", "a, botox, lipo", { apenasAtivos: false, incluirVideos: true })).toHaveLength(2)
     expect(new URL(urlsDaBusca("palavra", "botox", { apenasAtivos: false, incluirVideos: true })[0]!).searchParams.get("active_status")).toBe("all")
+  })
+
+  it("urlsDaBusca manda o país para a Ad Library em maiúsculas, e sem país busca no Brasil", () => {
+    const pais = (opcoes: { pais?: string }) =>
+      new URL(urlsDaBusca("palavra", "botox", { apenasAtivos: true, incluirVideos: true, ...opcoes })[0]!).searchParams.get("country")
+    expect(pais({})).toBe("BR")
+    expect(pais({ pais: "pt" })).toBe("PT")
+    expect(pais({ pais: "gb" })).toBe("GB")
+    expect(pais({ pais: "MX" })).toBe("MX")
+    // vale também para a busca por site
+    expect(new URL(urlsDaBusca("site", "loja.com.br", { apenasAtivos: true, incluirVideos: true, pais: "us" })[0]!).searchParams.get("country")).toBe("US")
+  })
+
+  it("paisDoPedido: o país do pedido, ou Brasil quando não há (pedido antigo) ou quando o valor guardado não é um país da lista", () => {
+    expect(paisDoPedido(null)).toBe("br")
+    expect(paisDoPedido(undefined)).toBe("br")
+    expect(paisDoPedido("pt")).toBe("pt")
+    expect(paisDoPedido("fr")).toBe("fr")
+    expect(paisDoPedido("xx")).toBe("br")
+    expect(paisDoPedido("PT")).toBe("br")
   })
 
   it("urlsDaBusca por site usa só o domínio e não monta busca com site inválido", () => {

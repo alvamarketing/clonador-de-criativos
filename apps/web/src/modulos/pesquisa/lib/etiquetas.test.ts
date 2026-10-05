@@ -3,8 +3,10 @@ import {
   alternarEtiqueta,
   candidatasDaLista,
   chaveComEtiqueta,
+  contagemNaLista,
   contagensComItens,
   ehIdDeEtiqueta,
+  enderecoComEtiqueta,
   escreverEtiquetaNaUrl,
   etiquetaParaServidor,
   filtrarPorTipoEBusca,
@@ -99,6 +101,17 @@ describe("consulta e chave de cache", () => {
     )
   })
 
+  it("o endereço de uma lista leva só a etiqueta, e nada quando ela não há", () => {
+    expect(enderecoComEtiqueta("/anuncios", new URLSearchParams(`etiqueta=${ID}`))).toBe(
+      `/anuncios?etiqueta=${ID}`
+    )
+    expect(
+      enderecoComEtiqueta("/google", new URLSearchParams(`tipo=site&etiqueta=${ID}&x=1`))
+    ).toBe(`/google?etiqueta=${ID}`)
+    expect(enderecoComEtiqueta("/redes", new URLSearchParams("tipo=site"))).toBe("/redes")
+    expect(enderecoComEtiqueta("/redes", new URLSearchParams("etiqueta="))).toBe("/redes")
+  })
+
   it("sem etiqueta a chave é a de sempre (o cache das outras telas vale); com etiqueta, ganha o id", () => {
     expect(chaveComEtiqueta(["pedidos", "todos"], undefined)).toEqual([
       "pedidos",
@@ -121,6 +134,16 @@ describe("barra de chips", () => {
     etiqueta("e", "Oculta Ltda", "negocio", { anuncios: 9 }, true),
     etiqueta("f", "Sem itens", "pessoa", {}),
   ]
+
+  it("a lista de pedidos junta os pedidos por palavra e por site", () => {
+    expect(contagemNaLista(todas[0]!, "pedidos")).toBe(3)
+    expect(contagemNaLista(todas[2]!, "pedidos")).toBe(4)
+    expect(contagemNaLista(etiqueta("g", "Dois jeitos", "pessoa", { anuncios: 2, concorrentes: 5 }), "pedidos")).toBe(7)
+    expect(contagemNaLista(todas[1]!, "buscas")).toBe(2)
+    expect(candidatasDaLista(todas, "pedidos").map((e) => e.id)).toEqual(["a", "b", "c", "d"])
+    // Ordena pela soma das duas contagens e, no empate, por nome.
+    expect(ordenarPorContagem(candidatasDaLista(todas, "pedidos"), "pedidos").map((e) => e.id)).toEqual(["b", "c", "d", "a"])
+  })
 
   it("cada lista mostra só as etiquetas com itens nela, sem as ocultas", () => {
     expect(candidatasDaLista(todas, "anuncios").map((e) => e.id)).toEqual([

@@ -2,7 +2,8 @@ import type { ReactNode } from "react"
 import { t } from "@/lib/i18n"
 import { Trans } from "@/components/trans"
 
-function Opcao({
+/** Uma caixa de marcar com o texto ao lado. Serve a qualquer formulário do Novo pedido. */
+export function Opcao({
   marcado,
   aoMudar,
   children,

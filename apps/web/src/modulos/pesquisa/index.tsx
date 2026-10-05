@@ -1,26 +1,29 @@
-import { CirclePlus, Megaphone, Radar, Sprout, UsersRound } from "lucide-react"
+import { CirclePlus, Megaphone, Search, Share2, UsersRound } from "lucide-react"
 import type { ModuloWeb } from "@/registro-modulos"
 import {
   AvisoDemonstracao,
   SeloDemonstracao,
 } from "./components/aviso-demonstracao"
+import { RedirecionarLista } from "./components/redirecionar-lista"
 import { AcompanhadoPage } from "./pages/acompanhado"
 import { AnunciosPage } from "./pages/anuncios"
 import { PedidoPage } from "./pages/anuncios/pedido"
-import { ConcorrentesPage } from "./pages/concorrentes"
 import { ConcorrentePage } from "./pages/concorrentes/concorrente"
 import { BuscaGooglePage } from "./pages/concorrentes/google-busca"
-import { ConcorrentesGooglePage } from "./pages/concorrentes/google"
 import { EtiquetaPage } from "./pages/etiquetas/etiqueta"
 import { EtiquetasPage } from "./pages/etiquetas"
+import { GooglePage } from "./pages/google"
 import { NovoPedidoPage } from "./pages/novo"
-import { Organico } from "./pages/organico"
 import { PerfilPage } from "./pages/perfil"
+import { RedesPage } from "./pages/redes"
 import en from "./i18n/en"
 import es from "./i18n/es"
 import pt from "./i18n/pt"
 
-/** Módulo Pesquisa: pedidos de anúncios, concorrentes, perfis orgânicos e as etiquetas (pessoas e negócios) que reúnem tudo. É a base do produto. */
+/**
+ * Módulo Pesquisa: o pedido único (Novo pedido) e o histórico de cada fonte (Anúncios, Google e Redes sociais), mais as etiquetas
+ * (pessoas e negócios) que reúnem tudo. É a base do produto.
+ */
 export const modulo: ModuloWeb = {
   id: "pesquisa",
   nome: "Pesquisa",
@@ -29,11 +32,15 @@ export const modulo: ModuloWeb = {
     { path: "/", elemento: <NovoPedidoPage /> },
     { path: "/anuncios", elemento: <AnunciosPage /> },
     { path: "/anuncios/:id", elemento: <PedidoPage /> },
-    { path: "/concorrentes", elemento: <ConcorrentesPage /> },
-    { path: "/concorrentes/google", elemento: <ConcorrentesGooglePage /> },
+    { path: "/google", elemento: <GooglePage /> },
+    { path: "/redes", elemento: <RedesPage /> },
+    // Os endereços antigos das listas levam às novas (e guardam a etiqueta escolhida).
+    { path: "/concorrentes", elemento: <RedirecionarLista para="/anuncios" /> },
+    { path: "/concorrentes/google", elemento: <RedirecionarLista para="/google" /> },
+    { path: "/organico", elemento: <RedirecionarLista para="/redes" /> },
+    // Os endereços de cada item não mudam: quem guardou o link continua achando a página.
     { path: "/concorrentes/google/:id", elemento: <BuscaGooglePage /> },
     { path: "/concorrentes/:id", elemento: <ConcorrentePage /> },
-    { path: "/organico", elemento: <Organico /> },
     { path: "/organico/:id", elemento: <AcompanhadoPage /> },
     { path: "/perfil/:id", elemento: <PerfilPage /> },
     { path: "/etiquetas", elemento: <EtiquetasPage /> },
@@ -47,21 +54,25 @@ export const modulo: ModuloWeb = {
       para: "/anuncios",
       texto: "pesquisa.menu.anuncios",
       icone: Megaphone,
+      // O pedido por site abre em /concorrentes/:id.
+      tambem: "/concorrentes/",
     },
     {
       grupo: "pesquisa.menu.grupo",
       ordemGrupo: 10,
-      para: "/concorrentes",
-      texto: "pesquisa.menu.concorrentes",
-      icone: Radar,
+      para: "/google",
+      texto: "pesquisa.menu.google",
+      icone: Search,
+      tambem: "/concorrentes/google",
     },
     {
       grupo: "pesquisa.menu.grupo",
       ordemGrupo: 10,
-      para: "/organico",
-      texto: "pesquisa.menu.organico",
-      icone: Sprout,
-      tambem: "/perfil",
+      para: "/redes",
+      texto: "pesquisa.menu.redes",
+      icone: Share2,
+      // Os perfis acompanhados abrem em /organico/:id, e as contas soltas em /perfil/:id.
+      tambem: ["/organico", "/perfil"],
     },
     {
       grupo: "pesquisa.menu.grupo",

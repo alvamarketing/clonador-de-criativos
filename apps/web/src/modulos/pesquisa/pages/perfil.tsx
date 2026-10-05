@@ -38,6 +38,7 @@ import {
   mixPorFormato,
   nomeDoFormato,
 } from "@/modulos/pesquisa/lib/analise"
+import { destinoDeRedes } from "@/modulos/pesquisa/lib/novo-pedido"
 import { formatarTaxa, ehRede } from "@/modulos/pesquisa/lib/redes"
 import type { Formato, Publicacao } from "@/modulos/pesquisa/lib/types"
 
@@ -177,7 +178,7 @@ export function PerfilPage() {
     <div className="space-y-8">
       <div className="space-y-5">
         <Link
-          to={perfil.acompanhadoId ? `/organico/${perfil.acompanhadoId}` : "/organico"}
+          to={perfil.acompanhadoId ? destinoDeRedes({ acompanhadoId: perfil.acompanhadoId, perfilId: perfil.id }) : "/redes"}
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-4" />

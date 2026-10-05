@@ -178,7 +178,7 @@ export function BuscaGooglePage() {
   useTentarDeNovoSeForaDoAr(error, refetch)
 
   const voltar = (
-    <Link to="/concorrentes/google" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+    <Link to="/google" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
       <ArrowLeft className="size-4" />
       {t("pesquisa.google.voltar")}
     </Link>

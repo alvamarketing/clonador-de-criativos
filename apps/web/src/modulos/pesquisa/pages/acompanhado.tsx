@@ -33,7 +33,7 @@ export function AcompanhadoPage() {
     mutationFn: () => apiPesquisa.apagarAcompanhado(id),
     onSuccess: () => {
       void cliente.invalidateQueries({ queryKey: ["perfis"] })
-      navegar("/organico")
+      navegar("/redes")
     },
   })
 
@@ -69,7 +69,7 @@ export function AcompanhadoPage() {
   return (
     <div className="space-y-8">
       <div className="space-y-5">
-        <Link to="/organico" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+        <Link to="/redes" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="size-4" />
           {t("pesquisa.perfil.todos")}
         </Link>

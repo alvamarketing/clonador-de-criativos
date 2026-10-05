@@ -7,7 +7,7 @@ import {
   Megaphone,
   Radar,
   SearchX,
-  Sprout,
+  Share2,
 } from "lucide-react"
 import { ErroDeCarga } from "@/components/erro-de-carga"
 import { Button } from "@/components/ui/button"
@@ -94,7 +94,7 @@ function fonteDoPedido(p: PedidoResumo): Fonte {
     id: p.id,
     nome: site ? p.termo : palavrasDoTermo(p.termo).join(", "),
     rotulo: site
-      ? t("criacao.fonte.rotuloConcorrente")
+      ? t("criacao.fonte.rotuloSite")
       : t("criacao.fonte.rotuloPalavra"),
   }
 }
@@ -104,7 +104,7 @@ function fonteDoPerfil(p: PerfilResumo): Fonte {
     tipo: "perfil",
     id: p.id,
     nome: p.nome,
-    rotulo: t("criacao.comum.organico"),
+    rotulo: t("criacao.comum.redes"),
   }
 }
 
@@ -258,7 +258,7 @@ function ListaDePerfis({
       {lista.itens.map((p) => (
         <li key={p.id}>
           <LinhaDeFonte
-            icone={<Sprout className="size-4" />}
+            icone={<Share2 className="size-4" />}
             titulo={p.nome}
             tipo={`@${p.usuario}`}
             meta={`${t("criacao.fonte.publicacoesLidas", { count: p.lidas })} · ${fmtData(p.coletadoEm)}`}
@@ -270,7 +270,7 @@ function ListaDePerfis({
   )
 }
 
-/** Passo 1: escolher entre o que já foi analisado, em duas abas (Anúncios e Orgânico). */
+/** Passo 1: escolher entre o que já foi analisado, em duas abas (Anúncios e Redes sociais). */
 export function PassoFonte({
   fontes,
   aba,
@@ -332,8 +332,8 @@ export function PassoFonte({
                 ` · ${pedidos.itens.length}`}
             </TabsTrigger>
             <TabsTrigger value="organico" className="px-3">
-              <Sprout />
-              {t("criacao.comum.organico")}
+              <Share2 />
+              {t("criacao.comum.redes")}
               {!perfis.carregando &&
                 !perfis.erro &&
                 ` · ${perfis.itens.length}`}

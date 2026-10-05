@@ -1,15 +1,15 @@
-# Instalar el módulo Pesquisa (versión 1.5.0)
+# Instalar el módulo Pesquisa (versión 1.6.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
-Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores por sitio web o por palabra en Google (con las páginas leídas y un resumen de lo que tienen en común) y perfiles orgánicos de Instagram, TikTok, Facebook y YouTube, leídos por IA, con actualización automática y los patrones que funcionan.
+Espía a competidores y perfiles en un solo pedido: anuncios de la Meta Ad Library por palabra o por sitio web, búsquedas por palabra en Google (con las páginas leídas y un resumen de lo que tienen en común) y perfiles de redes sociales (Instagram, TikTok, Facebook y YouTube), leídos por IA, con actualización automática y los patrones que funcionan.
 
 ## Antes de empezar
 
 - El Clonador base ya está instalado y se abre en el navegador en http://localhost:5310.
-- Este módulo necesita el núcleo **1.4.0** o más nuevo (la versión que está en `package.json`).
+- Este módulo necesita el núcleo **1.5.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: OpenRouter, Apify, Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.5.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.6.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -18,7 +18,7 @@ Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores p
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.5.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.6.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -31,13 +31,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-pesquisa-1.5.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-pesquisa-1.6.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.5.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.6.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -53,12 +53,12 @@ No se edita ningún archivo del núcleo de Clonador. El módulo solo agrega arch
 
 - En la terminal, `pnpm modulo verificar pesquisa` termina con "Todo en orden.".
 - Con el servidor encendido, `pnpm modulo verificar pesquisa --servidor http://127.0.0.1:3310` confirma que el servidor ya cargó el módulo.
-- En el navegador, el menú lateral pasa a mostrar: **Nuevo pedido**, **Anuncios**, **Competidores**, **Orgánico**, **Personas y negocios**.
+- En el navegador, el menú lateral pasa a mostrar: **Nuevo pedido**, **Anuncios**, **Google**, **Redes sociales**, **Personas y negocios**.
 - Llena estos espacios de la pantalla: `cabecalho`, `menu-rodape`. Donde antes había un aviso de "módulo no instalado", ahora aparece la función.
 
 ## Qué cambia en la base de datos
 
-El servidor aplica por su cuenta, en orden, estas migraciones (cada una solo una vez): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`, `0006_varredura.sql`. Solo crean tablas nuevas del módulo. Los datos que ya tienes no se borran.
+El servidor aplica por su cuenta, en orden, estas migraciones (cada una solo una vez): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`, `0006_varredura.sql`, `0007_pais_do_pedido.sql`. Solo crean tablas nuevas del módulo. Los datos que ya tienes no se borran.
 
 ## Dónde va cada archivo
 
@@ -132,6 +132,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/pesquisa/migracoes/0004_buscas_google.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0005_etiquetas.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0006_varredura.sql`
+- `apps/server/src/modulos/pesquisa/migracoes/0007_pais_do_pedido.sql`
 
 **`apps/server/src/modulos/pesquisa/providers/`**: Servidor: habla con servicios externos (OpenRouter, Apify y similares).
 
@@ -174,11 +175,9 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 **`apps/web/src/modulos/pesquisa/components/`**: Pantalla: piezas de página usadas por las pantallas del módulo.
 
-- `apps/web/src/modulos/pesquisa/components/abas-concorrentes.tsx`
 - `apps/web/src/modulos/pesquisa/components/acompanhado-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/adicionar-rede-dialog.tsx`
 - `apps/web/src/modulos/pesquisa/components/agenda-dialog.tsx`
-- `apps/web/src/modulos/pesquisa/components/analisar-dialog.tsx`
 - `apps/web/src/modulos/pesquisa/components/anuncio-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/anuncio-sheet.tsx`
 - `apps/web/src/modulos/pesquisa/components/anuncios-blocos.tsx`
@@ -207,10 +206,17 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/pesquisa/components/google-selos.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-sintese.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-varrer.tsx`
+- `apps/web/src/modulos/pesquisa/components/historico-lista.tsx`
 - `apps/web/src/modulos/pesquisa/components/mix-panel.tsx`
+- `apps/web/src/modulos/pesquisa/components/novo-pedido-anuncios.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-custo.tsx`
+- `apps/web/src/modulos/pesquisa/components/novo-pedido-envio.tsx`
+- `apps/web/src/modulos/pesquisa/components/novo-pedido-google.tsx`
+- `apps/web/src/modulos/pesquisa/components/novo-pedido-onde.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-opcoes.tsx`
-- `apps/web/src/modulos/pesquisa/components/novo-pedido-tipo.tsx`
+- `apps/web/src/modulos/pesquisa/components/novo-pedido-pais.tsx`
+- `apps/web/src/modulos/pesquisa/components/novo-pedido-rascunhos.ts`
+- `apps/web/src/modulos/pesquisa/components/novo-pedido-redes.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-validacao.ts`
 - `apps/web/src/modulos/pesquisa/components/pedido-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/pedido-estado.tsx`
@@ -219,6 +225,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/pesquisa/components/post-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/post-sheet.tsx`
 - `apps/web/src/modulos/pesquisa/components/rede-icone.tsx`
+- `apps/web/src/modulos/pesquisa/components/redirecionar-lista.tsx`
 - `apps/web/src/modulos/pesquisa/components/seletor-de-rede.tsx`
 
 **`apps/web/src/modulos/pesquisa/data/`**: Pantalla: datos de ejemplo del módulo.
@@ -244,6 +251,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/pesquisa/lib/google-varredura.test.ts`
 - `apps/web/src/modulos/pesquisa/lib/google-varredura.ts`
 - `apps/web/src/modulos/pesquisa/lib/google.ts`
+- `apps/web/src/modulos/pesquisa/lib/novo-pedido.test.ts`
+- `apps/web/src/modulos/pesquisa/lib/novo-pedido.ts`
 - `apps/web/src/modulos/pesquisa/lib/queries.ts`
 - `apps/web/src/modulos/pesquisa/lib/redes.test.ts`
 - `apps/web/src/modulos/pesquisa/lib/redes.ts`
@@ -252,9 +261,10 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 **`apps/web/src/modulos/pesquisa/pages/`**: Pantalla: las páginas completas del módulo.
 
 - `apps/web/src/modulos/pesquisa/pages/acompanhado.tsx`
+- `apps/web/src/modulos/pesquisa/pages/google.tsx`
 - `apps/web/src/modulos/pesquisa/pages/novo.tsx`
-- `apps/web/src/modulos/pesquisa/pages/organico.tsx`
 - `apps/web/src/modulos/pesquisa/pages/perfil.tsx`
+- `apps/web/src/modulos/pesquisa/pages/redes.tsx`
 
 **`apps/web/src/modulos/pesquisa/pages/anuncios/`**: Pantalla: las páginas completas del módulo.
 
@@ -265,8 +275,6 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `apps/web/src/modulos/pesquisa/pages/concorrentes/concorrente.tsx`
 - `apps/web/src/modulos/pesquisa/pages/concorrentes/google-busca.tsx`
-- `apps/web/src/modulos/pesquisa/pages/concorrentes/google.tsx`
-- `apps/web/src/modulos/pesquisa/pages/concorrentes/index.tsx`
 
 **`apps/web/src/modulos/pesquisa/pages/etiquetas/`**: Pantalla: las páginas completas del módulo.
 
@@ -287,7 +295,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 163 archivos.
+Total: 171 archivos.
 
 ## Si algo sale mal
 

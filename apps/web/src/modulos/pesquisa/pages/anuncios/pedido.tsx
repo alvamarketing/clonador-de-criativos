@@ -18,6 +18,10 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { fmtData, fmtUsd } from "@/lib/analise"
 import { t } from "@/lib/i18n"
+import {
+  destinoDeAnuncios,
+  enderecoDoNovoPedido,
+} from "@/modulos/pesquisa/lib/novo-pedido"
 import { usePedido } from "@/modulos/pesquisa/lib/queries"
 
 export function PedidoPage() {
@@ -44,7 +48,7 @@ export function PedidoPage() {
     )
   // Pedido de site tem a própria página.
   if (data.pedido.tipo === "site")
-    return <Navigate to={`/concorrentes/${id}`} replace />
+    return <Navigate to={destinoDeAnuncios("site", id)} replace />
 
   const { pedido, anuncios, progresso } = data
   const porId = new Map(anuncios.map((a) => [a.id, a]))
@@ -96,7 +100,7 @@ export function PedidoPage() {
         </Aviso>
       )}
 
-      <FaixasDoPedido detalhe={data} novoPedidoHref="/?tipo=palavra" />
+      <FaixasDoPedido detalhe={data} novoPedidoHref={enderecoDoNovoPedido("anuncios", "palavra")} />
 
       {semNada && (
         <EstadoVazio

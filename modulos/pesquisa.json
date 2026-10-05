@@ -1,10 +1,10 @@
 {
   "id": "pesquisa",
   "nome": "Pesquisa",
-  "versao": "1.5.0",
+  "versao": "1.6.0",
   "depende": [],
-  "nucleoMinimo": "1.4.0",
-  "descricao": "Espie concorrentes e perfis: anúncios da Meta Ad Library, concorrentes por site ou pela palavra no Google (com leitura das páginas e a síntese do que elas têm em comum) e perfis orgânicos do Instagram, TikTok, Facebook e YouTube, com leitura por IA, atualização automática e padrões do que funciona.",
+  "nucleoMinimo": "1.5.0",
+  "descricao": "Espie concorrentes e perfis num pedido só: anúncios da Meta Ad Library por palavra ou por site, buscas pela palavra no Google (com leitura das páginas e a síntese do que elas têm em comum) e perfis de redes sociais (Instagram, TikTok, Facebook e YouTube), com leitura por IA, atualização automática e padrões do que funciona.",
   "base": true,
   "chaves": [
     "OpenRouter",
@@ -14,8 +14,8 @@
   "telas": [
     "Novo pedido",
     "Anúncios",
-    "Concorrentes",
-    "Orgânico",
+    "Google",
+    "Redes sociais",
     "Pessoas e negócios"
   ],
   "preenche": [
@@ -28,22 +28,22 @@
   ],
   "traducoes": {
     "en": {
-      "descricao": "Spy on competitors and profiles: ads from the Meta Ad Library, competitors by website or by Google keyword (with the pages read and a summary of what they have in common) and organic Instagram, TikTok, Facebook and YouTube profiles, read by AI, with automatic updates and the patterns that work.",
+      "descricao": "Spy on competitors and profiles in a single request: Meta Ad Library ads by keyword or by website, Google keyword searches (with the pages read and a summary of what they have in common) and social media profiles (Instagram, TikTok, Facebook and YouTube), read by AI, with automatic updates and the patterns that work.",
       "telas": [
         "New request",
         "Ads",
-        "Competitors",
-        "Organic",
+        "Google",
+        "Social media",
         "People and businesses"
       ]
     },
     "es": {
-      "descricao": "Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores por sitio web o por palabra en Google (con las páginas leídas y un resumen de lo que tienen en común) y perfiles orgánicos de Instagram, TikTok, Facebook y YouTube, leídos por IA, con actualización automática y los patrones que funcionan.",
+      "descricao": "Espía a competidores y perfiles en un solo pedido: anuncios de la Meta Ad Library por palabra o por sitio web, búsquedas por palabra en Google (con las páginas leídas y un resumen de lo que tienen en común) y perfiles de redes sociales (Instagram, TikTok, Facebook y YouTube), leídos por IA, con actualización automática y los patrones que funcionan.",
       "telas": [
         "Nuevo pedido",
         "Anuncios",
-        "Competidores",
-        "Orgánico",
+        "Google",
+        "Redes sociales",
         "Personas y negocios"
       ]
     }

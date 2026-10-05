@@ -20,6 +20,8 @@ export type StatusSintese = "nenhuma" | "gerando" | "pronta" | "falhou"
 export type Confianca = "alta" | "media" | "baixa"
 
 export const RESULTADOS = [10, 20, 30, 40, 50] as const
+/** Os países em que se busca, no Google e na Ad Library. A mesma lista do servidor, na ordem em que aparece na tela. */
+export const PAISES_BUSCA = ["br", "pt", "us", "gb", "es", "mx", "ar", "co", "cl", "fr", "de", "it"] as const
 /** Quantas páginas se pode mandar ler de uma vez. A mesma regra do servidor. */
 export const PAGINAS_POR_LEITURA_MAX = 15
 
@@ -61,6 +63,7 @@ export interface NovaBusca {
   comAnuncios: boolean
   /** Tira sites .gov.br, .edu.br e .jus.br dos resultados. Só vale no Brasil; sem ele, o servidor liga no Brasil e desliga nos outros países. */
   tiraRuido?: boolean
+  marcaId?: string
 }
 
 export interface BuscaResumo extends ComEtiquetas {

@@ -12,7 +12,7 @@ import { Avatar, itemLista } from "./perfil-card"
 import { RedeIcone } from "./rede-icone"
 
 /**
- * Cartão de um perfil acompanhado na página Orgânico: foto, nome, uma ficha por rede e o que há de mais importante.
+ * Cartão de um perfil acompanhado na página Redes sociais: foto, nome, uma ficha por rede e o que há de mais importante.
  * O link do cabeçalho cobre o cartão inteiro (after:inset-0), e os selos de etiqueta ficam por cima dele, como botões de verdade.
  * `aoEscolherEtiqueta`: a tela tem a barra de etiquetas e clicar num selo filtra a lista; sem ela, o selo leva à página da etiqueta.
  */

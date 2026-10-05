@@ -4,9 +4,9 @@ import { motion } from "motion/react"
 import {
   Info,
   Megaphone,
-  Radar,
+  Search,
   SearchX,
-  Sprout,
+  Share2,
   WandSparkles,
 } from "lucide-react"
 import { Aviso } from "@/components/aviso"
@@ -71,15 +71,15 @@ function Vazio({ aoNovo }: { aoNovo: () => void }) {
           </Link>
         </Button>
         <Button asChild variant="outline" className="gap-2">
-          <Link to="/concorrentes">
-            <Radar className="size-4" />
-            {t("criacao.comum.concorrentes")}
+          <Link to="/google">
+            <Search className="size-4" />
+            {t("criacao.comum.google")}
           </Link>
         </Button>
         <Button asChild variant="outline" className="gap-2">
-          <Link to="/organico">
-            <Sprout className="size-4" />
-            {t("criacao.comum.organico")}
+          <Link to="/redes">
+            <Share2 className="size-4" />
+            {t("criacao.comum.redes")}
           </Link>
         </Button>
       </div>

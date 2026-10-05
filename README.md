@@ -10,10 +10,11 @@ Quem instala traz as próprias chaves (OpenRouter, Apify e, se quiser, Jev) e co
 
 - **Projetos:** o seletor no alto do menu separa a pesquisa por projeto (Projeto A, B, C). Cada projeto tem seus pedidos, anúncios, perfis, buscas, marcas, criativos e custos; as chaves, o limite diário, o idioma e a aparência são do app inteiro. Projeto se arquiva (e se desarquiva), nunca se apaga.
 - **Pessoas e negócios:** etiquetas automáticas que reúnem tudo de uma pessoa ou de um negócio (orgânico, anúncios, concorrentes, buscas do Google e criativos). Elas nascem dos nomes que o app já guarda, aparecem como filtro no alto de cada lista e como selos nos cartões; sites que só apareceram numa busca do Google ficam ocultos até aparecer de outra forma.
-- **Novo pedido** (página inicial): escolhe o tipo de pesquisa (anúncios por palavra, concorrente por site, perfil do Instagram), mostra o custo estimado antes de gastar e pede.
+- **Novo pedido** (página inicial): o único lugar de começar uma pesquisa. Você escolhe **onde buscar** (Anúncios, Google ou Redes sociais) e **buscar por** (palavra, site ou perfil), vê o custo estimado antes de gastar e pede. As combinações que ainda não existem aparecem como "em breve".
 - **Anúncios:** busca na Meta Ad Library. Cada pedido mostra os anúncios (imagem, carrossel e vídeo) lidos por IA, "Comece por estes", filtros, padrões (rótulos, destinos, textos repetidos) e o painel de cada anúncio. A nota do anúncio é 80% tempo no ar (comparado aos outros do pedido) e 20% clareza da leitura, porque a Meta não mostra curtidas de anúncio comum.
-- **Concorrentes:** o endereço de um site vira a lista de quem anuncia para ele, agrupada por página de destino, com os textos mais usados, o que está há mais tempo no ar e as variações.
-- **Orgânico:** perfis que você acompanha, cada um com uma conta em cada rede (**Instagram, TikTok, Facebook e YouTube**), foto de perfil, seguidores e a **taxa de engajamento** (curtidas mais comentários, divididos pelos seguidores no dia da coleta; a do perfil é a mediana das publicações). A página do perfil compara as redes lado a lado e destaca onde ele engaja mais. **Atualizar** busca só o que é novo desde a última coleta, com o custo máximo à vista antes de gastar, e **Atualizar sozinho** repete isso a cada dia, semana, quinzena ou mês (o servidor precisa estar ligado; respeita o limite diário de gasto). O YouTube traz títulos, números e capas, mas a IA não lê o vídeo (o Apify não entrega o arquivo).
+- **Anúncios por site:** o endereço de um site vira a lista de quem anuncia para ele, agrupada por página de destino, com os textos mais usados, o que está há mais tempo no ar e as variações. Mora em Anúncios, ao lado dos pedidos por palavra.
+- **Google:** o histórico das buscas pela palavra no Google, com a leitura das páginas e a síntese do que elas têm em comum.
+- **Redes sociais:** perfis que você acompanha, cada um com uma conta em cada rede (**Instagram, TikTok, Facebook e YouTube**), foto de perfil, seguidores e a **taxa de engajamento** (curtidas mais comentários, divididos pelos seguidores no dia da coleta; a do perfil é a mediana das publicações). A página do perfil compara as redes lado a lado e destaca onde ele engaja mais. **Atualizar** busca só o que é novo desde a última coleta, com o custo máximo à vista antes de gastar, e **Atualizar sozinho** repete isso a cada dia, semana, quinzena ou mês (o servidor precisa estar ligado; respeita o limite diário de gasto). O YouTube traz títulos, números e capas, mas a IA não lê o vídeo (o Apify não entrega o arquivo).
 - **Criativos:** tudo o que já foi clonado, com estado, imagens prontas e custo. "Novo criativo" abre a escolha do que clonar entre o que você já analisou.
 - **Marcas e materiais:** cartões com vitrine de até 3 imagens; clicar abre o editor de dados, cores e materiais da marca.
 - **Clonar:** cinco etapas (referência, sua marca, textos, custo e resultado). Você edita os textos sugeridos, vê o custo antes e autoriza. As imagens saem uma por lâmina, com comparação ao lado da referência, aprovação e download em .zip. Vídeo ainda não clona.
@@ -63,7 +64,7 @@ O produto se divide em um **núcleo** (fila, cofre de chaves, custos, Configura�
 
 | Módulo | O que traz | Precisa de |
 |---|---|---|
-| Pesquisa (base) | Novo pedido, Anúncios, Concorrentes, Orgânico | nada |
+| Pesquisa (base) | Novo pedido, Anúncios, Google, Redes sociais, Pessoas e negócios | nada |
 | Criação | Criativos, Marcas e materiais, clonar peça | Pesquisa |
 
 ```bash

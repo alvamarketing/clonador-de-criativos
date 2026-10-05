@@ -1,11 +1,7 @@
 import type { TipoPedido } from "@/modulos/pesquisa/lib/types"
 
-/** Os três jeitos de pedir. Perfil do Instagram usa outra rota do servidor, mas a tela é a mesma. */
+/** Os três jeitos de pedir. Perfil de rede social usa outra rota do servidor, mas a tela é a mesma. */
 export type TipoNovo = TipoPedido | "perfil"
-
-export const TIPOS_NOVO: TipoNovo[] = ["palavra", "site", "perfil"]
-export const ehTipoNovo = (v: string | null): v is TipoNovo =>
-  TIPOS_NOVO.some((t) => t === v)
 
 /** Faixa de quantidade aceita pelo servidor em cada tipo (no site, a tela pede ao menos 10). */
 export const FAIXA: Record<

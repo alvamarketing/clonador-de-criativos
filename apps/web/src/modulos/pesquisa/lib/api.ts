@@ -222,7 +222,7 @@ export interface Estimativa {
 export interface ListaDePerfis {
   /** Uma entrada por conta (de qualquer rede). A Criação usa esta lista para escolher o que clonar. */
   perfis: PerfilResumo[]
-  /** As marcas e criadores acompanhados, cada um com as suas contas. A página Orgânico usa esta. */
+  /** As marcas e criadores acompanhados, cada um com as suas contas. A página Redes sociais usa esta. */
   acompanhados: Acompanhado[]
   /** Mostrando perfis fictícios porque ainda não há perfil de verdade. */
   modoDemo: boolean

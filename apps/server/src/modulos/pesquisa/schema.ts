@@ -209,6 +209,8 @@ export const pedidos = pgTable(
     limite: integer("limite").notNull(),
     incluirVideos: boolean("incluir_videos").notNull().default(true),
     apenasAtivos: boolean("apenas_ativos").notNull().default(true),
+    /** País da busca na Ad Library, em minúsculas e entre os de `PAISES_BUSCA` (os mesmos da busca no Google). Nulo vale Brasil: os pedidos de antes não tinham país. */
+    pais: text("pais"),
     /** Para qual marca é o pedido (o "cliente"). Só serve para já escolher a marca ao clonar. */
     // Sem chave estrangeira de propósito: a marca pertence ao módulo Criação, que pode não estar instalado.
     marcaId: uuid("marca_id"),

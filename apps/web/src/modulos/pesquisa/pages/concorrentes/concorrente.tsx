@@ -26,6 +26,10 @@ import {
 } from "@/modulos/pesquisa/components/pedido-estado"
 import { fmtData, fmtUsd } from "@/lib/analise"
 import { t } from "@/lib/i18n"
+import {
+  destinoDeAnuncios,
+  enderecoDoNovoPedido,
+} from "@/modulos/pesquisa/lib/novo-pedido"
 import { usePedido } from "@/modulos/pesquisa/lib/queries"
 import type { GrupoDestino } from "@/modulos/pesquisa/lib/types"
 
@@ -64,11 +68,11 @@ export function ConcorrentePage() {
 
   const voltar = (
     <Link
-      to="/concorrentes"
+      to="/anuncios"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
     >
       <ArrowLeft className="size-4" />
-      {t("pesquisa.concorrente.voltar")}
+      {t("pesquisa.pedidoPagina.voltar")}
     </Link>
   )
 
@@ -80,7 +84,7 @@ export function ConcorrentePage() {
     )
   // Pedido por palavra tem a própria página.
   if (data.pedido.tipo === "palavra")
-    return <Navigate to={`/anuncios/${id}`} replace />
+    return <Navigate to={destinoDeAnuncios("palavra", id)} replace />
 
   const {
     pedido,
@@ -173,7 +177,7 @@ export function ConcorrentePage() {
         </Aviso>
       )}
 
-      <FaixasDoPedido detalhe={data} novoPedidoHref="/concorrentes" />
+      <FaixasDoPedido detalhe={data} novoPedidoHref={enderecoDoNovoPedido("anuncios", "site")} />
 
       {semNada && (
         <EstadoVazio
@@ -285,7 +289,7 @@ export function ConcorrentePage() {
 
       <AnuncioSheet
         anuncio={aberto}
-        voltarPara={`/concorrentes/${id}`}
+        voltarPara={destinoDeAnuncios("site", id)}
         aoFechar={() => setAbertoId(null)}
       />
     </div>

@@ -2,12 +2,14 @@ import { useState } from "react"
 import { Link } from "react-router"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { motion } from "motion/react"
-import { Globe, LoaderCircle, Trash2 } from "lucide-react"
+import { Globe, LoaderCircle, Trash2, Type } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
 import { fmtData } from "@/lib/analise"
 import { t } from "@/lib/i18n"
+import { destinoDeAnuncios } from "@/modulos/pesquisa/lib/novo-pedido"
 import type { PedidoResumo } from "@/modulos/pesquisa/lib/types"
 import { palavrasDoTermo } from "./anuncios-util"
 import { EtiquetaSelos } from "./etiqueta-selo"
@@ -15,7 +17,7 @@ import { itemLista } from "./perfil-card"
 import { SeloDoPedido } from "./pedido-estado"
 
 /**
- * Um pedido na lista. Pedido por palavra mostra as palavras; pedido por site, o domínio.
+ * Um pedido na lista. Pedido por palavra mostra as palavras; pedido por site, o domínio. A marca "Por palavra" ou "Por site" diz qual dos dois é.
  * `aoEscolherEtiqueta`: a tela tem a barra de etiquetas e clicar num selo filtra a lista; sem ela, o selo leva à página da etiqueta.
  */
 export function PedidoCard({
@@ -55,7 +57,7 @@ export function PedidoCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">
           <Link
-            to={site ? `/concorrentes/${pedido.id}` : `/anuncios/${pedido.id}`}
+            to={destinoDeAnuncios(pedido.tipo, pedido.id)}
             aria-label={t("pesquisa.pedidoCard.abrir", { termo: pedido.termo })}
             className="block rounded-md after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >
@@ -100,6 +102,12 @@ export function PedidoCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Badge variant="outline" className="text-muted-foreground">
+          {site ? <Globe /> : <Type />}
+          {site
+            ? t("pesquisa.pedidoCard.porSite")
+            : t("pesquisa.pedidoCard.porPalavra")}
+        </Badge>
         <SeloDoPedido
           status={pedido.status}
           total={pedido.total}

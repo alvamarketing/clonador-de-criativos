@@ -3,6 +3,7 @@ import { Link } from "react-router"
 import { Skeleton } from "@/components/ui/skeleton"
 import { fmtData } from "@/lib/analise"
 import { t } from "@/lib/i18n"
+import { destinoDeAnuncios } from "@/modulos/pesquisa/lib/novo-pedido"
 import { usePedidos } from "@/modulos/pesquisa/lib/queries"
 import type { PedidoResumo } from "@/modulos/pesquisa/lib/types"
 
@@ -57,11 +58,7 @@ export function PedidosRecentes() {
           return (
             <li key={p.id}>
               <Link
-                to={
-                  p.tipo === "site"
-                    ? `/concorrentes/${p.id}`
-                    : `/anuncios/${p.id}`
-                }
+                to={destinoDeAnuncios(p.tipo, p.id)}
                 className="surface surface-hover flex items-center gap-3 p-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 <span className="grid size-9 shrink-0 place-items-center rounded-full border bg-accent text-brand-soft">
@@ -71,8 +68,8 @@ export function PedidosRecentes() {
                   <span className="block truncate font-medium">{p.termo}</span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {p.tipo === "site"
-                      ? t("pesquisa.novo.tipo.site.titulo")
-                      : t("pesquisa.novo.tipo.palavra.titulo")}{" "}
+                      ? t("pesquisa.pedidoCard.porSite")
+                      : t("pesquisa.pedidoCard.porPalavra")}{" "}
                     · {fmtData(p.criadoEm)}
                     {p.marcaNome && ` · ${p.marcaNome}`}
                   </span>

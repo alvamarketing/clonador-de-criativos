@@ -169,7 +169,7 @@ body::after {
 }
 
 /*
- * Fundo de luz: três manchas de gradiente, na cor de destaque, que andam devagar.
+ * Fundo de luz: três manchas de gradiente, na cor de destaque, que andam com calma (22 a 38 s por vai e volta).
  * Fica atrás de tudo (z-index negativo) e só usa transform, que a placa de vídeo anima sem esforço.
  * data-fundo: animado | parado | off. data-intensidade: suave | normal | forte.
  */
@@ -207,7 +207,7 @@ body::after {
     color-mix(in oklab, var(--brand) calc(var(--luz-base) * var(--luz) * 100%), transparent),
     transparent
   );
-  animation: luz-a 46s ease-in-out infinite alternate;
+  animation: luz-a 22s ease-in-out infinite alternate;
 }
 .fundo-luz i:nth-child(2) {
   width: 64vmax;
@@ -219,7 +219,7 @@ body::after {
     color-mix(in oklab, var(--brand-soft) calc(var(--luz-base) * var(--luz) * 62%), transparent),
     transparent
   );
-  animation: luz-b 62s ease-in-out infinite alternate;
+  animation: luz-b 30s ease-in-out infinite alternate;
 }
 .fundo-luz i:nth-child(3) {
   width: 70vmax;
@@ -231,7 +231,7 @@ body::after {
     color-mix(in oklab, var(--brand) calc(var(--luz-base) * var(--luz) * 52%), transparent),
     transparent
   );
-  animation: luz-c 80s ease-in-out infinite alternate;
+  animation: luz-c 38s ease-in-out infinite alternate;
 }
 /* Um segundo tom, girado no círculo de cores, dá profundidade onde o navegador sabe calcular isso. */
 @supports (color: oklch(from red l c h)) {
@@ -247,15 +247,16 @@ body::after {
     );
   }
 }
+/* Parado congela as manchas onde estão (pausa), sem voltar ao ponto inicial. */
 .fundo-luz[data-fundo="parado"] i {
-  animation: none;
+  animation-play-state: paused;
 }
 @keyframes luz-a {
   from {
     transform: translate3d(0, 0, 0) scale(1);
   }
   to {
-    transform: translate3d(16vw, 12vh, 0) scale(1.2);
+    transform: translate3d(26vw, 20vh, 0) scale(1.3);
   }
 }
 @keyframes luz-b {
@@ -263,7 +264,7 @@ body::after {
     transform: translate3d(0, 0, 0) scale(1.08);
   }
   to {
-    transform: translate3d(-14vw, 10vh, 0) scale(0.9);
+    transform: translate3d(-24vw, 16vh, 0) scale(0.85);
   }
 }
 @keyframes luz-c {
@@ -271,7 +272,7 @@ body::after {
     transform: translate3d(0, 0, 0) scale(0.95);
   }
   to {
-    transform: translate3d(12vw, -12vh, 0) scale(1.18);
+    transform: translate3d(20vw, -20vh, 0) scale(1.25);
   }
 }
 @media (prefers-reduced-motion: reduce) {

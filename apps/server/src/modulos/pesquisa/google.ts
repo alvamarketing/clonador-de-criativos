@@ -51,12 +51,16 @@ export const PAGINAS_ESCOLHIDAS_PADRAO = 10
  * numa busca real. Leitura de página, descrição, classificação e síntese foram MEDIDOS em 12 páginas reais em 4 de outubro de 2026
  * (Apify US$ 0,0025 por página, modelo US$ 0,0016, Jev US$ 0,00013, síntese US$ 0,043) e arredondados para cima. Servem para a
  * estimativa à vista; o gasto real entra em Custos quando a coleta termina.
+ *
+ * A coleta de página é cobrada por uso do navegador, não por página: 12 páginas custaram US$ 0,0025 cada (4 de outubro de 2026), mas a
+ * primeira varredura real, de 5 páginas (uma delas pesada, de 19 mil caracteres, e uma que não abriu), custou US$ 0,0367 (US$ 0,0073
+ * cada). A estimativa usa US$ 0,008 por página para não ficar abaixo do que se paga.
  */
 export const USD = {
   inicioBusca: 0.001,
   paginaDeResultados: 0.0045,
   anunciosPagosPorPagina: 0.0065,
-  leituraDePagina: 0.003,
+  leituraDePagina: 0.008,
   descricaoDePagina: 0.002,
   classificacaoDePagina: 0.00015,
   sintese: 0.045,

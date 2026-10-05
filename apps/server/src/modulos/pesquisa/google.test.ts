@@ -37,7 +37,7 @@ describe("estimativas", () => {
 
   it("a leitura soma coleta, descrição e síntese; sem páginas não há síntese", () => {
     const e = estimarLeituraDePaginas(10)
-    expect(e.coletaUsd).toBeCloseTo(0.03, 6)
+    expect(e.coletaUsd).toBeCloseTo(0.08, 6)
     expect(e.sinteseUsd).toBe(0.045)
     expect(e.totalUsd).toBeCloseTo(e.coletaUsd + e.leituraUsd + e.sinteseUsd, 4)
     expect(estimarLeituraDePaginas(0).totalUsd).toBe(0)
@@ -45,14 +45,14 @@ describe("estimativas", () => {
   })
 
   it("a varredura só paga a coleta: páginas vezes o preço da leitura, sem modelo nem síntese", () => {
-    expect(estimarVarredura(12)).toEqual({ coletaUsd: 0.036, totalUsd: 0.036 })
+    expect(estimarVarredura(12)).toEqual({ coletaUsd: 0.096, totalUsd: 0.096 })
     expect(estimarVarredura(0).totalUsd).toBe(0)
   })
 
   it("a leitura funda não cobra a coleta das páginas que a varredura já abriu, mas cobra a descrição de todas", () => {
     const cheia = estimarLeituraDePaginas(10)
     const comVarridas = estimarLeituraDePaginas(10, true, 6)
-    expect(comVarridas.coletaUsd).toBeCloseTo(0.012, 6)
+    expect(comVarridas.coletaUsd).toBeCloseTo(0.032, 6)
     expect(comVarridas.leituraUsd).toBe(cheia.leituraUsd)
     expect(estimarLeituraDePaginas(4, false, 4).coletaUsd).toBe(0)
     // nunca negativo, mesmo com a conta errada de quem chama

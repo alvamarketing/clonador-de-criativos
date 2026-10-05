@@ -177,7 +177,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     const escolha = d.paginas.filter((p) => ["escolaa.com.br", "blog.com", "escolab.com.br"].includes(p.dominio)).map((p) => p.id)
     expect((await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: escolha }) })).status).toBe(200)
     const estimativa = await json<{ paginas: number; coletaUsd: number; sinteseUsd: number; totalUsd: number }>(await pedir(`/buscas-google/${id}/estimativa-leitura`))
-    expect(estimativa).toMatchObject({ paginas: 3, coletaUsd: 0.009, sinteseUsd: 0.045 })
+    expect(estimativa).toMatchObject({ paginas: 3, coletaUsd: 0.024, sinteseUsd: 0.045 })
 
     // 4. A leitura: uma execução só do Apify; texto e links ficam guardados; uma página que não abriu falha com motivo.
     mocks.conjuntos["ds-paginas"] = [
@@ -330,7 +330,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
 
     // a estimativa só conta o que a varredura abriria: rede social e fora do assunto ficam de fora
     const estimativa = await json<Record<string, unknown>>(await pedir(`/buscas-google/${id}/estimativa-varredura`))
-    expect(estimativa).toMatchObject({ paginas: 3, coletaUsd: 0.009, totalUsd: 0.009 })
+    expect(estimativa).toMatchObject({ paginas: 3, coletaUsd: 0.024, totalUsd: 0.024 })
     expect(Object.keys(estimativa).sort()).toEqual(["chaves", "coletaUsd", "hojeUsd", "orcamentoUsdDia", "paginas", "totalUsd"])
 
     const pedido = await varrer(id)
@@ -385,7 +385,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     expect(novos.map((c) => [c.provedor, c.operacao, c.usd])).toEqual([["apify", "coletar:run-paginas", "0.052000"]])
 
     // varridas não voltam à estimativa nem à varredura; a que falhou volta, com o custo à vista, para tentar de novo
-    expect(await json(await pedir(`/buscas-google/${id}/estimativa-varredura`))).toMatchObject({ paginas: 1, coletaUsd: 0.003, totalUsd: 0.003 })
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-varredura`))).toMatchObject({ paginas: 1, coletaUsd: 0.008, totalUsd: 0.008 })
     mocks.iniciarLeituraDePaginas.mockClear()
     const outra = await varrer(id)
     expect(outra.status).toBe(202)
@@ -468,7 +468,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     const blog = await idDe(id, "blog.com")
     await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: [await idDe(id, "escolaa.com.br"), blog] }) })
 
-    expect(await json(await pedir(`/buscas-google/${id}/estimativa-leitura`))).toMatchObject({ paginas: 2, coletaUsd: 0.003 })
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-leitura`))).toMatchObject({ paginas: 2, coletaUsd: 0.008 })
     expect((await pedir(`/buscas-google/${id}/ler`, { method: "POST" })).status).toBe(202)
 
     mocks.iniciarLeituraDePaginas.mockClear().mockResolvedValueOnce({ id: "run-leitura", status: "RUNNING", defaultDatasetId: "ds-paginas" })
@@ -630,7 +630,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     expect(await doDetalhe("escolab.com.br")).toMatchObject({ statusLeitura: "falhou", temTexto: false })
 
     // só a escolab (falhou sem texto) pode ser varrida de novo, e a estimativa diz isso
-    expect(await json(await pedir(`/buscas-google/${id}/estimativa-varredura`))).toMatchObject({ paginas: 1, coletaUsd: 0.003 })
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-varredura`))).toMatchObject({ paginas: 1, coletaUsd: 0.008 })
     mocks.iniciarLeituraDePaginas.mockClear()
     expect(await json(await varrer(id, { paginaIds: [await idDe(id, "escolaa.com.br")] }))).toMatchObject({ erro: expect.stringMatching(/não há páginas para varrer/i) })
     mocks.conjuntos["ds-paginas"] = [{ url: "https://escolab.com.br/", markdown: `# Aula grátis\n${"Texto da página. ".repeat(30)}` }]

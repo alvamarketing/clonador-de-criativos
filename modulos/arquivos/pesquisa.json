@@ -99,18 +99,18 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/google.integracao.test.ts",
-      "sha256": "0a4827f96cf4012fd82052e47161a0c78794a230962ef1494e8b6b0e44d1b446",
+      "sha256": "2b0d3f2f8fab3240b9027fae8e9fd2759b908d27100a5c87f420ee8d1539257a",
       "bytes": 56493
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/google.test.ts",
-      "sha256": "1d3b5e52c964bb54be70bc45c3a0c8b7f6223dc532087183be8cdb8964bcb4e0",
+      "sha256": "815ad8df87ed3d66c7884ab7564b4a7a1eefe314ebd027866b893e1fe444075e",
       "bytes": 36724
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/google.ts",
-      "sha256": "de8abe89908fcb7119755659045f5a142b9a8d7b3fc2f8e7aa81b2846ac11f4b",
-      "bytes": 28868
+      "sha256": "1d8f1cd2dd877644f1e56fbbfbb9c8c021a02cc6f51aeb6ad45d29281681f31f",
+      "bytes": 29236
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/i18n/en.ts",

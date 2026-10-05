@@ -94,6 +94,8 @@ export default {
   "pesquisa.google.modeloSemRoteiro": "the page model response had no outline section that the pages read can support",
   "pesquisa.google.modeloRoteiroCurto": "The outline came out with {n} sections, below the {minimo} expected: the model found no more sections that the pages read support.",
   "pesquisa.google.soFalhadaRepete": "You can only retry a search that failed.",
+  "pesquisa.google.capturaNaoEncontrada": "This page has no saved screenshot.",
+  "pesquisa.google.capturaNaoEhImagem": "the page screenshot is not a JPEG or PNG image",
   "pesquisa.jobs.semEtiquetaIds": "task without etiquetaIds",
   "pesquisa.etiquetas.naoEncontrada": "Label not found.",
   "pesquisa.etiquetas.corpoInvalido": "Check what you sent: the name must be 1 to 80 characters long and the type is person or business.",

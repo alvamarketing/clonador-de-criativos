@@ -343,6 +343,18 @@ Pedido do Tai (Fase 3 do plano): ter, a partir das páginas lidas, o roteiro de 
 - **Custos são palpites até o primeiro teste real:** US$ 0,004 por página na releitura (a v1 media 0,0016) e US$ 0,06 para o modelo (a síntese media 0,043). O Apify ensinou que estimativa de custo errada acontece: conferir com o gasto real.
 - **Limites conhecidos:** se uma primeira leitura e uma releitura correm juntas e a releitura termina por último, a síntese não dispara sozinha (fica o botão); gerar o modelo enquanto páginas estão sendo relidas usa menos páginas (a tela desabilita o botão enquanto algo anda).
 
+## Leitura funda, parte B: print da página e links (5 de outubro de 2026)
+
+Os testes reais da parte A e da parte B foram autorizados pelo Tai ("pode rodar assim, sem problemas"). Medições e decisões em `docs/superpowers/specs/2026-10-05-leitura-funda-modelo-design.md`. Núcleo 1.6.0, Pesquisa 1.9.0.
+
+- **Parte A medida em dados reais** ("curso de hof online", 12 páginas): releitura US$ 0,0299 (US$ 0,0025 por página, a estimativa era 0,004); modelo de página US$ 0,0597 (a estimativa era 0,06). O roteiro saiu com 11 seções, ângulos e diferenciais, e o próprio modelo avisou nas ressalvas que a busca trouxe páginas misturadas (cursos gratuitos, faculdades).
+- **Parte B medida em 2 páginas reais** (Framer e Wix): com `htmlTransformer: none` o markdown traz WhatsApp (`api.whatsapp.com`, `wa.me`), `bit.ly`, redes e o endereço de outra landing, que o texto "limpo" de antes escondia; o print vem como JPEG de página inteira (1376 x 7 mil a 8 mil pixels, 470 a 600 KB), lido por visão de uma vez (US$ 0,0017 por página, "quase tudo" legível), sem fatiar. As duas páginas não têm preço (catálogos institucionais; a venda mora em outro endereço).
+- **A varredura e a leitura funda agora usam Firefox, texto sem a limpeza do Readability e print** (`apify-google.ts`). O print é baixado com o token do Apify por uma função do núcleo que só aceita `https://api.apify.com/` (limite de 8 MB), guardado em `storage/paginas/<paginaId>.jpg`, e falha de download nunca falha a página. A descrição lê texto e imagem na mesma chamada quando há print (campos novos opcionais: mídia, contatos, o que ficou ilegível). O preço que a leitura achar entra nos filtros. Menu e rodapé do markdown são compactados antes de ir ao modelo (o banco guarda o texto inteiro, até 60 mil caracteres).
+- **Defeito de custo achado e corrigido:** o Apify fecha a conta DEPOIS que a execução termina. O app registrava o custo cedo demais e ficou de 30% a 40% abaixo do real nas coletas de páginas (12 páginas: registrado 0,0299, cobrado 0,0400; varredura de 5 páginas: 0,0367 e 0,0485). `conferirCustosDoApify` (núcleo) lê o total de volta ao subir (últimas 24 horas) e a cada 5 minutos (execuções de 2 a 40 minutos atrás) e corrige o custo registrado.
+- **Estimativas:** coleta US$ 0,008 por página (medido 0,0066 com Firefox e print, 0,0097 na varredura com uma página que falhou); descrição US$ 0,005 (texto e imagem, a confirmar); modelo US$ 0,06.
+- **Limites:** páginas varridas antes desta versão ficam sem print (a leitura funda não as reabre para não cobrar a coleta de novo; para ter o print é preciso uma coleta nova); apagar ou repetir uma busca deixa o print órfão em `storage/paginas` (como as outras mídias); o markdown maior foi medido em miniatura, não em página real inteira.
+- **Achado para o "Mapear um site":** uma página de catálogo (Framer, Wix) aponta a página de venda por link (`lp.facialacademy.com.br`, `bit.ly/cursosdalets`); seguir esse salto é a etapa seguinte.
+
 ## Pendências
 
 - Manifesto com versão mínima de um módulo do qual se depende (hoje só o núcleo é conferido; Criação 1.2.0 exige Pesquisa 1.4.0).

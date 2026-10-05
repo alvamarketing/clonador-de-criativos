@@ -3,6 +3,7 @@ import { serve } from "@hono/node-server"
 import { Hono } from "hono"
 import { config } from "./config"
 import { cliente, prepararBanco } from "./db"
+import { iniciarConferenciaDeCustos } from "./custos-apify"
 import { t } from "./i18n"
 import { carregarIdioma } from "./idioma"
 import { carregarModulos, ErroDeModulo } from "./modulos"
@@ -40,6 +41,8 @@ app.onError((erro, c) => {
 
 const tarefas: Record<string, Handler> = Object.assign({}, ...modulos.map((m) => m.tarefas ?? {}))
 const parar = iniciarOperarios(tarefas, config.operarios)
+// O Apify fecha a conta de uma coleta depois que ela termina: corrige o custo registrado com o total final.
+iniciarConferenciaDeCustos()
 const servidor = serve({ fetch: app.fetch, port: config.porta, hostname: config.host }, (info) => {
   console.log(`Clonador: API em http://${info.address}:${info.port}/api | ${config.operarios} operário(s) | modelo ${config.openrouter.modeloLeitura}`)
 })

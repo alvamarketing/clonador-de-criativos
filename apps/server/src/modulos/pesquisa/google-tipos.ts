@@ -55,9 +55,19 @@ export interface SecaoDaPagina {
   exemplo: string
 }
 
+/** Quantas imagens a página tem, na conta do modelo: só estas três respostas valem, e vazio quando ele não disse. */
+export const QUANTIDADES_DE_IMAGENS = ["nenhuma", "poucas", "muitas"] as const
+
+/** Imagens e vídeo da página, como a leitura os viu. `temVideo` é nulo quando não dá para saber (um vídeo incorporado nem sempre aparece). */
+export interface MidiaDaPagina {
+  temVideo: boolean | null
+  quantidadeDeImagens: (typeof QUANTIDADES_DE_IMAGENS)[number] | ""
+  observacao: string
+}
+
 /**
- * O que o modelo viu na página. Tudo sai do texto dela: o que não consta fica vazio.
- * Os campos marcados como "leitura v2" são opcionais de propósito: uma leitura feita antes deles continua válida, só sem eles.
+ * O que o modelo viu na página. Tudo sai do texto dela (e do print, quando há): o que não consta fica vazio.
+ * Os campos marcados como "leitura v2" ou "com imagem" são opcionais de propósito: uma leitura feita antes deles continua válida, só sem eles.
  */
 export interface DescricaoPagina {
   idioma: string
@@ -85,6 +95,14 @@ export interface DescricaoPagina {
   bonus?: string[]
   /** Leitura v2: o "de X por Y" como está escrito, ou vazio. */
   ancoraDePreco?: string
+  /** Leitura com o print: imagens e vídeo da página. Ausente na leitura só de texto. */
+  midia?: MidiaDaPagina
+  /** Leitura com o print: telefone, WhatsApp, e-mail e endereço escritos na página, como estão escritos. Ausente quando não há nenhum. */
+  contatos?: string[]
+  /** Leitura com o print: o que ficou pequeno ou borrado demais para ler na imagem. Ausente quando não há nada assim. */
+  ilegivel?: string[]
+  /** Gravado pelo servidor (nunca pedido ao modelo): a leitura recebeu o texto e o print da página na mesma chamada. */
+  leituraComImagem?: boolean
 }
 
 export type Confianca = "alta" | "media" | "baixa"

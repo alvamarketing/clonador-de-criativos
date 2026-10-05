@@ -94,6 +94,8 @@ export default {
   "pesquisa.google.modeloSemRoteiro": "la respuesta del modelo de página llegó sin ninguna sección de guion que las páginas leídas respalden",
   "pesquisa.google.modeloRoteiroCurto": "El guion salió con {n} secciones, menos de las {minimo} esperadas: el modelo no encontró más secciones que las páginas leídas respalden.",
   "pesquisa.google.soFalhadaRepete": "Solo se puede reintentar una búsqueda que falló.",
+  "pesquisa.google.capturaNaoEncontrada": "Esta página no tiene captura guardada.",
+  "pesquisa.google.capturaNaoEhImagem": "la captura de la página no es una imagen JPEG ni PNG",
   "pesquisa.jobs.semEtiquetaIds": "tarea sin etiquetaIds",
   "pesquisa.etiquetas.naoEncontrada": "Etiqueta no encontrada.",
   "pesquisa.etiquetas.corpoInvalido": "Revisa lo que enviaste: el nombre debe tener de 1 a 80 caracteres y el tipo es persona o negocio.",

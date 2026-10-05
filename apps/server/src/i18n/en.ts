@@ -27,6 +27,8 @@ export default {
   "nucleo.apify.recusouChave": "Apify rejected the key. Paste a valid token in Settings.",
   "nucleo.apify.semCredito": "Your Apify account is out of credit. Check your plan on Apify.",
   "nucleo.apify.demorando": "the Apify data collection is taking longer than usual; checking again soon",
+  "nucleo.apify.enderecoNaoApify": "the file address is not an Apify address",
+  "nucleo.apify.arquivoPassaDe": "the Apify file is over {mb} MB",
   "nucleo.izi.enderecoHttps": "The izi address must start with https://.",
   "nucleo.izi.recusou": "izi rejected the key or the address. Check them in Settings.",
   "nucleo.izi.respostaHttp": "izi returned HTTP {status}",

@@ -78,3 +78,86 @@ export async function baixarItens(datasetId: string, limite: number): Promise<un
   }
   return itens
 }
+
+/** Teto de um arquivo baixado do armazenamento do Apify (o print de uma página inteira tem de 0,5 a 0,6 MB). */
+const MAX_BYTES_ARQUIVO = 8 * 1024 * 1024
+const SALTOS_MAX = 3
+const REDIRECIONAMENTOS = new Set([301, 302, 303, 307, 308])
+
+/** O endereço (já resolvido contra `base`, se for relativo) é do próprio Apify, em https e sem usuário, senha nem porta? Senão, nulo. */
+function enderecoDoApify(endereco: string, base?: URL): URL | null {
+  try {
+    const u = new URL(endereco, base)
+    return u.protocol === "https:" && u.hostname === new URL(BASE).hostname && !u.username && !u.password && !u.port ? u : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Baixa um arquivo que uma coleta guardou no armazenamento do Apify (o print de uma página, por exemplo), com a chave no cabeçalho.
+ * O endereço vem do resultado da coleta, que é dado de terceiros: só `https://api.apify.com/` é aceito, e qualquer outro é recusado
+ * antes de qualquer chamada (a chave nem é lida). Um redirecionamento também só vale para o Apify, porque a chave vai junto.
+ * Passou de 8 MB ou de 60 segundos (contados do começo ao fim, redirecionamentos e leitura inclusos), desiste.
+ * Os erros saem traduzidos como os de `chamar`.
+ */
+export async function baixarArquivoDoApify(endereco: string): Promise<Buffer> {
+  const inicial = enderecoDoApify(endereco)
+  if (!inicial) throw new Error(t("nucleo.apify.enderecoNaoApify"))
+  let alvo: URL = inicial
+  const token = await obterSegredo("apify")
+  if (!token) throw new Error(t("nucleo.provedor.semChave", { servico: "Apify" }))
+  const sinal = AbortSignal.timeout(60_000)
+  const passaDeMais = () => new Error(t("nucleo.apify.arquivoPassaDe", { mb: MAX_BYTES_ARQUIVO / 1048576 }))
+
+  for (let salto = 0; ; salto++) {
+    let resposta: Response
+    try {
+      resposta = await fetch(alvo.toString(), { headers: { Authorization: `Bearer ${token}` }, redirect: "manual", signal: sinal })
+    } catch {
+      throw new ErroTemporario(t("nucleo.provedor.semConexao", { servico: "Apify" }))
+    }
+    if (REDIRECIONAMENTOS.has(resposta.status)) {
+      const destino = resposta.headers.get("location")
+      const proximo: URL | null = destino && salto < SALTOS_MAX ? enderecoDoApify(destino, alvo) : null
+      if (!proximo) throw new Error(t("nucleo.apify.enderecoNaoApify"))
+      alvo = proximo
+      continue
+    }
+    if (resposta.status === 429 || resposta.status >= 500) {
+      throw new ErroTemporario(t("nucleo.provedor.indisponivel", { servico: "Apify", status: resposta.status }))
+    }
+    if (resposta.status === 401 || resposta.status === 403) throw new Error(t("nucleo.apify.recusouChave"))
+    if (resposta.status === 402) throw new Error(t("nucleo.apify.semCredito"))
+    if (!resposta.ok || !resposta.body) {
+      throw new Error(t("nucleo.provedor.respostaHttp", { servico: "Apify", status: resposta.status, detalhe: (await resposta.text().catch(() => "")).slice(0, 200) }))
+    }
+    // Quando o tamanho já vem no cabeçalho, nem começa a ler.
+    if (Number(resposta.headers.get("content-length")) > MAX_BYTES_ARQUIVO) {
+      await resposta.body.cancel().catch(() => undefined)
+      throw passaDeMais()
+    }
+    // Lê em partes e para ao passar do teto: o cabeçalho pode faltar ou mentir.
+    const partes: Uint8Array[] = []
+    let total = 0
+    let estourou = false
+    const leitor = resposta.body.getReader()
+    try {
+      for (;;) {
+        const { done, value } = await leitor.read()
+        if (done) break
+        total += value.length
+        if (total > MAX_BYTES_ARQUIVO) {
+          estourou = true
+          await leitor.cancel().catch(() => undefined)
+          break
+        }
+        partes.push(value)
+      }
+    } catch {
+      throw new ErroTemporario(t("nucleo.provedor.semConexao", { servico: "Apify" }))
+    }
+    if (estourou) throw passaDeMais()
+    return Buffer.concat(partes)
+  }
+}

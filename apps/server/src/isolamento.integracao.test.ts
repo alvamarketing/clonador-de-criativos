@@ -15,6 +15,8 @@
  *
  * Como rodar: veja testes/ajuda-integracao.ts.
  */
+import { mkdir, writeFile } from "node:fs/promises"
+import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas } from "./testes/ajuda-integracao"
 
@@ -42,7 +44,7 @@ const DO_A = {
 const TODOS_OS_IDS_DO_A = Object.values(DO_A)
 
 /** Rotas de arquivo: não filtram por projeto de propósito (o <img> não manda cabeçalho; o id é um uuid e o servidor só atende 127.0.0.1). */
-const ARQUIVOS = [/\/foto$/, /\/capa$/, /\/lamina\/:n$/, /\/arquivo$/, /\/imagens\/:lamina$/, /\/baixar$/]
+const ARQUIVOS = [/\/foto$/, /\/capa$/, /\/lamina\/:n$/, /\/arquivo$/, /\/imagens\/:lamina$/, /\/baixar$/, /\/captura$/]
 /** Rotas que valem para o app inteiro, ou que não leem dado de projeto. */
 const GLOBAIS = [/^\/(config|ajustes|aparencia|modulos|saude|projetos)(\/|$)/, /estimativa/, /^\/geradores$/]
 
@@ -426,6 +428,52 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
         await db.execute(sql`delete from tarefas where tipo in ('descrever_pagina_google', 'gerar_modelo_google')`)
         await db.execute(sql`delete from buscas_google where id = ${BUSCA_DO_B}`)
       }
+    })
+  })
+
+  describe("print da página", () => {
+    const BUSCA_DO_B = "bbbbbbbb-0000-4000-8000-0000000000d1"
+    const PAGINA_DO_B = "bbbbbbbb-0000-4000-8000-0000000000d2"
+    const JPEG_DO_A = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("print secreto do A")])
+    const CAMINHO_DO_A = "paginas/canario-do-a.jpg"
+    const capturaDoA = (busca: string) => `/buscas-google/${busca}/paginas/${DO_A.pagina}/captura`
+
+    beforeAll(async () => {
+      await mkdir(join(process.env.STORAGE_DIR!, "paginas"), { recursive: true })
+      await writeFile(join(process.env.STORAGE_DIR!, CAMINHO_DO_A), JPEG_DO_A)
+      await db.execute(sql`update paginas_google set captura_caminho = ${CAMINHO_DO_A} where id = ${DO_A.pagina}`)
+      await db.execute(sql`insert into buscas_google (id, espaco_id, termo, pais, idioma, resultados, status) values (${BUSCA_DO_B}, ${B}, 'busca do B', 'br', 'pt', 10, 'buscado')`)
+      await db.execute(sql`insert into paginas_google (id, busca_id, posicao, url, dominio) values (${PAGINA_DO_B}, ${BUSCA_DO_B}, 1, 'https://pagina-do-b.com/', 'pagina-do-b.com')`)
+    })
+    afterAll(async () => {
+      await db.execute(sql`update paginas_google set captura_caminho = null where id = ${DO_A.pagina}`)
+      await db.execute(sql`delete from buscas_google where id = ${BUSCA_DO_B}`)
+    })
+
+    it("o detalhe da busca do A diz `temCaptura` (nunca o caminho) só para o A; o B não enxerga a busca nem o indicador", async () => {
+      const detalheDoA = await json<{ paginas: { id: string; temCaptura: boolean }[] }>(await comoA(`/buscas-google/${DO_A.busca}`))
+      expect(detalheDoA.paginas.find((p) => p.id === DO_A.pagina)).toMatchObject({ temCaptura: true })
+      expect(JSON.stringify(detalheDoA)).not.toContain(CAMINHO_DO_A)
+      expect((await comoB(`/buscas-google/${DO_A.busca}`)).status).toBe(404)
+      // a página do B não tem print
+      const detalheDoB = await json<{ paginas: { temCaptura: boolean }[] }>(await comoB(`/buscas-google/${BUSCA_DO_B}`))
+      expect(detalheDoB.paginas.map((p) => p.temCaptura)).toEqual([false])
+    })
+
+    it("a rota do print é de arquivo (o <img> não manda o projeto), mas só entrega a página que pertence à busca do endereço: o B não chega ao print do A por uma busca sua", async () => {
+      const antes = await contagens()
+      // o dono recebe a imagem
+      const doA = await comoA(capturaDoA(DO_A.busca))
+      expect(doA.status).toBe(200)
+      expect(doA.headers.get("content-type")).toBe("image/jpeg")
+      expect(Buffer.from(await doA.arrayBuffer()).equals(JPEG_DO_A)).toBe(true)
+      // a página do A, dita numa busca do B (ou numa busca que não existe): 404
+      expect((await comoB(capturaDoA(BUSCA_DO_B))).status).toBe(404)
+      expect((await comoB(capturaDoA("bbbbbbbb-0000-4000-8000-0000000000ff"))).status).toBe(404)
+      // a página do B não tem print
+      expect((await comoB(`/buscas-google/${BUSCA_DO_B}/paginas/${PAGINA_DO_B}/captura`)).status).toBe(404)
+      // e nada foi criado nem apagado por causa disso
+      expect(await contagens()).toEqual(antes)
     })
   })
 

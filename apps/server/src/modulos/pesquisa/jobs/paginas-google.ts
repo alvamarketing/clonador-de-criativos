@@ -4,11 +4,12 @@ import { tarefas } from "../../../db/schema"
 import { t } from "../../../i18n"
 import { baixarItens, esperarColeta } from "../../../providers/apify"
 import { chamarJev, MODELO_JEV, USD_POR_TOKEN_JEV } from "../../../providers/jev"
-import { gerarJson } from "../../../providers/openrouter"
+import { gerarJson, gerarJsonComImagens } from "../../../providers/openrouter"
 import { enfileirar, ErroTemporario, type Tarefa } from "../../../queue"
 import { obterSegredo } from "../../../segredos"
-import { chaveDaUrl, estimarVarredura, extrairLinks, extrairPrecos, recortarTexto, temSinalDeCompra, USD } from "../google"
+import { chaveDaUrl, compactarMarkdown, estimarVarredura, extrairLinks, extrairPrecos, juntarPrecos, leituraTemChamadaDeCompra, precosDaLeitura, recortarTexto, temSinalDeCompra, USD } from "../google"
 import type { DescricaoPagina, StatusLeituraPagina } from "../google-tipos"
+import { guardarCaptura, lerCaptura } from "../captura-da-pagina"
 import { interpretarDescricaoPagina, montarPromptDaPagina } from "../pagina-leitura"
 import { PERGUNTAS_DA_PAGINA } from "../perguntas-pagina"
 import { iniciarLeituraDePaginas } from "../providers/apify-google"
@@ -16,8 +17,12 @@ import { buscasGoogle, paginasGoogle } from "../schema"
 import { coletaJaCobrada } from "./custos-coleta"
 import { conferirOrcamento, registrarCusto } from "./google-comum"
 
-/** Texto da página guardado no banco. O que passa disto não ajuda a leitura nem a classificação. */
-const MAX_TEXTO_GUARDADO = 40_000
+/**
+ * Texto da página guardado no banco. O que passa disto não ajuda a leitura nem a classificação. Subiu de 40 mil para 60 mil quando o
+ * markdown passou a trazer menu e rodapé (de 1,5 a 2 vezes maior: duas páginas de catálogo medidas em 5 de outubro de 2026 deram 16 mil
+ * e 29 mil caracteres, e uma página de venda longa passa disso): com 40 mil, o corte tirava justamente o rodapé, onde moram os contatos.
+ */
+const MAX_TEXTO_GUARDADO = 60_000
 /** Página com menos texto que isto não abriu de verdade (bloqueio, erro, página vazia). */
 const MIN_TEXTO_DA_PAGINA = 200
 const CONFIANCA_MINIMA_DO_ROTULO = 0.6
@@ -67,6 +72,11 @@ async function abrirPaginasNoApify(tarefa: Tarefa, carga: CargaLeitura, paginas:
   }
   return {
     falhouNoApify: fim.status === "FAILED",
+    /** O endereço do print da página inteira no armazenamento do Apify, ou nulo quando a coleta não trouxe. */
+    capturaDe(url: string): string | null {
+      const endereco = porChave.get(chaveDaUrl(url))?.screenshotUrl
+      return typeof endereco === "string" && endereco ? endereco : null
+    },
     /** Texto da página, ou vazio quando ela não abriu ou veio curta demais para ser uma página de verdade. */
     textoDe(url: string): string {
       const item = porChave.get(chaveDaUrl(url))
@@ -120,6 +130,8 @@ async function executarLeitura(tarefa: Tarefa, carga: CargaLeitura) {
         continue
       }
       await db.update(paginasGoogle).set({ ...lidoDoTexto(conteudo), statusLeitura: "lendo", erro: null }).where(eq(paginasGoogle.id, p.id))
+      // O print fica guardado antes de a descrição entrar na fila: com dois operários, ela podia começar antes dele e ler só o texto.
+      await guardarCaptura(p, coleta.capturaDe(p.url))
       await enfileirar("descrever_pagina_google", { paginaId: p.id })
     }
   }
@@ -127,9 +139,9 @@ async function executarLeitura(tarefa: Tarefa, carga: CargaLeitura) {
 }
 
 /**
- * Varredura barata: abre as páginas pelo Apify e guarda texto, links, preços e sinal de compra, tudo lido por código. Não chama
- * modelo nem Jev e nunca dispara a síntese: a leitura funda é outro clique, com outro custo à vista. Uma página que não abre
- * falha sozinha; as outras seguem.
+ * Varredura barata: abre as páginas pelo Apify e guarda texto, links, preços, sinal de compra e o print da página, tudo lido por
+ * código. Não chama modelo nem Jev e nunca dispara a síntese: a leitura funda é outro clique, com outro custo à vista. Uma página
+ * que não abre falha sozinha; as outras seguem.
  */
 export async function varrerPaginasGoogle(tarefa: Tarefa) {
   const carga = tarefa.carga as unknown as CargaLeitura
@@ -159,6 +171,8 @@ async function executarVarredura(tarefa: Tarefa, carga: CargaLeitura) {
       .update(paginasGoogle)
       .set({ ...lidoDoTexto(conteudo), varridaEm: new Date(), statusLeitura: "varrida", erro: null })
       .where(and(eq(paginasGoogle.id, p.id), eq(paginasGoogle.statusLeitura, "varrendo")))
+    // O print serve mesmo que outro caminho tenha assumido a página enquanto o Apify abria (leitura funda): é a mesma página.
+    await guardarCaptura(p, coleta.capturaDe(p.url))
   }
 }
 
@@ -189,22 +203,31 @@ export async function descreverPaginaGoogle(tarefa: Tarefa) {
   const releitura = carga.reler === true
   let novaLeituraGravada = false
   try {
+    // O markdown guardado traz os endereços inteiros: ao modelo e ao Jev vai a versão enxuta (o banco guarda a inteira).
+    const texto = compactarMarkdown(pagina.texto)
     let leitura = pagina.leitura
     if (!leitura) {
       await conferirOrcamento(USD.descricaoDePagina)
-      const r = await gerarJson(montarPromptDaPagina({ url: pagina.url, titulo: pagina.titulo, texto: recortarTexto(pagina.texto) }))
-      const interpretada = interpretarDescricaoPagina(r.texto)
+      // Com print, o modelo lê texto e imagem na mesma chamada. Sem print (ou com o arquivo sumido), é a leitura só de texto de sempre.
+      const captura = await lerCaptura(pagina.capturaCaminho)
+      const prompt = montarPromptDaPagina({ url: pagina.url, titulo: pagina.titulo, texto: recortarTexto(texto) }, { comImagem: Boolean(captura) })
+      const r = captura ? await gerarJsonComImagens(prompt, [captura]) : await gerarJson(prompt)
+      const interpretada = interpretarDescricaoPagina(r.texto, { comImagem: Boolean(captura) })
       // O custo já foi gasto, então entra mesmo quando a resposta vem torta.
       await registrarCusto({ provedor: "openrouter", modelo: r.modelo, operacao: "ler_pagina_google", usd: r.usd, tokensEntrada: r.tokensEntrada, tokensSaida: r.tokensSaida })
       if (!interpretada.ok) throw new ErroTemporario(interpretada.erro)
       leitura = interpretada.descricao
-      await db.update(paginasGoogle).set({ leitura }).where(eq(paginasGoogle.id, pagina.id))
+      // O preço e a chamada de compra que a leitura achou (muitas vezes só na imagem) entram nos filtros da página, junto do que a
+      // varredura leu do texto: os preços novos vão atrás dos antigos, sem repetir, e o sinal de compra só sobe, nunca desce.
+      const precos = juntarPrecos(pagina.precos, precosDaLeitura(leitura))
+      const sinalDeCompra = pagina.sinalDeCompra || leituraTemChamadaDeCompra(leitura)
+      await db.update(paginasGoogle).set({ leitura, precos, sinalDeCompra }).where(eq(paginasGoogle.id, pagina.id))
       novaLeituraGravada = true
     }
 
     if (!releitura && !pagina.classificacao && (await obterSegredo("jev"))) {
       // O Jev recebe a descrição e o texto, nunca a posição no Google.
-      const r = await chamarJev({ descricao: leitura, texto_da_pagina: recortarTexto(pagina.texto, 12_000) }, PERGUNTAS_DA_PAGINA)
+      const r = await chamarJev({ descricao: leitura, texto_da_pagina: recortarTexto(texto, 12_000) }, PERGUNTAS_DA_PAGINA)
       const labels: Record<string, { valor: string; confianca: number }> = {}
       for (const dim of Object.keys(PERGUNTAS_DA_PAGINA)) {
         const a = r.answers[dim]

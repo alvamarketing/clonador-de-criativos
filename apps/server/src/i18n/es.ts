@@ -27,6 +27,8 @@ export default {
   "nucleo.apify.recusouChave": "Apify rechazó la clave. Pega un token válido en Configuración.",
   "nucleo.apify.semCredito": "La cuenta de Apify se quedó sin crédito. Revisa el plan en Apify.",
   "nucleo.apify.demorando": "la recopilación en Apify está tardando más de lo normal; volveré a revisar",
+  "nucleo.apify.enderecoNaoApify": "la dirección del archivo no es de Apify",
+  "nucleo.apify.arquivoPassaDe": "el archivo de Apify pesa más de {mb} MB",
   "nucleo.izi.enderecoHttps": "La dirección de izi tiene que empezar con https://.",
   "nucleo.izi.recusou": "izi rechazó la clave o la dirección. Revísalo en Configuración.",
   "nucleo.izi.respostaHttp": "izi respondió HTTP {status}",

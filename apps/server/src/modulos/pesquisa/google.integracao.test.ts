@@ -436,7 +436,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
 
     // só a descrição e a síntese entram na conta
     const estimativa = await json<{ paginas: number; coletaUsd: number; leituraUsd: number; sinteseUsd: number; totalUsd: number }>(await pedir(`/buscas-google/${id}/estimativa-leitura`))
-    expect(estimativa).toMatchObject({ paginas: 2, coletaUsd: 0, leituraUsd: 0.0083, sinteseUsd: 0.045, totalUsd: 0.0533 })
+    expect(estimativa).toMatchObject({ paginas: 2, coletaUsd: 0, leituraUsd: 0.0103, sinteseUsd: 0.045, totalUsd: 0.0553 })
 
     const ler = await pedir(`/buscas-google/${id}/ler`, { method: "POST" })
     expect(ler.status).toBe(202)
@@ -454,8 +454,10 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     await rodar("descrever_pagina_google", jobs.descreverPaginaGoogle as never)
     const d = await detalhe(id)
     expect(d.paginas.find((p) => p.dominio === "escolaa.com.br")).toMatchObject({ statusLeitura: "lida", rotulos: expect.arrayContaining(["prova: depoimentos"]) })
-    // o que a varredura achou continua lá depois da leitura funda
-    expect(d.paginas.find((p) => p.dominio === "escolaa.com.br")!.precos).toHaveLength(3)
+    // o que a varredura achou continua lá, na frente e na mesma ordem; a leitura acrescentou o "R$ 97/mês" da oferta, que a varredura
+    // tinha visto como preço à vista (outro tipo, então entra como preço novo)
+    const precos = d.paginas.find((p) => p.dominio === "escolaa.com.br")!.precos
+    expect(precos.map((p) => `${p.tipo}:${p.valorCentavos}`)).toEqual(["preco:99700", "avista:9700", "parcela:970", "preco:9700"])
     expect(d.progresso).toMatchObject({ lidas: 2, lendo: 0, gerandoSintese: true })
     // só a busca e a varredura pagaram coleta
     const coletas = (await db.select().from(schema.custos).where(eq(schema.custos.provedor, "apify"))).map((c) => c.operacao)

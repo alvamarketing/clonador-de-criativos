@@ -130,6 +130,17 @@ export async function gerarJson(prompt: string): Promise<RespostaTexto> {
   return pedirJson([{ type: "text", text: prompt }])
 }
 
+/**
+ * O mesmo pedido de `gerarJson`, com imagens junto do texto (cada uma em base64, como data URL). É o mesmo modelo de leitura, com
+ * o mesmo custo e os mesmos erros: o que muda é só o que ele recebe. As imagens vão antes do texto, como na leitura de lâminas.
+ */
+export async function gerarJsonComImagens(prompt: string, imagens: { mime: string; base64: string }[]): Promise<RespostaTexto> {
+  return pedirJson([
+    ...imagens.map((i): Conteudo => ({ type: "image_url", image_url: { url: `data:${i.mime};base64,${i.base64}` } })),
+    { type: "text", text: prompt },
+  ])
+}
+
 /** Pede um JSON ao modelo forte, o que junta várias leituras numa conclusão. */
 export async function gerarSintese(prompt: string): Promise<RespostaTexto> {
   return pedirJson([{ type: "text", text: prompt }], { modelo: config.openrouter.modeloSintese, esforco: "medium" })

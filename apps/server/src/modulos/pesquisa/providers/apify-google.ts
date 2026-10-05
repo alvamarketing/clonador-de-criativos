@@ -37,7 +37,14 @@ export async function iniciarBuscaGoogle(opcoes: { termo: string; pais: PaisBusc
 
 /**
  * Começa a leitura das páginas escolhidas, todas numa execução só. Não segue links: cada endereço é lido sozinho.
- * Páginas montadas por script esperam o conteúdo aparecer (modo adaptativo).
+ *
+ * As opções vêm de um teste real de 5 de outubro de 2026 (duas páginas, uma em Framer e outra em Wix), e cada uma tem um porquê:
+ * - `playwright:firefox`: é o único navegador do ator que salva o print da página inteira (JPEG de 1376 pixels de largura).
+ * - `htmlTransformer: none` com `script, style, noscript` removidos: a conversão padrão (Readability) jogava fora botões, rodapé e
+ *   links soltos, e era por isso que as páginas de venda voltavam sem botão de compra nem WhatsApp. Assim o markdown traz menu e
+ *   rodapé (fica de 1,5 a 2 vezes maior) e já traz os links, `[texto](endereço)`; o HTML não precisa ser salvo.
+ * - `maxScrollHeightPixels: 15000`: rola a página até o fim, para o conteúdo que só carrega ao rolar entrar no texto e no print.
+ * - `requestTimeoutSecs: 90` e uma nova tentativa só: o navegador é cobrado por uso, e página que não abre em 90 segundos não ia abrir.
  */
 export async function iniciarLeituraDePaginas(opcoes: { urls: string[]; tetoUsd: number }) {
   const teto = Math.max(0.05, opcoes.tetoUsd)
@@ -48,13 +55,16 @@ export async function iniciarLeituraDePaginas(opcoes: { urls: string[]; tetoUsd:
       maxCrawlDepth: 0,
       maxCrawlPages: opcoes.urls.length,
       maxResults: opcoes.urls.length,
-      crawlerType: "playwright:adaptive",
+      crawlerType: "playwright:firefox",
+      htmlTransformer: "none",
+      removeElementsCssSelector: "script, style, noscript",
       saveMarkdown: true,
       saveHtml: false,
-      saveScreenshots: false,
+      saveScreenshots: true,
       removeCookieWarnings: true,
-      requestTimeoutSecs: 60,
-      maxRequestRetries: 2,
+      maxScrollHeightPixels: 15000,
+      requestTimeoutSecs: 90,
+      maxRequestRetries: 1,
     }),
   })
   return r.data

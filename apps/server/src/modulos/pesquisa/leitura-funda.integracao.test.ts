@@ -256,7 +256,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: leitura funda (releitura v2 e Modelo de
 
     // a estimativa vem antes do clique: só o modelo de leitura, 3 páginas
     const estimativa = await estimativaDaReleitura(id)
-    expect(estimativa).toMatchObject({ paginas: 3, leituraUsd: 0.012, totalUsd: 0.012 })
+    expect(estimativa).toMatchObject({ paginas: 3, leituraUsd: 0.015, totalUsd: 0.015 })
     expect(Object.keys(estimativa).sort()).toEqual(["chaves", "hojeUsd", "leituraUsd", "orcamentoUsdDia", "paginas", "totalUsd"])
 
     const pedido = await reler(id)

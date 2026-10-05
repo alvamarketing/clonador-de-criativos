@@ -94,6 +94,8 @@ export default {
   "pesquisa.google.modeloSemRoteiro": "a resposta do modelo de página veio sem nenhuma seção de roteiro que se sustente nas páginas lidas",
   "pesquisa.google.modeloRoteiroCurto": "O roteiro saiu com {n} seções, abaixo das {minimo} esperadas: o modelo não achou mais seções que as páginas lidas sustentem.",
   "pesquisa.google.soFalhadaRepete": "Só dá para tentar de novo uma busca que falhou.",
+  "pesquisa.google.capturaNaoEncontrada": "Esta página não tem print guardado.",
+  "pesquisa.google.capturaNaoEhImagem": "o print da página não é uma imagem JPEG nem PNG",
   "pesquisa.jobs.semEtiquetaIds": "tarefa sem etiquetaIds",
   "pesquisa.etiquetas.naoEncontrada": "Etiqueta não encontrada.",
   "pesquisa.etiquetas.corpoInvalido": "Confira o que você enviou: o nome precisa ter de 1 a 80 caracteres e o tipo é pessoa ou negócio.",

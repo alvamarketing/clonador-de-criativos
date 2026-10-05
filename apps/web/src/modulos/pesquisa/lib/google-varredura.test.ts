@@ -35,6 +35,7 @@ function pagina(extra: Partial<PaginaDaBusca> = {}): PaginaDaBusca {
     sinalDeCompra: false,
     varridaEm: null,
     temTexto: false,
+    temCaptura: false,
     leitura: null,
     rotulos: [],
     anunciosNoApp: { total: 0, ativos: 0 },

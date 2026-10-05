@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   aplicaTiraRuido,
   chaveDaUrl,
+  compactarMarkdown,
   consultaParaOGoogle,
   contarPadroes,
   dominioDe,
@@ -15,12 +16,15 @@ import {
   extrairLinks,
   extrairPrecos,
   enderecoDoAnuncio,
+  juntarPrecos,
   limparTermo,
   limparTextoDeAnuncio,
   normalizarBusca,
   paginasAReler,
   paginasAVarrer,
   PAGINAS_MINIMAS_DO_MODELO,
+  leituraTemChamadaDeCompra,
+  precosDaLeitura,
   separarTitulo,
   recortarTexto,
   temSinalDeCompra,
@@ -54,16 +58,17 @@ describe("estimativas", () => {
     expect(estimarVarredura(0).totalUsd).toBe(0)
   })
 
-  it("a leitura v2 custa mais por página (US$ 0,004) e o Modelo de página começa em US$ 0,06: palpites até o primeiro gasto real", () => {
-    expect(USD.descricaoDePagina).toBe(0.004)
+  it("a descrição de uma página custa US$ 0,005 (texto mais imagem), a coleta segue em US$ 0,008 e o Modelo de página em US$ 0,06: palpites até o primeiro gasto real", () => {
+    expect(USD.descricaoDePagina).toBe(0.005)
+    expect(USD.leituraDePagina).toBe(0.008)
     expect(USD.modelo).toBe(0.06)
-    // a leitura funda de 10 páginas usa o preço novo: 10 x (0,004 + 0,00015)
-    expect(estimarLeituraDePaginas(10, false, 10).leituraUsd).toBeCloseTo(0.0415, 6)
+    // a leitura funda de 10 páginas usa o preço novo: 10 x (0,005 + 0,00015)
+    expect(estimarLeituraDePaginas(10, false, 10).leituraUsd).toBeCloseTo(0.0515, 6)
   })
 
   it("a releitura só paga o modelo de leitura sobre o texto guardado: páginas vezes o preço da descrição, sem coleta, Jev, síntese nem Modelo", () => {
-    expect(estimarReleitura(12)).toEqual({ leituraUsd: 0.048, totalUsd: 0.048 })
-    expect(estimarReleitura(1)).toEqual({ leituraUsd: 0.004, totalUsd: 0.004 })
+    expect(estimarReleitura(12)).toEqual({ leituraUsd: 0.06, totalUsd: 0.06 })
+    expect(estimarReleitura(1)).toEqual({ leituraUsd: 0.005, totalUsd: 0.005 })
     expect(estimarReleitura(0)).toEqual({ leituraUsd: 0, totalUsd: 0 })
     expect(Object.keys(estimarReleitura(3)).sort()).toEqual(["leituraUsd", "totalUsd"])
   })
@@ -282,6 +287,130 @@ describe("extrairLinks", () => {
 
   it("página sem nenhum desses endereços devolve objeto vazio", () => {
     expect(extrairLinks("Texto sem endereço nenhum, ou com https://exemplo.com/sobre")).toEqual({})
+  })
+
+  it("lê o markdown de uma página com menu e rodapé: o WhatsApp de endereço longo, o link curto wa.me/message/CODIGO e os perfis (formas medidas em 5 de outubro de 2026)", () => {
+    const markdown = [
+      "[![logo](https://framerusercontent.com/images/AbC.png?scale-down-to=512)](https://www.facialacademy.com.br/)",
+      "[Cursos](https://www.facialacademy.com.br/cursos \"Ver cursos\") [Fale conosco](https://api.whatsapp.com/send?phone=+5545991424455&text=Ol%C3%A1!%20Estou%20com%20d%C3%BAvidas%20e%20preciso%20de%20suporte)",
+      "[Atendimento 1](https://wa.me/message/ZRHRCBWAFS2UM1) [Atendimento 2](https://wa.me/message/PY56YQMNSQTYH1/) [Fale pelo QR](https://wa.me/qr/QRCODE9X)",
+      "[](https://www.instagram.com/facial.academy/) [](https://bit.ly/cursosdalets)",
+    ].join("\n")
+    const links = extrairLinks(markdown)
+    // o link curto não traz número: o código inteiro, com a caixa que tem, é o contato
+    expect(links.whatsapp).toEqual(["https://wa.me/5545991424455", "https://wa.me/message/ZRHRCBWAFS2UM1", "https://wa.me/message/PY56YQMNSQTYH1", "https://wa.me/qr/QRCODE9X"])
+    expect(links.redes).toEqual([{ rede: "instagram", url: "https://www.instagram.com/facial.academy" }])
+  })
+
+  it("wa.me com número continua pelo número, e um wa.me qualquer sem número nem código não vira contato", () => {
+    expect(extrairLinks("https://wa.me/5511999998888?text=oi https://wa.me/message/ABC123?x=1 https://wa.me/ https://wa.me/sobre").whatsapp).toEqual(["https://wa.me/5511999998888", "https://wa.me/message/ABC123"])
+  })
+})
+
+describe("compactarMarkdown: o que vai ao modelo", () => {
+  it("a imagem vira {imagem: texto alternativo} (ou {imagem}, sem texto) e perde o endereço", () => {
+    expect(compactarMarkdown("![Foto da aluna na aula](https://framerusercontent.com/images/abc.jpg?scale-down-to=1024) e ![](https://x.com/a.png)")).toBe("{imagem: Foto da aluna na aula} e {imagem}")
+    expect(compactarMarkdown(`![${"alt ".repeat(60)}](https://x.com/a.png)`).length).toBeLessThan(100)
+  })
+
+  it("o endereço do link perde o protocolo e o www, e passa a ter no máximo 80 caracteres; o rótulo e o resto do texto ficam como estão", () => {
+    const longo = `https://api.whatsapp.com/send?phone=+5545991424455&text=${"Ol%C3%A1%20".repeat(20)}`
+    const r = compactarMarkdown(`## Título\nTexto com [Fale conosco](${longo}) e [Cursos](https://www.facialacademy.com.br/cursos "Ver cursos") fim.`)
+    expect(r).toContain("[Fale conosco](api.whatsapp.com/send?phone=+5545991424455&text=")
+    // o número do WhatsApp mora no começo do endereço e sobrevive ao corte
+    expect(r).toContain("phone=+5545991424455")
+    expect(r).toContain("…)")
+    expect(r).toContain("[Cursos](facialacademy.com.br/cursos)")
+    expect(r.startsWith("## Título\nTexto com [Fale conosco]")).toBe(true)
+    expect(r.endsWith(" fim.")).toBe(true)
+    const endereco = /\[Fale conosco\]\(([^)]*)\)/.exec(r)![1]!
+    expect(endereco.length).toBe(81)
+  })
+
+  it("link com rótulo vazio (ícone de rede social) e imagem dentro de link continuam links, com o endereço curto", () => {
+    expect(compactarMarkdown("[](https://www.instagram.com/facial.academy/) [![logo](https://framerusercontent.com/images/AbC.png)](https://www.facialacademy.com.br/)")).toBe(
+      "[](instagram.com/facial.academy/) [{imagem: logo}](facialacademy.com.br/)",
+    )
+  })
+
+  it("endereço relativo, âncora e texto sem markdown passam como estão", () => {
+    const texto = "Veja [o programa](#programa), [contato](/contato) e o preço: R$ 97,00 (à vista)."
+    expect(compactarMarkdown(texto)).toBe(texto)
+  })
+
+  it("numa página de menu e rodapé pesados, o texto que vai ao modelo cabe muito mais no recorte (a medida de 29 mil caracteres de 5 de outubro de 2026, em miniatura)", () => {
+    const menu = Array.from({ length: 60 }, (_, i) => `[Curso ${i}](https://www.facialacademy.com.br/cursos/curso-numero-${i}?utm_source=menu&utm_medium=site&utm_campaign=catalogo-2026 "Ver o curso ${i}")`).join("\n")
+    const imagens = Array.from({ length: 30 }, (_, i) => `![](https://framerusercontent.com/images/Imagem${i}AbCdEfGhIjKlMnOp.jpg?scale-down-to=1024&width=1376&height=900)`).join("\n")
+    const miolo = "# Aprenda harmonização facial\nA promessa da página, a oferta e a garantia ficam aqui no meio, onde o recorte do começo e do fim as jogaria fora.\n"
+    const bruto = `${menu}\n${miolo}${imagens}\n${menu}`
+    const enxuto = compactarMarkdown(bruto)
+    expect(enxuto.length).toBeLessThan(bruto.length * 0.6)
+    expect(enxuto).toContain("A promessa da página, a oferta e a garantia")
+    // os endereços entram cortados, nunca inteiros
+    expect(enxuto).not.toContain("utm_campaign")
+    expect(enxuto).not.toContain("framerusercontent")
+  })
+
+  it("o texto guardado nunca é mexido por quem lê links, preços e compra: os endereços inteiros continuam valendo ali", () => {
+    const bruto = "[Quero me inscrever](https://pay.hotmart.com/ABC123?off=xyz)"
+    // a leitura por código roda no texto bruto (antes de guardar), onde o checkout ainda é reconhecido
+    expect(extrairLinks(bruto).checkout).toEqual([{ plataforma: "Hotmart", url: "https://pay.hotmart.com/ABC123" }])
+    expect(temSinalDeCompra(bruto)).toBe(true)
+  })
+})
+
+describe("juntarPrecos", () => {
+  const p = (texto: string, valorCentavos: number | null, tipo: "preco" | "parcela" | "avista" = "preco") => ({ texto, valorCentavos, tipo })
+
+  it("os preços da varredura ficam primeiro, na ordem em que estavam, e os novos entram atrás sem repetir (mesmo tipo e mesmo valor)", () => {
+    const existentes = [p("R$ 997,00", 99700), p("12x de R$ 9,70", 970, "parcela")]
+    const novos = [p("R$ 97", 9700), p("R$ 997", 99700), p("R$ 97 à vista", 9700, "avista"), p("12x de R$ 9,70 no cartão", 970, "parcela")]
+    expect(juntarPrecos(existentes, novos)).toEqual([p("R$ 997,00", 99700), p("12x de R$ 9,70", 970, "parcela"), p("R$ 97", 9700), p("R$ 97 à vista", 9700, "avista")])
+  })
+
+  it("no máximo 8, mantendo os mais antigos", () => {
+    const existentes = Array.from({ length: 6 }, (_, i) => p(`R$ ${i + 1}`, (i + 1) * 100))
+    const novos = Array.from({ length: 5 }, (_, i) => p(`R$ ${i + 10}`, (i + 10) * 100))
+    const r = juntarPrecos(existentes, novos)
+    expect(r).toHaveLength(8)
+    expect(r.map((x) => x.valorCentavos)).toEqual([100, 200, 300, 400, 500, 600, 1000, 1100])
+  })
+
+  it("sem nada de novo (ou sem nada de antes) não inventa nem perde nada", () => {
+    expect(juntarPrecos([], [])).toEqual([])
+    expect(juntarPrecos([p("R$ 5", 500)], [])).toEqual([p("R$ 5", 500)])
+    expect(juntarPrecos([], [p("R$ 5", 500)])).toEqual([p("R$ 5", 500)])
+    // sem valor lido, o texto é a chave
+    expect(juntarPrecos([p("a combinar", null)], [p("a combinar", null), p("sob consulta", null)])).toHaveLength(2)
+  })
+
+  it("o que a leitura escreveu na oferta, na âncora e nas condições entra nos preços da página, atrás dos que a varredura leu", () => {
+    const daLeitura = precosDaLeitura({ oferta: { descricao: "", preco: "R$ 97,00 à vista", condicoes: ["12x de R$ 9,70", "R$ 197 no boleto"], garantia: "" }, ancoraDePreco: "De R$ 997 por R$ 97" })
+    const r = juntarPrecos([p("R$ 997,00", 99700), p("R$ 97,00 à vista", 9700, "avista")], daLeitura)
+    expect(r.map((x) => `${x.tipo}:${x.valorCentavos}`)).toEqual(["preco:99700", "avista:9700", "preco:9700", "parcela:970", "preco:19700"])
+  })
+})
+
+describe("o preço e a compra que a leitura achou", () => {
+  const leitura = (preco: string, ancoraDePreco: string | undefined, condicoes: string[]) => ({ oferta: { descricao: "", preco, condicoes, garantia: "" }, ancoraDePreco })
+
+  it("cada campo é lido sozinho: o 'à vista' no fim de um não marca o preço que abre o seguinte", () => {
+    const precos = precosDaLeitura(leitura("R$ 97 à vista", "De R$ 997 por R$ 97", []))
+    expect(precos.map((x) => `${x.tipo}:${x.valorCentavos}`)).toEqual(["avista:9700", "preco:99700", "preco:9700"])
+  })
+
+  it("leitura sem preço, sem âncora (leitura antiga) e com texto sem número não acha nada", () => {
+    expect(precosDaLeitura(leitura("", undefined, []))).toEqual([])
+    expect(precosDaLeitura(leitura("sob consulta", "", ["parcelamento em até 12 vezes", "7 dias grátis"]))).toEqual([])
+  })
+
+  it("só o destino compra vale como chamada de compra, sem se importar com a caixa nem com espaços", () => {
+    const c = (...destinos: string[]) => ({ chamadas: destinos.map((destino) => ({ texto: "Botão", destino })) })
+    expect(leituraTemChamadaDeCompra(c("whatsapp", "formulario", "outro"))).toBe(false)
+    expect(leituraTemChamadaDeCompra(c("whatsapp", "compra"))).toBe(true)
+    expect(leituraTemChamadaDeCompra(c(" Compra "))).toBe(true)
+    expect(leituraTemChamadaDeCompra(c("comprar agora"))).toBe(false)
+    expect(leituraTemChamadaDeCompra(c())).toBe(false)
   })
 })
 

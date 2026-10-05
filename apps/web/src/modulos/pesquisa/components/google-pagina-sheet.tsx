@@ -1,8 +1,11 @@
 import type { ReactNode } from "react"
-import { ExternalLink } from "lucide-react"
+import { ExternalLink, ScanEye } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { temChave, idiomaAtual, t } from "@/lib/i18n"
 import { legivel, urlSegura, type PaginaDaBusca } from "@/modulos/pesquisa/lib/google"
+import { blocosDaImagem } from "@/modulos/pesquisa/lib/google-captura"
+import { CapturaDaPagina } from "./google-captura"
 
 function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
@@ -30,18 +33,19 @@ function Endereco({ href, children }: { href: string; children: ReactNode }) {
 }
 
 /** O que a IA viu na página, só do que está escrito nela. Campo vazio fica de fora. */
-export function GooglePaginaSheet({ pagina, aoFechar }: { pagina: PaginaDaBusca | null; aoFechar: () => void }) {
+export function GooglePaginaSheet({ buscaId, pagina, aoFechar }: { buscaId: string; pagina: PaginaDaBusca | null; aoFechar: () => void }) {
   return (
     <Sheet open={pagina !== null} onOpenChange={(aberto) => !aberto && aoFechar()}>
       <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-lg">
-        {pagina && <Conteudo p={pagina} />}
+        {pagina && <Conteudo buscaId={buscaId} p={pagina} />}
       </SheetContent>
     </Sheet>
   )
 }
 
-function Conteudo({ p }: { p: PaginaDaBusca }) {
+function Conteudo({ buscaId, p }: { buscaId: string; p: PaginaDaBusca }) {
   const l = p.leitura
+  const blocos = l ? blocosDaImagem(l) : null
   const links = p.links
   const temLinks = Boolean(links.redes?.length || links.whatsapp?.length || links.checkout?.length)
   return (
@@ -52,6 +56,8 @@ function Conteudo({ p }: { p: PaginaDaBusca }) {
           #{p.posicao} · <Endereco href={p.url}>{p.dominio}</Endereco>
         </SheetDescription>
       </SheetHeader>
+
+      {p.temCaptura && <CapturaDaPagina key={p.id} buscaId={buscaId} paginaId={p.id} titulo={p.titulo || p.dominio} />}
 
       {!l && (
         <>
@@ -64,8 +70,14 @@ function Conteudo({ p }: { p: PaginaDaBusca }) {
         </>
       )}
 
-      {l && (
+      {l && blocos && (
         <>
+          {blocos.comImagem && (
+            <Badge variant="outline" title={t("pesquisa.google.pagina.leituraComImagemDica")} className="gap-1 text-muted-foreground">
+              <ScanEye aria-hidden />
+              {t("pesquisa.google.pagina.leituraComImagem")}
+            </Badge>
+          )}
           {l.resumo && <p className="text-sm leading-relaxed">{l.resumo}</p>}
           {l.promessaPrincipal && (
             <Secao titulo={t("pesquisa.google.pagina.promessa")}>
@@ -158,6 +170,31 @@ function Conteudo({ p }: { p: PaginaDaBusca }) {
               </ul>
             </Secao>
           )}
+          {blocos.midia && (
+            <Secao titulo={t("pesquisa.google.pagina.midia.titulo")}>
+              {blocos.midia.selos.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5">
+                  {blocos.midia.selos.map((x) => (
+                    <li key={x} className="rounded-full border px-2.5 py-1 text-xs">
+                      {x}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {blocos.midia.observacao && <p className="text-sm break-words text-muted-foreground">{blocos.midia.observacao}</p>}
+            </Secao>
+          )}
+          {blocos.contatos.length > 0 && (
+            <Secao titulo={t("pesquisa.google.pagina.contatos")}>
+              <ul className="space-y-0.5 text-sm">
+                {blocos.contatos.map((x) => (
+                  <li key={x} className="break-words">
+                    {x}
+                  </li>
+                ))}
+              </ul>
+            </Secao>
+          )}
           {l.tomDeVoz && (
             <Secao titulo={t("pesquisa.google.pagina.tom")}>
               <p className="text-sm">{l.tomDeVoz}</p>
@@ -168,6 +205,15 @@ function Conteudo({ p }: { p: PaginaDaBusca }) {
               <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
                 {l.incerto.map((x, i) => (
                   <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </Secao>
+          )}
+          {blocos.ilegivel.length > 0 && (
+            <Secao titulo={t("pesquisa.google.pagina.ilegivel")}>
+              <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
+                {blocos.ilegivel.map((x) => (
+                  <li key={x}>{x}</li>
                 ))}
               </ul>
             </Secao>

@@ -6,7 +6,8 @@ import { ErroTemporario } from "../queue"
 
 vi.mock("../segredos", () => ({ obterSegredo: vi.fn(async () => "chave-de-teste") }))
 
-const { gerarImagem, gerarJson } = await import("./openrouter")
+const { gerarImagem, gerarJson, gerarJsonComImagens } = await import("./openrouter")
+const { config } = await import("../config")
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
 const PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 9, 9, 9]).toString("base64")
@@ -75,5 +76,64 @@ describe("geração de imagem pelo OpenRouter", () => {
   it("não aceita endereço de imagem que não seja data URL", async () => {
     responder({ choices: [{ message: { images: [{ image_url: { url: "https://qualquer.com/a.png" } }] } }], usage: {} })
     await expect(gerarImagem({ modelo: "m", conteudo: [], proporcao: "1:1" })).rejects.toThrow(/não devolveu imagem/)
+  })
+})
+
+describe("leitura de texto com imagens pelo OpenRouter", () => {
+  const IMAGEM = { mime: "image/jpeg", base64: JPEG.toString("base64") }
+  const BOA = { choices: [{ finish_reason: "stop", message: { content: '{"resumo":"ok"}' } }], usage: { prompt_tokens: 4200, completion_tokens: 900, cost: 0.0041 } }
+
+  it("manda as imagens (data URL) antes do texto, ao MESMO modelo de leitura e no mesmo molde de gerarJson", async () => {
+    const f = responder(BOA)
+    const r = await gerarJsonComImagens("descreva a página", [IMAGEM, { mime: "image/png", base64: PNG_B64 }])
+    const corpo = corpoEnviado(f)
+    expect(corpo.model).toBe(config.openrouter.modeloLeitura)
+    expect(corpo.response_format).toEqual({ type: "json_object" })
+    expect(corpo.reasoning).toEqual({ effort: "low" })
+    expect(corpo.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "image_url", image_url: { url: `data:image/jpeg;base64,${JPEG.toString("base64")}` } },
+          { type: "image_url", image_url: { url: `data:image/png;base64,${PNG_B64}` } },
+          { type: "text", text: "descreva a página" },
+        ],
+      },
+    ])
+    // o resto do pedido é igual ao de gerarJson (só o conteúdo muda)
+    const g = responder(BOA)
+    await gerarJson("descreva a página")
+    const { messages: _a, ...restoComImagem } = corpo
+    const { messages: _b, ...restoSoTexto } = corpoEnviado(g)
+    expect(restoComImagem).toEqual(restoSoTexto)
+    expect(r).toEqual({ texto: '{"resumo":"ok"}', modelo: config.openrouter.modeloLeitura, tokensEntrada: 4200, tokensSaida: 900, usd: 0.0041 })
+  })
+
+  it("usa o custo que o OpenRouter informa, e estima pelo preço do modelo quando a resposta não traz", async () => {
+    responder({ ...BOA, usage: { prompt_tokens: 1_000_000, completion_tokens: 0 } })
+    const r = await gerarJsonComImagens("x", [IMAGEM])
+    // gemini-3.5-flash-lite: US$ 0,30 por milhão de tokens de entrada
+    expect(r.usd).toBeCloseTo(0.3, 6)
+  })
+
+  it("sem imagens, é o mesmo pedido de só texto", async () => {
+    const f = responder(BOA)
+    await gerarJsonComImagens("só texto", [])
+    expect(corpoEnviado(f).messages[0].content).toEqual([{ type: "text", text: "só texto" }])
+  })
+
+  it("os erros são os mesmos de gerarJson: 402, 401, temporários, erro dentro do 200 e rede", async () => {
+    responder({ error: { code: 402, message: "Insufficient credits" } }, 402)
+    await expect(gerarJsonComImagens("oi", [IMAGEM])).rejects.toThrow(/sem créditos/)
+    responder({ error: { code: 401, message: "No auth" } }, 401)
+    await expect(gerarJsonComImagens("oi", [IMAGEM])).rejects.toThrow(/não aceitou a chave/)
+    responder({ error: { code: 429, message: "slow down" } }, 429)
+    await expect(gerarJsonComImagens("oi", [IMAGEM])).rejects.toBeInstanceOf(ErroTemporario)
+    responder({ error: { code: 502, message: "upstream" } })
+    await expect(gerarJsonComImagens("oi", [IMAGEM])).rejects.toBeInstanceOf(ErroTemporario)
+    responder({ error: { code: 400, message: "imagem recusada" } })
+    await expect(gerarJsonComImagens("oi", [IMAGEM])).rejects.toThrow(/recusou o pedido: imagem recusada/)
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed") }))
+    await expect(gerarJsonComImagens("oi", [IMAGEM])).rejects.toBeInstanceOf(ErroTemporario)
   })
 })

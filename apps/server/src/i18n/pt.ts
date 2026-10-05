@@ -27,6 +27,8 @@ export default {
   "nucleo.apify.recusouChave": "O Apify recusou a chave. Cole um token válido em Configurações.",
   "nucleo.apify.semCredito": "A conta do Apify ficou sem crédito. Confira o plano no Apify.",
   "nucleo.apify.demorando": "a coleta no Apify está demorando mais que o normal; vou olhar de novo",
+  "nucleo.apify.enderecoNaoApify": "o endereço do arquivo não é do Apify",
+  "nucleo.apify.arquivoPassaDe": "o arquivo do Apify passa de {mb} MB",
   "nucleo.izi.enderecoHttps": "O endereço do izi precisa começar com https://.",
   "nucleo.izi.recusou": "O izi recusou a chave ou o endereço. Confira em Configurações.",
   "nucleo.izi.respostaHttp": "O izi respondeu HTTP {status}",

@@ -1,8 +1,8 @@
-# Instalar Clonador (versión 1.5.0)
+# Instalar Clonador (versión 1.6.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
-Este paquete trae la app completa con **Pesquisa** 1.8.0. Otros módulos llegan en zips separados y se instalan encima, sin tocar lo que ya existe.
+Este paquete trae la app completa con **Pesquisa** 1.9.0. Otros módulos llegan en zips separados y se instalan encima, sin tocar lo que ya existe.
 
 ## Lo que necesitas tener
 
@@ -21,7 +21,7 @@ Cada paso tiene el comando exacto y el resultado esperado.
 1. Descomprime el zip en una carpeta propia. Evita carpetas dentro de iCloud, Dropbox u OneDrive.
 
 ```bash
-unzip clonador-base-1.5.0.zip -d clonador && cd clonador
+unzip clonador-base-1.6.0.zip -d clonador && cd clonador
 ```
 
 2. Crea el archivo de configuración. No hace falta completar nada: las claves de los servicios se agregan después, dentro de la app.

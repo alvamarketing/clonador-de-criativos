@@ -176,7 +176,7 @@ function BuscaConteudo({ data }: { data: BuscaDetalhe }) {
         </TabsContent>
       </Tabs>
 
-      <GooglePaginaSheet pagina={paginaAberta} aoFechar={() => setAberta(null)} />
+      <GooglePaginaSheet buscaId={busca.id} pagina={paginaAberta} aoFechar={() => setAberta(null)} />
     </>
   )
 }

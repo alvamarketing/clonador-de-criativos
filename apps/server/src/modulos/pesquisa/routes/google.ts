@@ -1,5 +1,6 @@
 import { zValidator } from "@hono/zod-validator"
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm"
+import { readFile } from "node:fs/promises"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orcamentoUsdDia } from "../../../ajustes"
@@ -7,6 +8,7 @@ import { gastoDoDia } from "../../../custos"
 import { db } from "../../../db"
 import { tarefas } from "../../../db/schema"
 import { t } from "../../../i18n"
+import { caminhoSeguro } from "../../../midia"
 import { doProjeto, projetoAtual } from "../../../projeto-atual"
 import { enfileirar } from "../../../queue"
 import { statusSegredos } from "../../../segredos"
@@ -33,6 +35,7 @@ import {
   USD,
   type ClassificacaoDaPagina,
 } from "../google"
+import { tipoDaCaptura } from "../captura-da-pagina"
 import { buscaDaEtiqueta, SEM_SELOS, selosDeBuscas } from "../etiquetas"
 import { buscasGoogle, paginasGoogle, publicacoes } from "../schema"
 import { nomesDeMarcas } from "./pedidos"
@@ -61,8 +64,10 @@ const STATUS_QUE_SE_LEEM = ["nao_lida", "falhou", "varrida"] as const
 const STATUS_QUE_ACEITAM_ESCOLHA = [...STATUS_QUE_SE_LEEM, "varrendo"] as const
 /** O texto da página já está guardado (a varredura ou a leitura anterior a abriu): a leitura funda não paga a coleta de novo. */
 const jaAberta = sql<boolean>`(${paginasGoogle.texto} is not null)`
-/** Só o indicador: o texto (até 40 KB por página) nunca sai nas listas. */
+/** Só o indicador: o texto (até 60 KB por página) nunca sai nas listas. */
 const temTexto = sql<boolean>`(${paginasGoogle.texto} is not null)`
+/** Só o indicador: o caminho do print mora em `storage/` e nunca sai pela API (a imagem sai pela rota `/captura`). */
+const temCaptura = sql<boolean>`(${paginasGoogle.capturaCaminho} is not null)`
 
 async function chavesConfiguradas() {
   return Object.fromEntries((await statusSegredos()).map((s) => [s.provedor, s.configurada])) as Record<string, boolean>
@@ -237,6 +242,7 @@ rotasGoogle.get("/buscas-google/:id", zValidator("param", idParam), async (c) =>
       sinalDeCompra: paginasGoogle.sinalDeCompra,
       varridaEm: paginasGoogle.varridaEm,
       temTexto,
+      temCaptura,
       leitura: paginasGoogle.leitura,
       classificacao: paginasGoogle.classificacao,
       rotulos: paginasGoogle.rotulos,
@@ -290,6 +296,26 @@ rotasGoogle.get("/buscas-google/:id", zValidator("param", idParam), async (c) =>
     },
     chaves: { jev: Boolean(chaves.jev) },
   })
+})
+
+/**
+ * O print da página inteira (JPEG ou PNG). Rota de arquivo, como a foto de perfil: o `<img>` e o link que a abrem em outra aba não
+ * mandam o cabeçalho do projeto, então ela não filtra por projeto e acha o arquivo pelos ids (uuid). A página tem de ser da busca do
+ * endereço, e sem print, sem página ou com o arquivo sumido a resposta é a mesma 404.
+ */
+rotasGoogle.get("/buscas-google/:id/paginas/:paginaId/captura", zValidator("param", z.object({ id: z.string().uuid(), paginaId: z.string().uuid() })), async (c) => {
+  const { id, paginaId } = c.req.valid("param")
+  const [pagina] = await db.select({ caminho: paginasGoogle.capturaCaminho }).from(paginasGoogle).where(and(eq(paginasGoogle.id, paginaId), eq(paginasGoogle.buscaId, id)))
+  if (!pagina?.caminho) return c.json({ erro: t("pesquisa.google.capturaNaoEncontrada") }, 404)
+  try {
+    const bytes = await readFile(caminhoSeguro(pagina.caminho))
+    // O tipo vem dos bytes, não do nome do arquivo.
+    const tipo = tipoDaCaptura(bytes)
+    if (!tipo) return c.json({ erro: t("pesquisa.google.capturaNaoEncontrada") }, 404)
+    return c.body(new Uint8Array(bytes), 200, { "Content-Type": tipo, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" })
+  } catch {
+    return c.json({ erro: t("pesquisa.google.capturaNaoEncontrada") }, 404)
+  }
 })
 
 /** Troca quais páginas estão marcadas para leitura. Páginas já lidas ou em leitura não mudam; as varridas mudam, porque é delas que a leitura funda parte, e as que estão sendo varridas também. */

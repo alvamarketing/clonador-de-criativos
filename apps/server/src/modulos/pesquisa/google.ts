@@ -1,6 +1,7 @@
 import {
   TIPOS_QUE_VENDEM,
   type AnuncioPagoGoogle,
+  type DescricaoPagina,
   type LinksDaPagina,
   type PrecoDaPagina,
   type StatusLeituraPagina,
@@ -58,14 +59,21 @@ export const PAGINAS_ESCOLHIDAS_PADRAO = 10
  *
  * A coleta de página é cobrada por uso do navegador, não por página: 12 páginas custaram US$ 0,0025 cada (4 de outubro de 2026), mas a
  * primeira varredura real, de 5 páginas (uma delas pesada, de 19 mil caracteres, e uma que não abriu), custou US$ 0,0367 (US$ 0,0073
- * cada). A estimativa usa US$ 0,008 por página para não ficar abaixo do que se paga.
+ * cada). A estimativa usa US$ 0,008 por página para não ficar abaixo do que se paga. Com o Firefox e o print (parte B da leitura
+ * funda, medida em 5 de outubro de 2026) a coleta fechou em US$ 0,0133 por 2 páginas, US$ 0,0066 cada, já com a conta final do Apify:
+ * o US$ 0,008 segue cobrindo isso.
+ *
+ * A descrição de uma página com print lê texto e imagem na mesma chamada. No teste de visão de 5 de outubro de 2026, uma página inteira
+ * (1376 por 7865 pixels, cerca de 1.300 tokens de entrada) custou perto de US$ 0,0017 por página; somando o texto da página e a resposta
+ * longa da leitura v2, `descricaoDePagina` subiu de 0,004 para 0,005. É o mesmo tipo de palpite arredondado para cima, a corrigir com o
+ * gasto real da primeira leitura com imagem.
  */
 export const USD = {
   inicioBusca: 0.001,
   paginaDeResultados: 0.0045,
   anunciosPagosPorPagina: 0.0065,
   leituraDePagina: 0.008,
-  descricaoDePagina: 0.004,
+  descricaoDePagina: 0.005,
   classificacaoDePagina: 0.00015,
   sintese: 0.045,
   modelo: 0.06,
@@ -422,6 +430,31 @@ export function extrairPrecos(conteudo: string): PrecoDaPagina[] {
   return [...achados.values()]
 }
 
+/**
+ * Junta os preços novos aos que a página já tinha, sem repetir (mesmo tipo e mesmo valor) e no máximo 8. Os que já estavam
+ * (lidos do texto na varredura) ficam primeiro, na ordem em que estavam; os novos entram atrás, na ordem em que vieram.
+ */
+export function juntarPrecos(existentes: PrecoDaPagina[], novos: PrecoDaPagina[]): PrecoDaPagina[] {
+  const juntos = new Map<string, PrecoDaPagina>()
+  for (const p of [...existentes, ...novos]) {
+    const chave = `${p.tipo}|${p.valorCentavos ?? p.texto}`
+    if (!juntos.has(chave)) juntos.set(chave, p)
+  }
+  return [...juntos.values()].slice(0, MAX_PRECOS)
+}
+
+/**
+ * Os preços que a leitura escreveu na oferta, na âncora ("de X por Y") e nas condições. Cada campo é lido sozinho, e não todos
+ * colados num texto só: `extrairPrecos` olha o que vem logo antes de cada preço, e com os campos colados o "à vista" no fim de um
+ * deles marcaria como à vista o preço que abre o seguinte.
+ */
+export function precosDaLeitura(leitura: Pick<DescricaoPagina, "oferta" | "ancoraDePreco">): PrecoDaPagina[] {
+  return [leitura.oferta.preco, leitura.ancoraDePreco ?? "", ...leitura.oferta.condicoes].flatMap((campo) => extrairPrecos(campo))
+}
+
+/** A leitura achou um botão ou uma chamada que leva à compra? */
+export const leituraTemChamadaDeCompra = (leitura: Pick<DescricaoPagina, "chamadas">): boolean => leitura.chamadas.some((c) => c.destino.trim().toLowerCase() === "compra")
+
 const VERBO_DE_COMPRA = String.raw`(?:comprar|compre|garant(?:a|ir)|matricul[a-z]*|inscrev[a-z]*|inscric[a-z]*|quero|adquir[a-z]*)(?![a-z])`
 const COMPRA_NO_ROTULO = new RegExp(String.raw`(?<![a-z])${VERBO_DE_COMPRA}`)
 const COMPRA_NO_COMECO = new RegExp(String.raw`^${VERBO_DE_COMPRA}`)
@@ -467,6 +500,31 @@ export function recortarTexto(conteudo: string, max = 14_000): string {
   const comeco = Math.floor(max * 0.65)
   const fim = max - comeco
   return `${limpo.slice(0, comeco)}\n\n[... trecho do meio omitido ...]\n\n${limpo.slice(limpo.length - fim)}`
+}
+
+const IMAGEM_EM_MARKDOWN = /!\[([^\]\n]{0,500})\]\(([^)\n]*)\)/g
+/** Um link do markdown, com ou sem rótulo (os ícones de rede social vêm sem). O que vem depois do endereço (o título do link) fica de fora. */
+const LINK_DO_MARKDOWN = /\[([^\]\n]{0,120})\]\(([^)\s]*)[^)\n]*\)/g
+const MAX_ENDERECO_NO_PROMPT = 80
+
+/**
+ * O markdown da página, enxuto para o modelo ler. Sem o limpador do Readability, o markdown traz o endereço inteiro de cada imagem e de
+ * cada link: o do WhatsApp da Facial Academy, por exemplo, passa de 120 caracteres. Numa página de 29 mil caracteres com 95 links (medida em
+ * 5 de outubro de 2026), o recorte de `recortarTexto` (14 mil) joga fora mais da metade, e parte do que sobra é endereço em vez de texto.
+ * Aqui a imagem vira `{imagem: texto alternativo}` e o endereço de um link perde o protocolo e passa a ter no máximo 80 caracteres: o que
+ * importa dele (o servidor, o número do WhatsApp, o caminho do checkout) vem logo no começo. O texto guardado no banco continua inteiro:
+ * só o que vai ao modelo encurta.
+ */
+export function compactarMarkdown(conteudo: string): string {
+  return conteudo
+    .replace(IMAGEM_EM_MARKDOWN, (_inteiro, alt: string) => {
+      const descricao = alt.replace(/\s+/g, " ").trim().slice(0, 80)
+      return descricao ? `{imagem: ${descricao}}` : "{imagem}"
+    })
+    .replace(LINK_DO_MARKDOWN, (_inteiro, rotulo: string, endereco: string) => {
+      const curto = endereco.replace(/^https?:\/\/(?:www\.)?/i, "")
+      return `[${rotulo}](${curto.length > MAX_ENDERECO_NO_PROMPT ? `${curto.slice(0, MAX_ENDERECO_NO_PROMPT)}…` : curto})`
+    })
 }
 
 // ---- links que a página mostra --------------------------------------------------------------------------------------
@@ -547,6 +605,12 @@ export function extrairLinks(conteudo: string): LinksDaPagina {
     const host = u.hostname.toLowerCase().replace(/^www\./, "")
 
     if (host === "wa.me" || host === "api.whatsapp.com" || host === "web.whatsapp.com" || host === "chat.whatsapp.com" || host === "whatsapp.com") {
+      // `wa.me/message/CODIGO` (e `/qr/`) é o link curto de uma conta do WhatsApp Business: não traz o número, e é o contato da página.
+      // O código distingue maiúscula de minúscula. Sem este caso, os dígitos soltos do código nunca chegam a oito e o link se perdia.
+      if (host === "wa.me" && /^\/(?:message|qr)\/[\w-]+\/?$/i.test(u.pathname)) {
+        whatsapp.add(`${u.origin}${u.pathname.replace(/\/$/, "")}`)
+        continue
+      }
       const numero = host === "wa.me" ? u.pathname.replace(/\D/g, "") : (u.searchParams.get("phone") ?? u.pathname.replace(/\D/g, ""))
       if (host === "chat.whatsapp.com") whatsapp.add(`${u.origin}${u.pathname}`)
       else if (numero.length >= 8) whatsapp.add(`https://wa.me/${numero.replace(/\D/g, "")}`)

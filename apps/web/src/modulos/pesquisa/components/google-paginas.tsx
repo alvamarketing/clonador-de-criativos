@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, Check, FilterX, LoaderCircle, ScanSearch, ShoppingCart } from "lucide-react"
+import { AlertTriangle, Camera, Check, FilterX, LoaderCircle, ScanSearch, ShoppingCart } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -168,6 +168,11 @@ export function GooglePaginas({ detalhe, aoAbrir }: { detalhe: BuscaDetalhe; aoA
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">#{p.posicao}</span>
                   <TipoBadge p={p} />
                   <EstadoBadge p={p} />
+                  {p.temCaptura && (
+                    <span role="img" title={t("pesquisa.google.paginas.captura")} aria-label={t("pesquisa.google.paginas.captura")} className="inline-flex text-muted-foreground">
+                      <Camera className="size-3.5" aria-hidden />
+                    </span>
+                  )}
                 </div>
                 <button type="button" onClick={() => aoAbrir(p.id)} className="block text-left font-medium break-words underline-offset-4 hover:underline">
                   {p.titulo || p.dominio}

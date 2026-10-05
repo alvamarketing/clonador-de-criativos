@@ -101,6 +101,13 @@ export interface SecaoDaLeitura {
   exemplo: string
 }
 
+/** Imagens e vídeo que a leitura viu no print. `quantidadeDeImagens` vale "nenhuma", "poucas" ou "muitas"; qualquer outro texto também chega. */
+export interface MidiaDaPagina {
+  temVideo: boolean | null
+  quantidadeDeImagens: string
+  observacao: string
+}
+
 export interface DescricaoPagina {
   idioma: string
   resumo: string
@@ -121,6 +128,14 @@ export interface DescricaoPagina {
   bonus?: string[]
   ancoraDePreco?: string
   leituraVersao?: number
+  /** A leitura com o print da página acrescenta estes campos. Leitura só de texto não os traz. */
+  midia?: MidiaDaPagina
+  /** Telefone, WhatsApp, e-mail e endereço que aparecem na página. */
+  contatos?: string[]
+  /** O que ficou pequeno demais para ler no print. */
+  ilegivel?: string[]
+  /** A IA leu o texto e o print da página na mesma chamada. */
+  leituraComImagem?: boolean
 }
 
 export interface LinksDaPagina {
@@ -155,6 +170,8 @@ export interface PaginaDaBusca {
   varridaEm: string | null
   /** O texto da página já está guardado (a varredura ou a leitura abriu). Página que falhou na descrição e tem o texto não precisa ser varrida de novo. */
   temTexto: boolean
+  /** O print da página inteira está guardado: `/api/buscas-google/:id/paginas/:paginaId/captura` devolve a imagem. */
+  temCaptura: boolean
   leitura: DescricaoPagina | null
   rotulos: string[]
   anunciosNoApp: { total: number; ativos: number }

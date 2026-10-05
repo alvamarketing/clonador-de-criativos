@@ -296,6 +296,8 @@ export const paginasGoogle = pgTable(
     erro: text("erro"),
     /** Texto da página, cortado em um tamanho que cabe no modelo. */
     texto: text("texto"),
+    /** O print da página inteira, em `storage/` (caminho relativo, como `paginas/<id>.jpg`). Nulo quando não veio ou não pôde ser baixado. Nunca sai pela API: só `temCaptura`. */
+    capturaCaminho: text("captura_caminho"),
     links: jsonb("links").$type<LinksDaPagina>().notNull().default(sql`'{}'::jsonb`),
     /** Preços e sinal de compra lidos do texto por código, na varredura ou na leitura funda. */
     precos: jsonb("precos").$type<PrecoDaPagina[]>().notNull().default(sql`'[]'::jsonb`),

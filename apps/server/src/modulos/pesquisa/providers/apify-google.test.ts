@@ -34,7 +34,30 @@ describe("pedidos ao Apify", () => {
     const [caminho, init] = chamar.mock.calls[0]!
     expect(caminho).toContain("apify~website-content-crawler")
     expect(teto(caminho)).toBe(0.2)
-    expect(JSON.parse(init.body)).toMatchObject({ startUrls: [{ url: "https://a.com/" }, { url: "https://b.com/" }], maxCrawlDepth: 0, maxCrawlPages: 2 })
+    expect(JSON.parse(init.body)).toMatchObject({ startUrls: [{ url: "https://a.com/" }, { url: "https://b.com/" }], maxCrawlDepth: 0, maxCrawlPages: 2, maxResults: 2 })
+  })
+
+  it("a leitura de páginas pede as opções que o teste real de 5 de outubro de 2026 mostrou que funcionam: Firefox, sem conversão do texto, print e markdown", async () => {
+    await iniciarLeituraDePaginas({ urls: ["https://a.com/"], tetoUsd: 0.2 })
+    const corpo = JSON.parse(chamar.mock.calls[0]![1].body)
+    expect(corpo).toMatchObject({
+      crawlerType: "playwright:firefox",
+      htmlTransformer: "none",
+      removeElementsCssSelector: "script, style, noscript",
+      saveScreenshots: true,
+      saveMarkdown: true,
+      removeCookieWarnings: true,
+      maxScrollHeightPixels: 15000,
+      requestTimeoutSecs: 90,
+      maxRequestRetries: 1,
+      maxCrawlDepth: 0,
+    })
+    // o HTML não é salvo: o markdown já traz os links, e salvar o HTML só encareceria a execução
+    expect(corpo.saveHtml).not.toBe(true)
+    expect(corpo.saveHtmlAsFile).not.toBe(true)
+    // nada de seguir links nem de abrir mais do que as páginas pedidas
+    expect(corpo.maxCrawlPages).toBe(1)
+    expect(corpo.maxResults).toBe(1)
   })
 
   it("todo país da lista vai com um país e um idioma que o Apify aceita (listas copiadas do esquema público do ator em 4 de outubro de 2026)", async () => {

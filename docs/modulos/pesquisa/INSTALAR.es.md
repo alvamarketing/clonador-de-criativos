@@ -1,4 +1,4 @@
-# Instalar el módulo Pesquisa (versión 1.4.0)
+# Instalar el módulo Pesquisa (versión 1.5.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
@@ -9,7 +9,7 @@ Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores p
 - El Clonador base ya está instalado y se abre en el navegador en http://localhost:5310.
 - Este módulo necesita el núcleo **1.4.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: OpenRouter, Apify, Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.4.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.5.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -18,7 +18,7 @@ Espía a competidores y perfiles: anuncios de la Meta Ad Library, competidores p
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.4.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.5.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -31,13 +31,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-pesquisa-1.4.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-pesquisa-1.5.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.4.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.5.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -58,7 +58,7 @@ No se edita ningún archivo del núcleo de Clonador. El módulo solo agrega arch
 
 ## Qué cambia en la base de datos
 
-El servidor aplica por su cuenta, en orden, estas migraciones (cada una solo una vez): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`. Solo crean tablas nuevas del módulo. Los datos que ya tienes no se borran.
+El servidor aplica por su cuenta, en orden, estas migraciones (cada una solo una vez): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`, `0006_varredura.sql`. Solo crean tablas nuevas del módulo. Los datos que ya tienes no se borran.
 
 ## Dónde va cada archivo
 
@@ -96,6 +96,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/pesquisa/nota.ts`
 - `apps/server/src/modulos/pesquisa/pagina-leitura.ts`
 - `apps/server/src/modulos/pesquisa/perguntas-pagina.ts`
+- `apps/server/src/modulos/pesquisa/precos-retroativos.ts`
 - `apps/server/src/modulos/pesquisa/roteiro.test.ts`
 - `apps/server/src/modulos/pesquisa/roteiro.ts`
 - `apps/server/src/modulos/pesquisa/schema.ts`
@@ -130,6 +131,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/pesquisa/migracoes/0003_redes_e_agenda.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0004_buscas_google.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0005_etiquetas.sql`
+- `apps/server/src/modulos/pesquisa/migracoes/0006_varredura.sql`
 
 **`apps/server/src/modulos/pesquisa/providers/`**: Servidor: habla con servicios externos (OpenRouter, Apify y similares).
 
@@ -197,10 +199,14 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/pesquisa/components/filtro-etiquetas.tsx`
 - `apps/web/src/modulos/pesquisa/components/format-icon.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-busca-card.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-filtro-paginas.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-pagina-sheet.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-paginas.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-painel.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-selo-ruido.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-selos.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-sintese.tsx`
+- `apps/web/src/modulos/pesquisa/components/google-varrer.tsx`
 - `apps/web/src/modulos/pesquisa/components/mix-panel.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-custo.tsx`
 - `apps/web/src/modulos/pesquisa/components/novo-pedido-opcoes.tsx`
@@ -235,6 +241,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/pesquisa/lib/etiquetas.test.ts`
 - `apps/web/src/modulos/pesquisa/lib/etiquetas.ts`
 - `apps/web/src/modulos/pesquisa/lib/filtro-etiqueta.ts`
+- `apps/web/src/modulos/pesquisa/lib/google-varredura.test.ts`
+- `apps/web/src/modulos/pesquisa/lib/google-varredura.ts`
 - `apps/web/src/modulos/pesquisa/lib/google.ts`
 - `apps/web/src/modulos/pesquisa/lib/queries.ts`
 - `apps/web/src/modulos/pesquisa/lib/redes.test.ts`
@@ -279,7 +287,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 155 archivos.
+Total: 163 archivos.
 
 ## Si algo sale mal
 

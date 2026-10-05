@@ -19,6 +19,11 @@ describe("pedidos ao Apify", () => {
     expect(JSON.parse(init.body)).toMatchObject({ queries: "curso de hof online", maxPagesPerQuery: 3, countryCode: "br", languageCode: "pt-BR", focusOnPaidAds: true })
   })
 
+  it("a consulta vai ao Google exatamente como foi dada, já com os -site: quando o chamador os acrescentou", async () => {
+    await iniciarBuscaGoogle({ termo: "curso de hof online -site:gov.br -site:edu.br -site:jus.br", pais: "br", paginas: 1, comAnuncios: false, tetoUsd: 0.1 })
+    expect(JSON.parse(chamar.mock.calls[0]![1].body).queries).toBe("curso de hof online -site:gov.br -site:edu.br -site:jus.br")
+  })
+
   it("um teto maior que o mínimo é respeitado", async () => {
     await iniciarBuscaGoogle({ termo: "x y", pais: "us", paginas: 1, comAnuncios: false, tetoUsd: 1.2 })
     expect(teto(chamar.mock.calls[0]![0])).toBe(1.2)

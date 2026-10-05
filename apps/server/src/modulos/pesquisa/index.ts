@@ -9,11 +9,12 @@ import { classificarPublicacao, enfileirarClassificacoesPendentes } from "./jobs
 import { coletarAnuncios } from "./jobs/coletar-anuncios"
 import { buscarGoogle, classificarResultadosGoogle } from "./jobs/buscar-google"
 import { coletarPerfil } from "./jobs/coletar-perfil"
-import { descreverPaginaGoogle, lerPaginasGoogle } from "./jobs/paginas-google"
+import { descreverPaginaGoogle, lerPaginasGoogle, varrerPaginasGoogle } from "./jobs/paginas-google"
 import { sintetizarGoogle } from "./jobs/sintetizar-google"
 import { lerPublicacao } from "./jobs/ler-publicacao"
 import { analises } from "./routes/analises"
 import { iniciarAgenda } from "./agenda"
+import { preencherPrecosDasPaginas } from "./precos-retroativos"
 import { enfileirarTiposPendentes, sincronizarProjetosAtivos } from "./etiquetas"
 import { rotasAcompanhados } from "./routes/acompanhados"
 import { rotasEtiquetas } from "./routes/etiquetas"
@@ -40,6 +41,7 @@ export const modulo: ModuloServidor = {
     classificar_publicacao: classificarPublicacao,
     buscar_google: buscarGoogle,
     classificar_resultados_google: classificarResultadosGoogle,
+    varrer_paginas_google: varrerPaginasGoogle,
     ler_paginas_google: lerPaginasGoogle,
     descrever_pagina_google: descreverPaginaGoogle,
     sintetizar_google: sintetizarGoogle,
@@ -53,6 +55,8 @@ export const modulo: ModuloServidor = {
     // As etiquetas dos dados que já existem nascem na subida, em cada projeto ativo, sem segurar a subida. Nos testes quem chama é
     // cada teste, para uma sincronização solta não atropelar as tabelas deles (a agenda faz o mesmo).
     if (!process.env.VITEST) void sincronizarProjetosAtivos()
+    // As páginas lidas antes da varredura ganham preço e sinal de compra a partir do texto que já guardam. Não segura a subida.
+    if (!process.env.VITEST) void preencherPrecosDasPaginas()
     // Com a chave do Jev recém-colada, o que já foi lido passa a ser classificado, em todos os projetos (a chave é global, e este
     // gancho roda numa rota sem projeto: cada tarefa nasce no projeto da própria publicação). Com a do OpenRouter, as etiquetas que
     // nasceram sem tipo entram na fila do tipo. Falha nessa parte não pode desfazer o salvamento da chave.

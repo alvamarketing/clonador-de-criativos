@@ -5,10 +5,11 @@ import type {
   BuscaResumo,
   EstimativaBusca,
   EstimativaLeitura,
+  EstimativaVarredura,
   NovaBusca,
 } from "./google"
 
-/** Busca por palavra no Google. Criar a busca e mandar ler as páginas são os dois momentos que autorizam gasto: a tela mostra a estimativa antes de cada um. */
+/** Busca por palavra no Google. Criar a busca, varrer as páginas e mandar ler são os momentos que autorizam gasto: a tela mostra a estimativa antes de cada um. */
 export const apiGoogle = {
   estimarBusca: (resultados: number, comAnuncios: boolean) =>
     servidor<EstimativaBusca>(
@@ -36,6 +37,16 @@ export const apiGoogle = {
 
   estimarLeitura: (id: string) =>
     servidor<EstimativaLeitura>(`/buscas-google/${id}/estimativa-leitura`),
+
+  estimarVarredura: (id: string) =>
+    servidor<EstimativaVarredura>(`/buscas-google/${id}/estimativa-varredura`),
+
+  /** Abre as páginas relevantes e acha checkout, WhatsApp e preço, sem IA. Sem `paginaIds`, varre todas as que ainda não foram varridas nem lidas. */
+  varrerPaginas: (id: string, paginaIds?: string[]) =>
+    servidor<{ paginas: number; tetoUsd: number }>(`/buscas-google/${id}/varrer`, {
+      method: "POST",
+      body: JSON.stringify(paginaIds ? { paginaIds } : {}),
+    }),
 
   lerPaginas: (id: string) =>
     servidor<{ ok: true; paginas: number }>(`/buscas-google/${id}/ler`, {

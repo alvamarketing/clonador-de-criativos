@@ -7,7 +7,8 @@ export type TipoDePagina = (typeof TIPOS_DE_PAGINA)[number]
 /** Quais tipos entram escolhidos para leitura. O resto a pessoa marca à mão. */
 export const TIPOS_QUE_VENDEM: readonly TipoDePagina[] = ["venda_direta", "captura"]
 
-export type StatusLeituraPagina = "nao_lida" | "na_fila" | "lendo" | "lida" | "falhou"
+/** `varrendo` e `varrida` são a varredura barata (só abre a página, sem modelo); `na_fila`, `lendo` e `lida` são a leitura funda. */
+export type StatusLeituraPagina = "nao_lida" | "varrendo" | "varrida" | "na_fila" | "lendo" | "lida" | "falhou"
 export type StatusBuscaGoogle = "buscando" | "buscado" | "falhou"
 export type StatusSintese = "nenhuma" | "gerando" | "pronta" | "falhou"
 
@@ -25,6 +26,19 @@ export interface LinksDaPagina {
   redes?: { rede: "instagram" | "facebook" | "tiktok" | "youtube" | "linkedin" | "x"; url: string }[]
   whatsapp?: string[]
   checkout?: { plataforma: string; url: string }[]
+}
+
+export const TIPOS_DE_PRECO = ["preco", "parcela", "avista"] as const
+export type TipoDePreco = (typeof TIPOS_DE_PRECO)[number]
+
+/**
+ * Um preço em reais que a página escreve, lido do texto sem IA. `valorCentavos` de uma parcela é o valor de UMA parcela, não do
+ * total. Nulo quando o número não pôde ser lido com segurança.
+ */
+export interface PrecoDaPagina {
+  texto: string
+  valorCentavos: number | null
+  tipo: TipoDePreco
 }
 
 /** O que o modelo viu na página. Tudo sai do texto dela: o que não consta fica vazio. */

@@ -1,6 +1,6 @@
 {
   "id": "pesquisa",
-  "versao": "1.4.0",
+  "versao": "1.5.0",
   "arquivos": [
     {
       "caminho": "apps/server/src/modulos/pesquisa/acompanhados.integracao.test.ts",
@@ -94,33 +94,33 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/google-tipos.ts",
-      "sha256": "a944d5e2d0dd32099a02ba743a5e640cc6d6ae66bd5da3b27f248c47921247c4",
-      "bytes": 2803
+      "sha256": "00585420d6ab810c381b936c4fe99f041694027e5a483a47d6a860d80183c82e",
+      "bytes": 3407
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/google.integracao.test.ts",
-      "sha256": "3245362f68ce9f13bb7d440b7fe83665da6d13014ed9591d6bd4fa42981ce291",
-      "bytes": 20201
+      "sha256": "0a4827f96cf4012fd82052e47161a0c78794a230962ef1494e8b6b0e44d1b446",
+      "bytes": 56493
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/google.test.ts",
-      "sha256": "f4d4f86f9f9958d3ba4a5c9f4c1d39f5a0b5e791b965de679bfb2f38881440e0",
-      "bytes": 20714
+      "sha256": "1d3b5e52c964bb54be70bc45c3a0c8b7f6223dc532087183be8cdb8964bcb4e0",
+      "bytes": 36724
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/google.ts",
-      "sha256": "23a1005e0f2be4ba96e8714c0162c45c544ebc06f2dddd1f2b48eac024395400",
-      "bytes": 19165
+      "sha256": "de8abe89908fcb7119755659045f5a142b9a8d7b3fc2f8e7aa81b2846ac11f4b",
+      "bytes": 28868
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/i18n/en.ts",
-      "sha256": "3a67b3c6d0efc1d1e17e4a7fe80b8aaa0e95d63aa84c4c841d330dc2f165bebd",
-      "bytes": 7709
+      "sha256": "ed8c3fc4fd0f599f45c6fc704fc052099101b4d8d55d6191052725552ffe0ad6",
+      "bytes": 8216
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/i18n/es.ts",
-      "sha256": "2d997f3cbd73aefddfdbc69cc515334365711de322c36cf04b874511343fb5e7",
-      "bytes": 8174
+      "sha256": "0ec4c9b497f0857a85018e7311546b4a50dc828e19c0e6534fcd8898ffd66fb2",
+      "bytes": 8697
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/i18n/index.ts",
@@ -129,13 +129,13 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/i18n/pt.ts",
-      "sha256": "0c2126674bebf3f7da984dda00029eeb87c15afe7929ad73ea34fcd8b2247321",
-      "bytes": 8031
+      "sha256": "73b661464ff5752686594c9e539ce47f1dbe7c6a6049ceeab8bf97fc101974bd",
+      "bytes": 8552
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/index.ts",
-      "sha256": "55ef78fd58df9a11909d3e3356df1a773c96a4f8fedf1fc4905ba0c60f39633d",
-      "bytes": 3445
+      "sha256": "c59af39f7759ca83580b2c1433beaf8e176bc6ba72e724f54046b184b0b05a0c",
+      "bytes": 3774
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/instrucao-de-escrita.ts",
@@ -159,8 +159,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/jobs/buscar-google.ts",
-      "sha256": "fa53509163a0aab1ab3d1702892a7bd628b5c63a40bec00af928e3b1ef7ded12",
-      "bytes": 7178
+      "sha256": "aa1541354937927c2429fe5f6f82ea9d920f1e9caa1da4d66956838e3f6d9ef3",
+      "bytes": 7251
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/jobs/classificar-etiquetas.ts",
@@ -204,8 +204,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/jobs/paginas-google.ts",
-      "sha256": "0d9d5cde5958a95bb44470eb71e30d64b1d4365871a22f099241bcf46a89a10f",
-      "bytes": 8803
+      "sha256": "ebd7cc0d0fcf3cbf5d9bf28e2ded3258521e24f4e47435233c0f253421f7ed30",
+      "bytes": 12585
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/jobs/sintetizar-google.ts",
@@ -243,6 +243,11 @@
       "bytes": 3137
     },
     {
+      "caminho": "apps/server/src/modulos/pesquisa/migracoes/0006_varredura.sql",
+      "sha256": "a77b7ebab68115121e39617d06204fb9f6153bfb3fce9b0cfab0704fe4fd9241",
+      "bytes": 413
+    },
+    {
       "caminho": "apps/server/src/modulos/pesquisa/nota.ts",
       "sha256": "73231cb22f6debb542430d98fc145d379a76dc7ee77202708ab75356856b3497",
       "bytes": 2337
@@ -258,19 +263,24 @@
       "bytes": 5769
     },
     {
+      "caminho": "apps/server/src/modulos/pesquisa/precos-retroativos.ts",
+      "sha256": "c94c5318a4b761c2d153fb03e5f29dc4305757c5e9d7e373da4c89b306b8c802",
+      "bytes": 2313
+    },
+    {
       "caminho": "apps/server/src/modulos/pesquisa/providers/apify-anuncios.ts",
       "sha256": "afed2bebe32258661e4280aba69dc805f66733acb0362fd620cfd43588f654a8",
       "bytes": 926
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/providers/apify-google.test.ts",
-      "sha256": "f251cef92df3ec3230ede64ff2d92fa7af92cc5821abf2e664f9dc6a93579a0f",
-      "bytes": 2665
+      "sha256": "1d0e52470a0109310f4842fbb458805ea3f4a9b7e251d2b49ae71865ad62ba0e",
+      "bytes": 3084
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/providers/apify-google.ts",
-      "sha256": "e3d8c97f4e0300c86343128aaeae5857ebe9f0dc8f076116ae2241d665f21ae4",
-      "bytes": 2535
+      "sha256": "17f8d262cc7185bb7cee16ea90bdc0a831540c28bcb9238f7bd8ace9376b89cb",
+      "bytes": 2674
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/providers/apify-instagram.ts",
@@ -364,8 +374,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/routes/google.ts",
-      "sha256": "a7d88033f91630bb642366bc29e834cdc01b2019b66e4392bed4d49590bf9310",
-      "bytes": 17534
+      "sha256": "ce7cb4de15ba78043627492a9bb7c0fc3b2b7a5450e67d187d8bebb510b23e6a",
+      "bytes": 23743
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/routes/pedidos.ts",
@@ -379,8 +389,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/schema.ts",
-      "sha256": "fa248d06ec38750098d20b6082deb5c1a20791351a8437d770527fe6956de2d8",
-      "bytes": 14227
+      "sha256": "fc75446532e0664712d3d4faf649519036678c06cf27a3104b9cf5218b1b8e1c",
+      "bytes": 14849
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/scripts/importar-local.ts",
@@ -514,28 +524,48 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/google-busca-card.tsx",
-      "sha256": "de92e7b390439547c00f34d235d10960a80ef9d78b2d00a63364759d858e9613",
-      "bytes": 6075
+      "sha256": "f948788e76214ac8ff13cfa31112d149df382ba77324a8acb6f9930ad498201c",
+      "bytes": 6399
+    },
+    {
+      "caminho": "apps/web/src/modulos/pesquisa/components/google-filtro-paginas.tsx",
+      "sha256": "bd4d20994eca0d840c8cd1a582faf0ccb1f98b6e14dd7feeed860a8accde1e59",
+      "bytes": 1444
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/google-pagina-sheet.tsx",
-      "sha256": "7188ed8fb03d3becf86092708e3330ab2c43a5158d35e9928b0338b606f2b79c",
-      "bytes": 9223
+      "sha256": "7033c167b68c72b8ed99fc1c12460d3df4d6a6a1c83bb9a96aff716a4f098c61",
+      "bytes": 10007
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/google-paginas.tsx",
-      "sha256": "c9a9e55d30d764a492803f1cc2531b6ced0f7cc3b400621e48b7193bfa9e9df6",
-      "bytes": 5627
+      "sha256": "ed8d95c3a820122d5a529235ebb670c1e0bcadaf0189a48337b7e4eab4983511",
+      "bytes": 8873
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/google-painel.tsx",
-      "sha256": "be966615427d8246f437c231f3c1a585b07971a00fcc042a825396989e564e37",
-      "bytes": 8197
+      "sha256": "0f1de83cf3bec9bd3d2d232abaa1af6ae60cd3f999c72376da5fffc50ffe79e0",
+      "bytes": 11318
+    },
+    {
+      "caminho": "apps/web/src/modulos/pesquisa/components/google-selo-ruido.tsx",
+      "sha256": "2adcd458d3617b93de9156aae9f54132da80bdcf6c9201673fed24232cf397dc",
+      "bytes": 462
+    },
+    {
+      "caminho": "apps/web/src/modulos/pesquisa/components/google-selos.tsx",
+      "sha256": "ce6065804d927892fc5d613de39ee94108e565046cc709ec2baf30bd1d9650a0",
+      "bytes": 1607
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/google-sintese.tsx",
       "sha256": "c7279f372ff186bb34cf9780431d474163654c01bf882b5e03c2de372b17668e",
       "bytes": 9713
+    },
+    {
+      "caminho": "apps/web/src/modulos/pesquisa/components/google-varrer.tsx",
+      "sha256": "741f3dd10660ea3ff2e0f085089147e5e2c35d9f439cd07d03223ab0fb42c709",
+      "bytes": 3274
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/mix-panel.tsx",
@@ -609,18 +639,18 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/en.ts",
-      "sha256": "263f2e0849e03238da2c11c49859e84bdeccc0b4758d495cd7e984d842c20069",
-      "bytes": 60238
+      "sha256": "73e0b4368026ae94ceaa1021a625a766924eb06d7a245d946a2593e46df0c130",
+      "bytes": 64046
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/es.ts",
-      "sha256": "44712f64819fc818344a05768ab03d26e144de21e7cd93f0709007adab97557e",
-      "bytes": 63379
+      "sha256": "7e8ce72dc45883c237290f54e4ad92598e66cf28cce2ecc91e4945176936a1da",
+      "bytes": 67387
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/pt.ts",
-      "sha256": "df3e717f43d1b986bcc9edb755d407be142142724a58a1a099d29f1688832800",
-      "bytes": 61684
+      "sha256": "81ee54a16e6c396876446cf349b28055033903f731a5034f43dbc45b0b193b9f",
+      "bytes": 65538
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/index.tsx",
@@ -639,8 +669,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/api-google.ts",
-      "sha256": "ce18700d7e8f39e97912e99f67b66f67560a0470f59e92907fc854357bfbc7f0",
-      "bytes": 1832
+      "sha256": "5841137d325f3320382916150df69d06f401713eb0a32a4683caf19c50cf87df",
+      "bytes": 2359
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/api.ts",
@@ -668,14 +698,24 @@
       "bytes": 692
     },
     {
+      "caminho": "apps/web/src/modulos/pesquisa/lib/google-varredura.test.ts",
+      "sha256": "3f27c079a3f4570176ba548a3f97ca0134011bdd968c8793e65dd511b7fc3208",
+      "bytes": 10944
+    },
+    {
+      "caminho": "apps/web/src/modulos/pesquisa/lib/google-varredura.ts",
+      "sha256": "35e99709f317bed3222505c052cbb8de293025f72a86e033197bb0c90cb11719",
+      "bytes": 5710
+    },
+    {
       "caminho": "apps/web/src/modulos/pesquisa/lib/google.ts",
-      "sha256": "bdaffa6b21e5b849dcd727976a72bf059f9e045ac2ebb5a32c1f87f35f40e774",
-      "bytes": 5322
+      "sha256": "a416e6e599df2157dd7f9cc0751f9d1feb829a516b8a3c618839227e6bc71feb",
+      "bytes": 7015
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/queries.ts",
-      "sha256": "60f74a585cabf2d679ec4736b51a6c9ea377d195349258b245d0a9e4f152c9b8",
-      "bytes": 5559
+      "sha256": "03b6d8b45de70f1b4107a745230196f2a66bddb8143cfa524dffcaf84d8e9768",
+      "bytes": 7478
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/redes.test.ts",
@@ -714,13 +754,13 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/concorrentes/google-busca.tsx",
-      "sha256": "65c3b332b06fac57a78a9a5059f72a76367eea05e75c4bc722f7fd698702dd55",
-      "bytes": 10172
+      "sha256": "471ba5333478923ca845538813bc56fe1fd6aa12ec3666bacea9e8cef8d17d7a",
+      "bytes": 10307
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/concorrentes/google.tsx",
-      "sha256": "40b574a93e8c45eb97fa81136c76919dede0e7bdc35df893c67a6d4b564e2b08",
-      "bytes": 11120
+      "sha256": "019be0ab06f4c4458c7ebb78cf250409934cbd90a95169b4ad77df20f59d7fcc",
+      "bytes": 11972
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/concorrentes/index.tsx",
@@ -754,22 +794,22 @@
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALAR.es.md",
-      "sha256": "3d3fea28d95fc18f4083e407670289b938f4f2bf6d2bf11831d4ac2a380e13d0",
-      "bytes": 15838
+      "sha256": "797f31cbd71e829561c6475d79868464bf2eecd823302e4fd835ae3f66a1e384",
+      "bytes": 16369
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALAR.md",
-      "sha256": "906f35f1b071b9590e1253ad448bf4e7ff468de8de6f61a267229bbdf52c1cf9",
-      "bytes": 15528
+      "sha256": "bdf39d26553aba6c7a9f198555c37d1cb2bb54d2526cb88b8c85bb045bbbff6a",
+      "bytes": 16059
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALL.md",
-      "sha256": "7719e6b7b5c40ef22aac14637df7819fef3e6807ef78ddc887be5eae3da01a6c",
-      "bytes": 15348
+      "sha256": "f8554f4d209ef9d43952c4b0b051f64927b796010c94e09f374adc9a83c05446",
+      "bytes": 15879
     },
     {
       "caminho": "modulos/pesquisa.json",
-      "sha256": "a3848d88219ab3e883eb4591bbf2e93a68805e755122a42555560a542d348e7b",
+      "sha256": "b8c696ef410cb29c4118745f8456df65e0f6e9fcf91a26699732dda91b7009e5",
       "bytes": 1778
     }
   ]

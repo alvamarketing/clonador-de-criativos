@@ -8,6 +8,7 @@ import { enfileirar, ErroTemporario, type Tarefa } from "../../../queue"
 import { obterSegredo } from "../../../segredos"
 import {
   PAGINAS_ESCOLHIDAS_PADRAO,
+  consultaParaOGoogle,
   ehRedeSocial,
   escolhaInicial,
   estimarBuscaGoogle,
@@ -62,7 +63,7 @@ async function executarBusca(tarefa: Tarefa, carga: Carga) {
   if (!runId) {
     await conferirOrcamento(estimativa.totalUsd)
     const execucao = await iniciarBuscaGoogle({
-      termo: busca.termo,
+      termo: consultaParaOGoogle(busca.termo, busca.pais, busca.tiraRuido),
       pais: busca.pais as PaisBusca,
       paginas: paginasDeResultados(busca.resultados),
       comAnuncios: busca.comAnuncios,

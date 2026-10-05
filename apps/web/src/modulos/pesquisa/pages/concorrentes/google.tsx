@@ -33,6 +33,8 @@ export function ConcorrentesGooglePage() {
   const [pais, setPais] = useState(PAIS_PADRAO[idiomaAtual()] ?? "br")
   const [resultados, setResultados] = useState("30")
   const [comAnuncios, setComAnuncios] = useState(true)
+  // Só vale no Brasil (os sufixos .gov.br, .edu.br e .jus.br são de lá); já vem ligado, como o servidor também faria.
+  const [tiraRuido, setTiraRuido] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const navegar = useNavigate()
   const cliente = useQueryClient()
@@ -50,7 +52,7 @@ export function ConcorrentesGooglePage() {
   useTentarDeNovoSeForaDoAr(estimativa.error, estimativa.refetch)
 
   const criar = useMutation({
-    mutationFn: () => apiGoogle.criarBusca({ termo: termo.trim(), pais, resultados: Number(resultados), comAnuncios }),
+    mutationFn: () => apiGoogle.criarBusca({ termo: termo.trim(), pais, resultados: Number(resultados), comAnuncios, tiraRuido: pais === "br" && tiraRuido }),
     onSuccess: (r) => {
       void cliente.invalidateQueries({ queryKey: ["buscas-google"] })
       navegar(`/concorrentes/google/${r.id}`)
@@ -146,6 +148,22 @@ export function ConcorrentesGooglePage() {
               <span className="block text-xs text-muted-foreground">{t("pesquisa.google.incluirAnunciosDica")}</span>
             </span>
           </label>
+
+          {pais === "br" && (
+            <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={tiraRuido}
+                onChange={(ev) => setTiraRuido(ev.target.checked)}
+                disabled={criar.isPending}
+                className="mt-0.5 size-4 accent-[var(--brand)]"
+              />
+              <span>
+                {t("pesquisa.google.tiraRuido.campo")}
+                <span className="block text-xs text-muted-foreground">{t("pesquisa.google.tiraRuido.dica")}</span>
+              </span>
+            </label>
+          )}
 
           <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0 text-brand-soft" />

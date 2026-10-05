@@ -175,6 +175,23 @@ function Conteudo({ p }: { p: PaginaDaBusca }) {
         </>
       )}
 
+      {(p.precos.length > 0 || p.sinalDeCompra) && (
+        <Secao titulo={t("pesquisa.google.pagina.varredura")}>
+          {p.precos.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5">
+              {p.precos.map((x, i) => (
+                <li key={`${x.texto}-${i}`} className="rounded-full border px-2.5 py-1 text-xs">
+                  {x.texto}
+                  <span className="text-muted-foreground"> · {t(`pesquisa.google.precoTipo.${x.tipo}`)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {p.sinalDeCompra && <p className="text-sm">{t("pesquisa.google.pagina.sinalDeCompra")}</p>}
+          <p className="text-xs text-muted-foreground">{t("pesquisa.google.pagina.varreduraNota")}</p>
+        </Secao>
+      )}
+
       {temLinks && (
         <Secao titulo={t("pesquisa.google.pagina.enderecos")}>
           <ul className="space-y-1 text-sm">

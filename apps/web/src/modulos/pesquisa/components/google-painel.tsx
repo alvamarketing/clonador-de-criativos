@@ -1,4 +1,4 @@
-import { Fragment } from "react"
+import { Fragment, useEffect } from "react"
 import { Link } from "react-router"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, BookOpen, CircleCheck, KeyRound, LoaderCircle, Sparkles } from "lucide-react"
@@ -6,20 +6,22 @@ import { Aviso } from "@/components/aviso"
 import { CustoCompacto } from "@/components/custo-compacto"
 import { Trans } from "@/components/trans"
 import { Button } from "@/components/ui/button"
-import { Progress } from "@/components/ui/progress"
 import { fmtUsd } from "@/lib/analise"
 import { t } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
 import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
-import { PAGINAS_POR_LEITURA_MAX, type BuscaDetalhe } from "@/modulos/pesquisa/lib/google"
+import { PAGINAS_POR_LEITURA_MAX, estaVarrendo, podeMarcarParaLer, type BuscaDetalhe } from "@/modulos/pesquisa/lib/google"
+import { mostrarBotaoDeVarrer, paginasParaVarrer, podeOferecerVarredura } from "@/modulos/pesquisa/lib/google-varredura"
+import { useAoTerminarVarredura, useEstimativaVarredura, useVarrerPaginas } from "@/modulos/pesquisa/lib/queries"
+import { BlocoVarrer } from "./google-varrer"
 
 export type AbaDaBusca = "resultado" | "paginas" | "anuncios"
 
-/** Páginas marcadas que ainda podem ser lidas (as já lidas ou em leitura ficam fora). */
-export const marcadasParaLer = (d: BuscaDetalhe) =>
-  d.paginas.filter((p) => p.escolhida && (p.statusLeitura === "nao_lida" || p.statusLeitura === "falhou"))
+/** Páginas marcadas que ainda podem ser lidas a fundo (as já lidas ou em andamento ficam fora; as varridas entram). */
+export const marcadasParaLer = (d: BuscaDetalhe) => d.paginas.filter((p) => p.escolhida && podeMarcarParaLer(p))
 
 /**
- * A faixa de ação da busca, sempre no topo: diz em que pé a busca está e qual é o próximo passo, e tem o botão de ler.
+ * A faixa de ação da busca, sempre no topo: diz em que pé a busca está e qual é o próximo passo, e tem os botões de varrer e de ler.
  * Fica visível em qualquer aba, para a pessoa nunca ter de rolar a página atrás do que fazer.
  */
 export function GooglePainel({ detalhe, aba, aoMudarAba }: { detalhe: BuscaDetalhe; aba: AbaDaBusca; aoMudarAba: (a: AbaDaBusca) => void }) {
@@ -28,7 +30,8 @@ export function GooglePainel({ detalhe, aba, aoMudarAba }: { detalhe: BuscaDetal
   const p = detalhe.progresso
   const marcadas = marcadasParaLer(detalhe)
   const emLeitura = p.lendo > 0
-  const idle = !emLeitura && !p.gerandoSintese
+  const varrendo = detalhe.paginas.filter(estaVarrendo).length
+  const idle = !emLeitura && !p.gerandoSintese && varrendo === 0
 
   const estimativa = useQuery({
     queryKey: ["estimativa-leitura", id],
@@ -46,6 +49,17 @@ export function GooglePainel({ detalhe, aba, aoMudarAba }: { detalhe: BuscaDetal
     },
   })
 
+  // Quando a leitura aparece na lista, o pedido aceito já cumpriu o papel: sem isto, a mensagem "comecei a ler" voltaria na próxima marcação.
+  const { reset: zerarLer } = ler
+  useEffect(() => {
+    if (emLeitura) zerarLer()
+  }, [emLeitura, zerarLer])
+
+  const varrer = useVarrerPaginas(id)
+  const estimativaVarredura = useEstimativaVarredura(id, podeOferecerVarredura(detalhe))
+  useAoTerminarVarredura(id, varrendo)
+  const mostrarVarredura = mostrarBotaoDeVarrer(detalhe, estimativaVarredura.data)
+
   const e = estimativa.data
   const chavesFaltando = e ? [...(e.chaves.apify ? [] : ["Apify"]), ...(e.chaves.openrouter ? [] : ["OpenRouter"])] : []
   const estouraDia = e ? e.hojeUsd + e.totalUsd > e.orcamentoUsdDia : false
@@ -53,18 +67,37 @@ export function GooglePainel({ detalhe, aba, aoMudarAba }: { detalhe: BuscaDetal
   const calculando = estimativa.isPlaceholderData || estimativa.isFetching
   const podeLer = Boolean(e) && !calculando && marcadas.length > 0 && !passaDoMaximo && chavesFaltando.length === 0 && !estouraDia && !ler.isPending
 
-  const feitas = p.lidas + p.falhas
-  const total = p.lendo + feitas
+  // Com páginas por varrer e nenhuma varrida ainda, varrer é o próximo passo: ler a fundo continua à mão, mas sem o destaque.
+  const jaVarreu = detalhe.paginas.some((x) => x.statusLeitura === "varrida")
 
   let corpo
-  if (emLeitura) {
+  if (varrendo > 0) {
+    // A varredura é uma execução só e o servidor grava as páginas no fim: não há "N de M" verdadeiro, só quantas ainda faltam.
     corpo = (
       <div className="space-y-2">
         <p className="flex items-center gap-2 font-medium">
           <LoaderCircle className="size-4 animate-spin text-brand-soft" aria-hidden />
-          {t("pesquisa.google.painel.lendo", { feitas, total })}
+          {t("pesquisa.google.painel.varrendo", { count: varrendo })}
         </p>
-        <Progress value={total > 0 ? (feitas / total) * 100 : 0} aria-label={t("pesquisa.google.painel.andamento")} className="h-1.5" />
+        <p className="text-xs text-muted-foreground">{t("pesquisa.google.painel.varrendoNota")}</p>
+      </div>
+    )
+  } else if (varrer.isPending) {
+    // O pedido saiu e a lista ainda não mostra as páginas varrendo: avisa na hora, para ninguém achar que o clique não pegou.
+    corpo = (
+      <p className="flex items-center gap-2 font-medium">
+        <LoaderCircle className="size-4 animate-spin text-brand-soft" aria-hidden />
+        {t("pesquisa.google.painel.comecouVarredura")}
+      </p>
+    )
+  } else if (emLeitura) {
+    // Só o que falta: "p.lidas" e "p.falhas" juntam tudo o que já foi lido ou falhou na busca (inclusive a varredura e lotes antigos), então "N de M" seria uma razão errada.
+    corpo = (
+      <div className="space-y-2">
+        <p className="flex items-center gap-2 font-medium">
+          <LoaderCircle className="size-4 animate-spin text-brand-soft" aria-hidden />
+          {t("pesquisa.google.painel.lendo", { count: p.lendo })}
+        </p>
         <p className="text-xs text-muted-foreground">{t("pesquisa.google.painel.lendoNota")}</p>
       </div>
     )
@@ -106,7 +139,7 @@ export function GooglePainel({ detalhe, aba, aoMudarAba }: { detalhe: BuscaDetal
               <p className="text-xs text-muted-foreground">{t("pesquisa.comum.calculandoCusto")}</p>
             )}
           </div>
-          <Button type="button" disabled={!podeLer} onClick={() => ler.mutate()} className="gap-2">
+          <Button type="button" variant={mostrarVarredura && !jaVarreu ? "outline" : "default"} disabled={!podeLer} onClick={() => ler.mutate()} className="gap-2">
             {ler.isPending ? <LoaderCircle className="size-4 animate-spin" /> : <BookOpen className="size-4" />}
             {t("pesquisa.google.painel.ler", { count: marcadas.length })}
           </Button>
@@ -173,5 +206,29 @@ export function GooglePainel({ detalhe, aba, aoMudarAba }: { detalhe: BuscaDetal
     )
   }
 
-  return <div className="surface sticky top-2 z-20 space-y-3 p-4 shadow-sm backdrop-blur-sm sm:p-5">{corpo}</div>
+  // Com algo por varrer, a varredura vem primeiro (é a mira); o que a faixa já mostrava fica logo abaixo.
+  const lerPedido = ler.isPending || (ler.isSuccess && marcadas.length > 0)
+  const comVarredura = mostrarVarredura && idle && !varrer.isPending && !lerPedido
+  if (comVarredura) {
+    corpo = (
+      <div className="space-y-3">
+        <BlocoVarrer
+          quantas={paginasParaVarrer(detalhe.paginas).length}
+          estimativa={estimativaVarredura.data}
+          calculando={estimativaVarredura.isPlaceholderData || estimativaVarredura.isFetching}
+          destaque={!jaVarreu}
+          aoVarrer={() => varrer.mutate()}
+        />
+        {varrer.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {varrer.error.message}
+          </p>
+        )}
+        <div className="space-y-3 border-t pt-3">{corpo}</div>
+      </div>
+    )
+  }
+
+  // Com os dois passos a faixa fica alta: no celular ela acompanha a rolagem só quando é curta.
+  return <div className={cn("surface top-2 z-20 space-y-3 p-4 shadow-sm backdrop-blur-sm sm:sticky sm:p-5", !comVarredura && "sticky")}>{corpo}</div>
 }

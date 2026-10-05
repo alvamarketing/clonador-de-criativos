@@ -13,7 +13,8 @@ export type TipoDePagina =
   | "rede_social"
   | "fora_do_assunto"
 
-export type StatusLeituraPagina = "nao_lida" | "na_fila" | "lendo" | "lida" | "falhou"
+/** `varrendo` e `varrida` são da varredura barata (sem IA); `na_fila`, `lendo` e `lida`, da leitura funda. */
+export type StatusLeituraPagina = "nao_lida" | "varrendo" | "varrida" | "na_fila" | "lendo" | "lida" | "falhou"
 export type StatusBusca = "buscando" | "buscado" | "falhou"
 export type StatusSintese = "nenhuma" | "gerando" | "pronta" | "falhou"
 export type Confianca = "alta" | "media" | "baixa"
@@ -50,11 +51,16 @@ export interface EstimativaLeitura {
   chaves: Record<Provedor, boolean>
 }
 
+/** O custo da varredura tem a forma da estimativa de leitura, sem as linhas de IA (a varredura só abre as páginas). */
+export type EstimativaVarredura = Pick<EstimativaLeitura, "paginas" | "coletaUsd" | "totalUsd" | "hojeUsd" | "orcamentoUsdDia" | "chaves">
+
 export interface NovaBusca {
   termo: string
   pais: string
   resultados: number
   comAnuncios: boolean
+  /** Tira sites .gov.br, .edu.br e .jus.br dos resultados. Só vale no Brasil; sem ele, o servidor liga no Brasil e desliga nos outros países. */
+  tiraRuido?: boolean
 }
 
 export interface BuscaResumo extends ComEtiquetas {
@@ -67,11 +73,13 @@ export interface BuscaResumo extends ComEtiquetas {
   sinteseStatus: StatusSintese
   estimativaUsd: number | null
   marcaNome: string | null
+  tiraRuido: boolean
   criadoEm: string
   paginas: number
   escolhidas: number
   lidas: number
   lendo: number
+  varrendo: number
 }
 
 export interface DescricaoPagina {
@@ -95,6 +103,13 @@ export interface LinksDaPagina {
   checkout?: { plataforma: string; url: string }[]
 }
 
+/** Um preço em reais achado no texto da página, por regra e sem IA. `valorCentavos` fica vazio quando o texto não traz valor ("à vista"). */
+export interface PrecoDaPagina {
+  texto: string
+  valorCentavos: number | null
+  tipo: "preco" | "parcela" | "avista"
+}
+
 export interface PaginaDaBusca {
   id: string
   posicao: number
@@ -108,6 +123,12 @@ export interface PaginaDaBusca {
   statusLeitura: StatusLeituraPagina
   erro: string | null
   links: LinksDaPagina
+  precos: PrecoDaPagina[]
+  /** O texto tem chamada de compra ("comprar", "garanta", "matricule-se"...). */
+  sinalDeCompra: boolean
+  varridaEm: string | null
+  /** O texto da página já está guardado (a varredura ou a leitura abriu). Página que falhou na descrição e tem o texto não precisa ser varrida de novo. */
+  temTexto: boolean
   leitura: DescricaoPagina | null
   rotulos: string[]
   anunciosNoApp: { total: number; ativos: number }
@@ -158,6 +179,7 @@ export interface BuscaDetalhe {
     resultados: number
     comAnuncios: boolean
     marcaNome: string | null
+    tiraRuido: boolean
     status: StatusBusca
     erro: string | null
     estimativaUsd: number | null
@@ -173,10 +195,16 @@ export interface BuscaDetalhe {
   chaves: { jev: boolean }
 }
 
-/** A busca está andando: busca no Google, classificação, leitura de páginas ou síntese. */
-export function buscaEmAndamento(d: Pick<BuscaDetalhe, "progresso">): boolean {
+export const estaVarrendo = (p: Pick<PaginaDaBusca, "statusLeitura">) => p.statusLeitura === "varrendo"
+
+/** Páginas que a leitura funda ainda pode pegar: as que ninguém leu, as já varridas e as que falharam. */
+export const podeMarcarParaLer = (p: Pick<PaginaDaBusca, "statusLeitura">) =>
+  p.statusLeitura === "nao_lida" || p.statusLeitura === "varrida" || p.statusLeitura === "falhou"
+
+/** A busca está andando: busca no Google, classificação, varredura ou leitura de páginas, ou síntese. */
+export function buscaEmAndamento(d: Pick<BuscaDetalhe, "progresso" | "paginas">): boolean {
   const p = d.progresso
-  return p.buscando || p.classificando || p.lendo > 0 || p.gerandoSintese
+  return p.buscando || p.classificando || p.lendo > 0 || p.gerandoSintese || d.paginas.some(estaVarrendo)
 }
 
 /** O endereço vem de terceiros: só http e https viram link. */

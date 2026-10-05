@@ -15,6 +15,7 @@ export const TETO_MINIMO_DA_BUSCA_USD = 0.5
 /**
  * Começa a busca no Google. O Apify cobra por página de resultados e para sozinho ao chegar em `tetoUsd`.
  * Os anúncios pagos são um extra cobrado à parte, por isso só entram quando a pessoa marca.
+ * `termo` é a consulta como vai ao Google, já com os `-site:` quando for o caso (`consultaParaOGoogle`), e não o que a pessoa digitou.
  */
 export async function iniciarBuscaGoogle(opcoes: { termo: string; pais: PaisBusca; paginas: number; comAnuncios: boolean; tetoUsd: number }) {
   const teto = Math.max(TETO_MINIMO_DA_BUSCA_USD, opcoes.tetoUsd)

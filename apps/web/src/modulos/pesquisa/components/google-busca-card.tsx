@@ -10,6 +10,7 @@ import { localeAtual, t } from "@/lib/i18n"
 import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
 import { nomeDoPais, type BuscaResumo } from "@/modulos/pesquisa/lib/google"
 import { EtiquetaSelos } from "./etiqueta-selo"
+import { SeloTiraRuido } from "./google-selo-ruido"
 import { itemLista } from "./perfil-card"
 
 function Selo({ busca }: { busca: BuscaResumo }) {
@@ -25,6 +26,13 @@ function Selo({ busca }: { busca: BuscaResumo }) {
       <Badge variant="destructive">
         <AlertTriangle />
         {t("pesquisa.google.estado.falhou")}
+      </Badge>
+    )
+  if (busca.varrendo > 0)
+    return (
+      <Badge variant="outline" className="gap-1.5 text-brand-soft">
+        <LoaderCircle className="animate-spin" />
+        {t("pesquisa.google.estado.varrendo")}
       </Badge>
     )
   if (busca.lendo > 0)
@@ -99,6 +107,7 @@ export function GoogleBuscaCard({ busca, aoEscolherEtiqueta }: { busca: BuscaRes
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Selo busca={busca} />
+        {busca.tiraRuido && <SeloTiraRuido />}
         {busca.status === "buscado" && (
           <p className="text-xs text-muted-foreground tabular-nums">
             <b className="font-semibold text-foreground">{t("pesquisa.google.card.paginas", { count: busca.paginas })}</b> ·{" "}

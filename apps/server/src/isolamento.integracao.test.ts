@@ -267,6 +267,73 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
     })
   })
 
+  describe("varredura das páginas do Google", () => {
+    const BUSCA_DO_B = "bbbbbbbb-0000-4000-8000-0000000000b1"
+    const PAGINA_DO_B = "bbbbbbbb-0000-4000-8000-0000000000b2"
+    const paginaDoA = async () => (await db.execute(sql`select status_leitura, escolhida, varrida_em, texto, precos, sinal_de_compra from paginas_google where id = ${DO_A.pagina}`)) as unknown as Record<string, unknown>[]
+    const buscaDoA = async () => (await db.execute(sql`select status, tira_ruido, termo from buscas_google where id = ${DO_A.busca}`)) as unknown as Record<string, unknown>[]
+    const tarefasDeVarredura = async () => (await db.execute(sql`select espaco_id, carga from tarefas where tipo = 'varrer_paginas_google'`)) as unknown as { espaco_id: string; carga: { paginaIds: string[] } }[]
+
+    it("a estimativa da varredura, a varredura e a repetição de uma busca do A, vistas do B, respondem 404; nada é enfileirado e o A não muda", async () => {
+      const antes = JSON.stringify([await paginaDoA(), await buscaDoA()])
+      const contagensAntes = await contagens()
+      const chamadas: [string, string, unknown?][] = [
+        ["GET", "estimativa-varredura"],
+        ["POST", "varrer", {}],
+        ["POST", "varrer", { paginaIds: [DO_A.pagina] }],
+        ["POST", "repetir"],
+      ]
+      for (const [metodo, final, corpo] of chamadas) {
+        const r = await comoB(`/buscas-google/${DO_A.busca}/${final}`, { method: metodo, body: corpo === undefined ? undefined : JSON.stringify(corpo) })
+        expect(r.status, `${metodo} ${final}`).toBe(404)
+      }
+      expect(await tarefasDeVarredura()).toEqual([])
+      expect(JSON.stringify([await paginaDoA(), await buscaDoA()])).toBe(antes)
+      expect(await contagens()).toEqual(contagensAntes)
+    })
+
+    it("o B não varre página do A: o id do A num pedido sobre uma busca do B é ignorado, e cada projeto estima só as próprias páginas", async () => {
+      await db.execute(sql`insert into buscas_google (id, espaco_id, termo, pais, idioma, resultados, status) values (${BUSCA_DO_B}, ${B}, 'busca do B', 'br', 'pt', 10, 'buscado')`)
+      await db.execute(sql`insert into paginas_google (id, busca_id, posicao, url, dominio) values (${PAGINA_DO_B}, ${BUSCA_DO_B}, 1, 'https://pagina-do-b.com/', 'pagina-do-b.com')`)
+      try {
+        const antes = JSON.stringify(await paginaDoA())
+        // a página do A não pertence à busca do B: não há nada a varrer
+        const ignorado = await comoB(`/buscas-google/${BUSCA_DO_B}/varrer`, { method: "POST", body: JSON.stringify({ paginaIds: [DO_A.pagina] }) })
+        expect(ignorado.status).toBe(400)
+        expect(JSON.stringify(await paginaDoA())).toBe(antes)
+
+        // cada um estima só as páginas das próprias buscas
+        expect(await json(await comoB(`/buscas-google/${BUSCA_DO_B}/estimativa-varredura`))).toMatchObject({ paginas: 1 })
+        expect(await json(await comoA(`/buscas-google/${DO_A.busca}/estimativa-varredura`))).toMatchObject({ paginas: 1 })
+
+        // a varredura do B pega a página do B, e só ela, numa tarefa do projeto B
+        const varrida = await comoB(`/buscas-google/${BUSCA_DO_B}/varrer`, { method: "POST", body: JSON.stringify({}) })
+        expect(varrida.status).toBe(202)
+        expect(await json(varrida)).toMatchObject({ paginas: 1 })
+        expect(await tarefasDeVarredura()).toEqual([{ espaco_id: B, carga: expect.objectContaining({ paginaIds: [PAGINA_DO_B] }) }])
+        expect(JSON.stringify(await paginaDoA())).toBe(antes)
+      } finally {
+        await db.execute(sql`delete from tarefas where tipo = 'varrer_paginas_google'`)
+        await db.execute(sql`delete from buscas_google where id = ${BUSCA_DO_B}`)
+      }
+    })
+
+    it("a busca do B criada com a mesma palavra do A tem o próprio tira_ruido, e a do A não muda", async () => {
+      const criada = await comoB("/buscas-google", { method: "POST", body: JSON.stringify({ termo: "busca secreta do A", pais: "br", resultados: 10, tiraRuido: false }) })
+      expect(criada.status).toBe(202)
+      const { id: idDoB } = await json<{ id: string }>(criada)
+      try {
+        const lista = await json<{ id: string; tiraRuido: boolean }[]>(await comoB("/buscas-google"))
+        expect(lista.find((b) => b.id === idDoB)).toMatchObject({ tiraRuido: false })
+        expect(lista.map((b) => b.id)).not.toContain(DO_A.busca)
+        expect(await buscaDoA()).toEqual([{ status: "buscado", tira_ruido: false, termo: "busca secreta do A" }])
+      } finally {
+        await db.execute(sql`delete from tarefas where espaco_id = ${B}`)
+        await db.execute(sql`delete from buscas_google where id = ${idDoB}`)
+      }
+    })
+  })
+
   describe("referências entre projetos", () => {
     it("um pedido ou uma busca do B não aceita marca do A", async (ctx) => {
       if (!temCriacao) return ctx.skip()

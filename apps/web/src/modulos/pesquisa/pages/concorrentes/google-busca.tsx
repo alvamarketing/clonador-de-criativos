@@ -14,6 +14,7 @@ import { useTentarDeNovoSeForaDoAr } from "@/modulos/pesquisa/components/anuncio
 import { GooglePaginaSheet } from "@/modulos/pesquisa/components/google-pagina-sheet"
 import { GooglePaginas } from "@/modulos/pesquisa/components/google-paginas"
 import { GooglePainel, type AbaDaBusca } from "@/modulos/pesquisa/components/google-painel"
+import { SeloTiraRuido } from "@/modulos/pesquisa/components/google-selo-ruido"
 import { GooglePadroes, GoogleSintese } from "@/modulos/pesquisa/components/google-sintese"
 import { PedidoErro } from "@/modulos/pesquisa/components/pedido-estado"
 import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
@@ -207,7 +208,7 @@ export function BuscaGooglePage() {
   return (
     <div className="space-y-6">
       {voltar}
-      <PageHeader eyebrow={t("pesquisa.google.eyebrow")} titulo={busca.termo} descricao={meta} />
+      <PageHeader eyebrow={t("pesquisa.google.eyebrow")} titulo={busca.termo} descricao={meta} acao={busca.tiraRuido ? <SeloTiraRuido /> : undefined} />
 
       {busca.status === "buscando" && <Aviso icone={<LoaderCircle className="size-4 animate-spin" />}>{t("pesquisa.google.buscandoAgora")}</Aviso>}
       {busca.status === "falhou" && <BuscaFalhou id={busca.id} motivo={busca.erro ?? t("pesquisa.google.estado.falhouTexto")} />}

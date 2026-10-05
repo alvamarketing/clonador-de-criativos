@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useEffect, useRef } from "react"
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { idiomaAtual } from "@/lib/i18n"
 import { apiEtiquetas, type AjusteDeEtiqueta } from "./api-etiquetas"
 import { apiGoogle } from "./api-google"
@@ -60,7 +61,7 @@ export function useBuscasGoogle(etiqueta?: string) {
     queryKey: chaveComEtiqueta(["buscas-google"], etiqueta),
     queryFn: () => apiGoogle.listarBuscas(etiqueta),
     refetchInterval: (q) =>
-      q.state.data?.some((b) => b.status === "buscando" || b.lendo > 0 || b.sinteseStatus === "gerando") ? 4000 : false,
+      q.state.data?.some((b) => b.status === "buscando" || b.lendo > 0 || b.varrendo > 0 || b.sinteseStatus === "gerando") ? 4000 : false,
   })
 }
 
@@ -72,6 +73,49 @@ export function useBuscaGoogle(id: string | undefined) {
     enabled: Boolean(id),
     refetchInterval: (q) => (q.state.data && buscaEmAndamento(q.state.data) ? 4000 : false),
   })
+}
+
+/**
+ * O custo de varrer as páginas que ainda não foram abertas. `habilitada` fica falsa quando não há o que varrer, para não consultar à toa.
+ * Mantém o valor anterior enquanto o novo chega: a faixa de ação não pisca.
+ */
+export function useEstimativaVarredura(id: string, habilitada: boolean) {
+  return useQuery({
+    queryKey: ["estimativa-varredura", id],
+    queryFn: () => apiGoogle.estimarVarredura(id),
+    enabled: habilitada,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+}
+
+/** O que a varredura muda: o estado das páginas, a lista de buscas e os dois custos (a leitura funda deixa de cobrar a coleta das páginas varridas). */
+function atualizarTelasDaBusca(cliente: QueryClient, id: string) {
+  return Promise.all(
+    [["busca-google", id], ["buscas-google"], ["estimativa-varredura", id], ["estimativa-leitura", id]].map((queryKey) => cliente.invalidateQueries({ queryKey }))
+  )
+}
+
+/**
+ * Manda varrer as páginas. Fica "pendente" até a tela já ter o novo estado das páginas (varrendo), então o botão não volta
+ * a aparecer entre o clique e a lista atualizada, e ninguém paga duas vezes por um clique repetido.
+ */
+export function useVarrerPaginas(id: string) {
+  const cliente = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiGoogle.varrerPaginas(id),
+    onSuccess: () => atualizarTelasDaBusca(cliente, id),
+  })
+}
+
+/** Quando a última página deixa de estar "varrendo", refaz os custos e a lista de buscas: o que a varredura pagou já não entra na leitura funda. */
+export function useAoTerminarVarredura(id: string, varrendo: number) {
+  const cliente = useQueryClient()
+  const antes = useRef(0)
+  useEffect(() => {
+    if (antes.current > 0 && varrendo === 0) void atualizarTelasDaBusca(cliente, id)
+    antes.current = varrendo
+  }, [cliente, id, varrendo])
 }
 
 /**

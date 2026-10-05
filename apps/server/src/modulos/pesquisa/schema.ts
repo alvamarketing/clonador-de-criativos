@@ -19,6 +19,7 @@ import type {
   AnuncioPagoGoogle,
   DescricaoPagina,
   LinksDaPagina,
+  PrecoDaPagina,
   SinteseGoogle,
   StatusBuscaGoogle,
   StatusLeituraPagina,
@@ -246,6 +247,8 @@ export const buscasGoogle = pgTable(
     /** Quantos resultados orgânicos foram pedidos (a busca vem de 10 em 10). */
     resultados: integer("resultados").notNull(),
     comAnuncios: boolean("com_anuncios").notNull().default(true),
+    /** Mandou `-site:gov.br -site:edu.br -site:jus.br` junto ao Google. O `termo` guardado continua o digitado. */
+    tiraRuido: boolean("tira_ruido").notNull().default(false),
     /** Para qual marca é a busca. Sem chave estrangeira de propósito: a marca é do módulo Criação. */
     marcaId: uuid("marca_id"),
     status: text("status").$type<StatusBuscaGoogle>().notNull().default("buscando"),
@@ -282,6 +285,11 @@ export const paginasGoogle = pgTable(
     /** Texto da página, cortado em um tamanho que cabe no modelo. */
     texto: text("texto"),
     links: jsonb("links").$type<LinksDaPagina>().notNull().default(sql`'{}'::jsonb`),
+    /** Preços e sinal de compra lidos do texto por código, na varredura ou na leitura funda. */
+    precos: jsonb("precos").$type<PrecoDaPagina[]>().notNull().default(sql`'[]'::jsonb`),
+    sinalDeCompra: boolean("sinal_de_compra").notNull().default(false),
+    /** Quando a varredura barata abriu a página. Só ela grava; a leitura funda nunca preenche. */
+    varridaEm: timestamp("varrida_em", { withTimezone: true }),
     leitura: jsonb("leitura").$type<DescricaoPagina>(),
     classificacao: jsonb("classificacao").$type<Record<string, unknown>>(),
     rotulos: jsonb("rotulos").$type<string[]>().notNull().default(sql`'[]'::jsonb`),

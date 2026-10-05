@@ -2,6 +2,8 @@ import {
   TIPOS_QUE_VENDEM,
   type AnuncioPagoGoogle,
   type LinksDaPagina,
+  type PrecoDaPagina,
+  type StatusLeituraPagina,
   type TipoDePagina,
 } from "./google-tipos"
 
@@ -72,11 +74,20 @@ export function estimarBuscaGoogle(resultados: number, comAnuncios: boolean) {
   return { paginasSerp, buscaUsd, anunciosUsd, totalUsd: arredonda(buscaUsd + anunciosUsd) }
 }
 
-export function estimarLeituraDePaginas(paginas: number, comSintese = true) {
-  const coletaUsd = arredonda(paginas * USD.leituraDePagina)
+/**
+ * `jaAbertas` são as páginas que a varredura já abriu: a leitura funda usa o texto guardado e não cobra a coleta delas.
+ */
+export function estimarLeituraDePaginas(paginas: number, comSintese = true, jaAbertas = 0) {
+  const coletaUsd = arredonda(Math.max(0, paginas - jaAbertas) * USD.leituraDePagina)
   const leituraUsd = arredonda(paginas * (USD.descricaoDePagina + USD.classificacaoDePagina))
   const sinteseUsd = comSintese && paginas > 0 ? USD.sintese : 0
   return { coletaUsd, leituraUsd, sinteseUsd, totalUsd: arredonda(coletaUsd + leituraUsd + sinteseUsd) }
+}
+
+/** A varredura só paga a coleta: não há modelo nem síntese. */
+export function estimarVarredura(paginas: number) {
+  const coletaUsd = arredonda(paginas * USD.leituraDePagina)
+  return { coletaUsd, totalUsd: coletaUsd }
 }
 
 /** Palavra de busca limpa: sem espaços sobrando e com no máximo 32 palavras (o limite do Google). */
@@ -85,6 +96,25 @@ export function limparTermo(bruto: string): string | null {
   if (termo.length < 2 || termo.length > 200) return null
   if (termo.split(" ").length > 32) return null
   return termo
+}
+
+/** Sufixos de sites que poluem a busca de quem vende curso: governo, faculdade e tribunal. */
+const SITES_DE_RUIDO = ["gov.br", "edu.br", "jus.br"] as const
+
+/**
+ * A consulta de fato ganha os `-site:`? Só com a opção ligada, no Brasil (os sufixos são brasileiros) e se ainda couber nas 32
+ * palavras que o Google aceita. É este valor, e não o que a pessoa pediu, que se guarda em `buscas_google.tira_ruido`.
+ */
+export function aplicaTiraRuido(termo: string, pais: string, tiraRuido: boolean): boolean {
+  return tiraRuido && pais === "br" && termo.split(" ").length + SITES_DE_RUIDO.length <= 32
+}
+
+/**
+ * O que vai ao Google: o termo e, quando `aplicaTiraRuido`, um `-site:` para cada sufixo.
+ * Só a consulta muda: o termo guardado e mostrado em `buscas_google.termo` continua o digitado, e é ele que o Jev recebe.
+ */
+export function consultaParaOGoogle(termo: string, pais: string, tiraRuido: boolean): string {
+  return aplicaTiraRuido(termo, pais, tiraRuido) ? `${termo} ${SITES_DE_RUIDO.map((s) => `-site:${s}`).join(" ")}` : termo
 }
 
 /** Domínio do endereço, sem "www". Nulo se não for http ou https. */
@@ -264,6 +294,135 @@ export function escolhaInicial(paginas: { id: string; posicao: number; tipo: Tip
     .map((p) => p.id)
 }
 
+// ---- varredura barata --------------------------------------------------------------------------------------------------
+
+/** A varredura não abre rede social, página fora do assunto nem marketplace. Tipo em branco entra: ainda ninguém sabe o que é. */
+export const TIPOS_QUE_NAO_SE_VARREM: readonly TipoDePagina[] = ["rede_social", "fora_do_assunto", "marketplace"]
+/** Página que ainda não foi aberta, ou que falhou (chave do Apify sem crédito, rede): a pessoa vê o custo antes e decide tentar de novo. Varrida, lida ou em andamento ficam de fora. */
+export const STATUS_QUE_SE_VARREM: readonly StatusLeituraPagina[] = ["nao_lida", "falhou"]
+
+/**
+ * Ids das páginas que a varredura abre, na ordem em que vieram. `paginaIds` restringe a escolha: id que não esteja entre as
+ * que valem (outro tipo, outro estado, outra busca) é ignorado em silêncio.
+ * Página com o texto já guardado nunca entra, mesmo `falhou` (caiu na descrição, não na coleta): abri-la de novo no Apify seria pagar
+ * outra vez por um texto que já está no banco. O banco confere o mesmo na reserva (`texto is null`).
+ */
+export function paginasAVarrer(paginas: { id: string; tipo: TipoDePagina | null; statusLeitura: StatusLeituraPagina; temTexto: boolean }[], paginaIds?: string[]): string[] {
+  const pedidas = paginaIds ? new Set(paginaIds) : null
+  return paginas
+    .filter((p) => (p.tipo === null || !TIPOS_QUE_NAO_SE_VARREM.includes(p.tipo)) && STATUS_QUE_SE_VARREM.includes(p.statusLeitura) && !p.temTexto && (!pedidas || pedidas.has(p.id)))
+    .map((p) => p.id)
+}
+
+/** Texto da página sem acento e em minúsculas, para casar palavras sem depender de como a página escreveu. */
+const semAcento = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+
+const MAX_PRECOS = 8
+/** Preço fora desta faixa é número que não é preço de curso (faturamento, prêmio, zero de frete grátis). */
+const PRECO_MAXIMO_CENTAVOS = 10_000_000
+
+/** "1.497,00", "1.497", "97,50", "9.70" e "97". Com ponto e três dígitos depois é milhar; com um ou dois, é decimal. */
+const NUMERO = String.raw`\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?`
+/**
+ * "R$ 97", "R$97", "R$ 1.497,00" e, com o prefixo, "12x de R$ 9,70", "12 parcelas sem juros de R$ 9,70". O `R\$` aceita a barra
+ * que o markdown às vezes põe antes do cifrão, e o negrito ou itálico entre o cifrão e o número ("R$ **97**").
+ * O `(?![.,]?\d)` impede de ler "R$1.99700" ou "R$ 12.3456" como "R$ 1" ou "R$ 12": número que continua não é preço.
+ */
+const PRECO = new RegExp(String.raw`(?:(?<!\d)(\d{1,2})\s*(?:x|vezes|parcelas?)\s*(?:sem\s+juros\s*)?(?:de\s*)?)?R\\?\$[\s*_~]*(${NUMERO})(?![.,]?\d)`, "giu")
+/** "R$ 10 mil", "R$ 2 milhões": é promessa de faturamento, não preço. */
+const ABREVIADO_DEPOIS = /^\s*(?:mil(?:h\p{L}*)?|mi|bi|k)(?!\p{L})/iu
+const A_VISTA_DEPOIS = /^[\s,.;:|)\]*-]{0,6}[àa]\s+vista(?!\p{L})/iu
+/** Renda por extenso na mesma frase, até ~30 caracteres antes: "faturei R$ 50.000", "ganhe até R$ 3.000". É promessa, não preço. */
+const RENDA_ANTES = /(?<!\p{L})(?:fatur|ganh|sal[aá]ri|renda|rende|lucr|receita)/iu
+/** Faixa de valores ("entre R$ 5.000 e R$ 20.000"): nenhum dos dois é o preço de uma coisa. */
+const FAIXA_ANTES = /(?<!\p{L})entre\s+(?:R\\?\$[\s*_~]*[\d.,]+\s+(?:e|a)\s+)?$/iu
+const A_VISTA_ANTES = /(?<!\p{L})[àa]\s+vista[\s:,-]*(?:por\s+|de\s+)?(?:apenas\s+|somente\s+|só\s+)?$/iu
+
+function centavosDe(numero: string): number | null {
+  const milhar = /^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(numero)
+  const reais = Number(milhar ? numero.replace(/\./g, "").replace(",", ".") : numero.replace(",", "."))
+  const centavos = Math.round(reais * 100)
+  return Number.isFinite(centavos) && centavos > 0 && centavos <= PRECO_MAXIMO_CENTAVOS ? centavos : null
+}
+
+/** O trecho como a pessoa o lê: sem a barra do cifrão e sem os asteriscos, sublinhados e til do markdown (negrito, itálico, riscado). */
+const compacto = (s: string) => s.replace(/\\\$/g, "$").replace(/[*_~]/g, "").replace(/\s+/g, " ").trim()
+
+/**
+ * Procura no texto da página os preços em reais, sem IA: preço cheio, parcela ("12x de R$ 9,70") e preço à vista. O valor de uma
+ * parcela é o de uma só. Repetidos somem e ficam no máximo 8, na ordem em que a página os escreve.
+ */
+export function extrairPrecos(conteudo: string): PrecoDaPagina[] {
+  const achados = new Map<string, PrecoDaPagina>()
+  for (const m of conteudo.matchAll(PRECO)) {
+    const inicio = m.index
+    const fim = inicio + m[0].length
+    const valorCentavos = centavosDe(m[2]!)
+    if (valorCentavos === null || ABREVIADO_DEPOIS.test(conteudo.slice(fim, fim + 12))) continue
+    // Só vale a frase do preço: o que veio antes do último ponto final, interrogação, exclamação ou quebra de linha fica de fora.
+    const frase = conteudo.slice(Math.max(0, inicio - 30), inicio).split(/[!?\n]|\.\s/).pop()!
+    if (RENDA_ANTES.test(frase) || FAIXA_ANTES.test(conteudo.slice(Math.max(0, inicio - 40), inicio))) continue
+
+    let tipo: PrecoDaPagina["tipo"] = "preco"
+    let trecho = m[0]
+    if (m[1]) tipo = "parcela"
+    else {
+      const depois = A_VISTA_DEPOIS.exec(conteudo.slice(fim, fim + 30))
+      const antesTexto = conteudo.slice(Math.max(0, inicio - 40), inicio)
+      const antes = A_VISTA_ANTES.exec(antesTexto)
+      if (depois) {
+        tipo = "avista"
+        trecho = conteudo.slice(inicio, fim + depois[0].length)
+      } else if (antes) {
+        tipo = "avista"
+        trecho = antesTexto.slice(antes.index) + m[0]
+      }
+    }
+    const chave = `${tipo}|${valorCentavos}`
+    if (!achados.has(chave)) achados.set(chave, { texto: compacto(trecho), valorCentavos, tipo })
+    if (achados.size >= MAX_PRECOS) break
+  }
+  return [...achados.values()]
+}
+
+const VERBO_DE_COMPRA = String.raw`(?:comprar|compre|garant(?:a|ir)|matricul[a-z]*|inscrev[a-z]*|inscric[a-z]*|quero|adquir[a-z]*)(?![a-z])`
+const COMPRA_NO_ROTULO = new RegExp(String.raw`(?<![a-z])${VERBO_DE_COMPRA}`)
+const COMPRA_NO_COMECO = new RegExp(String.raw`^${VERBO_DE_COMPRA}`)
+/** "Assinar" também é login, newsletter e plano de site: só conta quando o link do próprio rótulo vai para um checkout conhecido. */
+const ASSINAR_NO_ROTULO = /(?<![a-z])(?:assinar|assine)(?![a-z])/
+/** O verbo está lá, mas o botão não compra nada: newsletter, canal, inscrição encerrada, "saber mais", "falar" com alguém, "como comprar". */
+const NAO_E_COMPRA = /newsletter|canal|encerrad|saber mais|falar|como comprar/
+const LINK_EM_MARKDOWN = /\[([^\]\n]{1,120})\]\(([^)\s]*)[^)\n]*\)/g
+
+function ehCheckout(endereco: string): boolean {
+  try {
+    return plataformaDeCheckout(new URL(endereco)) !== null
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A página chama para comprar? Sim quando um verbo de compra ("comprar", "garanta", "matricule-se", "inscreva-se", "quero",
+ * "adquirir") é o rótulo de um link, que é como o texto da página traz um botão, ou quando é uma linha curta que só tem isso, sem
+ * pontuação de frase. "Assinar" e "assine" só valem se o link vai para um checkout conhecido. Verbo solto no meio de um parágrafo
+ * não conta: "como comprar um carro" é conteúdo, não botão.
+ */
+export function temSinalDeCompra(conteudo: string): boolean {
+  for (const m of conteudo.matchAll(LINK_EM_MARKDOWN)) {
+    const rotulo = semAcento(m[1]!)
+    if (NAO_E_COMPRA.test(rotulo)) continue
+    if (COMPRA_NO_ROTULO.test(rotulo) || (ASSINAR_NO_ROTULO.test(rotulo) && ehCheckout(m[2]!))) return true
+  }
+  for (const bruta of conteudo.split("\n")) {
+    const linha = bruta.trim()
+    if (!linha || /^(#|[-+>]\s|\d+[.)]\s)/.test(linha)) continue
+    const botao = semAcento(linha.replace(/[*_`[\]()]/g, " ")).replace(/\s+/g, " ").trim()
+    if (botao.length <= 50 && botao.split(" ").length <= 6 && !/[.,;:?]/.test(botao) && COMPRA_NO_COMECO.test(botao) && !NAO_E_COMPRA.test(botao)) return true
+  }
+  return false
+}
+
 /** Texto da página no tamanho que cabe no modelo: fica o começo (promessa, oferta) e o fim (garantia, perguntas). */
 export function recortarTexto(conteudo: string, max = 14_000): string {
   const limpo = conteudo.replace(/\n{3,}/g, "\n\n").trim()
@@ -298,6 +457,19 @@ const CHECKOUTS: [RegExp, string][] = [
 // Só conta como checkout quando o endereço é de pagamento, e não a página institucional da plataforma.
 const CAMINHO_DE_CHECKOUT = /(checkout|pay|payment|buy|compra|comprar|order|cart|carrinho|pagamento|oferta|offer|go\/|ev\/|\/p\/)/i
 const HOST_DE_CHECKOUT = /^(pay|go|checkout|payment|buy|app|sun|ev|payfast|secure|pagamento)\./i
+
+/**
+ * A plataforma de pagamento do endereço, ou nulo se não for de uma ou se for só a página institucional dela. A Stripe e o Mercado
+ * Pago aparecem em rodapé e selos: só valem com cara de checkout.
+ */
+function plataformaDeCheckout(u: URL): string | null {
+  const host = u.hostname.toLowerCase().replace(/^www\./, "")
+  for (const [padrao, plataforma] of CHECKOUTS) {
+    if (!padrao.test(host)) continue
+    return HOST_DE_CHECKOUT.test(host) || CAMINHO_DE_CHECKOUT.test(u.pathname) ? plataforma : null
+  }
+  return null
+}
 
 function redeDoEndereco(u: URL): { rede: NonNullable<LinksDaPagina["redes"]>[number]["rede"]; perfil: string } | null {
   const host = u.hostname.toLowerCase().replace(/^www\./, "")
@@ -351,14 +523,10 @@ export function extrairLinks(conteudo: string): LinksDaPagina {
       continue
     }
 
-    for (const [padrao, plataforma] of CHECKOUTS) {
-      if (!padrao.test(host)) continue
-      const compra = HOST_DE_CHECKOUT.test(host) || CAMINHO_DE_CHECKOUT.test(u.pathname)
-      // A Stripe e o Mercado Pago aparecem em rodapé e selos: só valem com cara de checkout.
-      if (!compra) break
+    const plataforma = plataformaDeCheckout(u)
+    if (plataforma) {
       const chave = `${plataforma}:${host}${u.pathname}`
       if (!checkout.has(chave)) checkout.set(chave, { plataforma, url: `${u.origin}${u.pathname}` })
-      break
     }
   }
 

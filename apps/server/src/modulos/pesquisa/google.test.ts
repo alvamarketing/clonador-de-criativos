@@ -1,23 +1,29 @@
 import { describe, expect, it } from "vitest"
 import {
+  aplicaTiraRuido,
   chaveDaUrl,
+  consultaParaOGoogle,
   contarPadroes,
   dominioDe,
   ehRedeSocial,
   escolhaInicial,
   estimarBuscaGoogle,
   estimarLeituraDePaginas,
+  estimarVarredura,
   extrairLinks,
+  extrairPrecos,
   enderecoDoAnuncio,
   limparTermo,
   limparTextoDeAnuncio,
   normalizarBusca,
+  paginasAVarrer,
   separarTitulo,
   recortarTexto,
+  temSinalDeCompra,
 } from "./google"
 import { interpretarDescricaoPagina } from "./pagina-leitura"
 import { interpretarSintese, montarPromptDaSintese, type PaginaParaSintese } from "./sintese"
-import type { DescricaoPagina } from "./google-tipos"
+import type { DescricaoPagina, StatusLeituraPagina, TipoDePagina } from "./google-tipos"
 
 describe("estimativas", () => {
   it("busca de 30 resultados são 3 páginas do Google, com anúncios pagos por cima", () => {
@@ -36,6 +42,21 @@ describe("estimativas", () => {
     expect(e.totalUsd).toBeCloseTo(e.coletaUsd + e.leituraUsd + e.sinteseUsd, 4)
     expect(estimarLeituraDePaginas(0).totalUsd).toBe(0)
     expect(estimarLeituraDePaginas(5, false).sinteseUsd).toBe(0)
+  })
+
+  it("a varredura só paga a coleta: páginas vezes o preço da leitura, sem modelo nem síntese", () => {
+    expect(estimarVarredura(12)).toEqual({ coletaUsd: 0.036, totalUsd: 0.036 })
+    expect(estimarVarredura(0).totalUsd).toBe(0)
+  })
+
+  it("a leitura funda não cobra a coleta das páginas que a varredura já abriu, mas cobra a descrição de todas", () => {
+    const cheia = estimarLeituraDePaginas(10)
+    const comVarridas = estimarLeituraDePaginas(10, true, 6)
+    expect(comVarridas.coletaUsd).toBeCloseTo(0.012, 6)
+    expect(comVarridas.leituraUsd).toBe(cheia.leituraUsd)
+    expect(estimarLeituraDePaginas(4, false, 4).coletaUsd).toBe(0)
+    // nunca negativo, mesmo com a conta errada de quem chama
+    expect(estimarLeituraDePaginas(2, false, 5).coletaUsd).toBe(0)
   })
 })
 
@@ -371,5 +392,272 @@ describe("síntese", () => {
 
   it("recusa resposta que não é JSON", () => {
     expect(interpretarSintese("sem json", { paginasLidas: 3, anunciosPagos: 0, modelo: "m" }).ok).toBe(false)
+  })
+})
+
+describe("consultaParaOGoogle", () => {
+  it("no Brasil, com a opção ligada, tira governo, faculdade e tribunal; o termo digitado não muda", () => {
+    expect(consultaParaOGoogle("curso de hof online", "br", true)).toBe("curso de hof online -site:gov.br -site:edu.br -site:jus.br")
+  })
+
+  it("sem a opção, ou fora do Brasil, a consulta é o termo como foi digitado", () => {
+    expect(consultaParaOGoogle("curso de hof online", "br", false)).toBe("curso de hof online")
+    for (const pais of ["pt", "us", "mx", "es"]) expect(consultaParaOGoogle("online english course", pais, true)).toBe("online english course")
+  })
+
+  it("aplicaTiraRuido diz se a consulta de fato ganha os -site: (é o valor que a busca guarda)", () => {
+    const palavras = (n: number) => Array.from({ length: n }, (_, i) => `palavra${i}`).join(" ")
+    expect(aplicaTiraRuido("curso de hof", "br", true)).toBe(true)
+    expect(aplicaTiraRuido("curso de hof", "br", false)).toBe(false)
+    expect(aplicaTiraRuido("curso de hof", "pt", true)).toBe(false)
+    // 29 palavras mais 3 operadores cabem em 32; 30 palavras já não
+    expect(aplicaTiraRuido(palavras(29), "br", true)).toBe(true)
+    for (const n of [30, 31, 32]) expect(aplicaTiraRuido(palavras(n), "br", true)).toBe(false)
+  })
+
+  it("termo que já usa o limite de 32 palavras do Google fica como foi digitado, sem os -site", () => {
+    const longo = Array.from({ length: 30 }, (_, i) => `palavra${i}`).join(" ")
+    expect(consultaParaOGoogle(longo, "br", true)).toBe(longo)
+    const cabe = Array.from({ length: 29 }, (_, i) => `palavra${i}`).join(" ")
+    expect(consultaParaOGoogle(cabe, "br", true)).toBe(`${cabe} -site:gov.br -site:edu.br -site:jus.br`)
+  })
+})
+
+describe("paginasAVarrer", () => {
+  const pagina = (id: string, tipo: TipoDePagina | null, statusLeitura: StatusLeituraPagina = "nao_lida", temTexto = false) => ({ id, tipo, statusLeitura, temTexto })
+  const todas = [
+    pagina("venda", "venda_direta"),
+    pagina("captura", "captura"),
+    pagina("conteudo", "conteudo"),
+    pagina("comparador", "comparador"),
+    pagina("institucional", "institucional"),
+    pagina("em-branco", null),
+    pagina("rede", "rede_social"),
+    pagina("fora", "fora_do_assunto"),
+    pagina("loja", "marketplace"),
+    pagina("varrida", "venda_direta", "varrida"),
+    pagina("varrendo", "venda_direta", "varrendo"),
+    pagina("lida", "venda_direta", "lida"),
+    pagina("na-fila", "venda_direta", "na_fila"),
+    pagina("falhou", "venda_direta", "falhou"),
+    // caiu na descrição, não na coleta: o texto já está no banco e abrir de novo seria pagar outra vez por ele
+    pagina("falhou-com-texto", "venda_direta", "falhou", true),
+  ]
+
+  it("pega as relevantes que ainda não foram abertas ou que falharam: rede social, fora do assunto e marketplace ficam de fora, e o tipo em branco entra", () => {
+    expect(paginasAVarrer(todas)).toEqual(["venda", "captura", "conteudo", "comparador", "institucional", "em-branco", "falhou"])
+  })
+
+  it("página que falhou só volta à varredura se o texto dela não foi guardado", () => {
+    expect(paginasAVarrer(todas)).toContain("falhou")
+    expect(paginasAVarrer(todas)).not.toContain("falhou-com-texto")
+    expect(paginasAVarrer([pagina("falhou-com-texto", null, "falhou", true)])).toEqual([])
+  })
+
+  it("com ids pedidos, só entram os que valem; o resto é ignorado em silêncio", () => {
+    expect(paginasAVarrer(todas, ["captura", "rede", "lida", "varrida", "nao-existe", "em-branco", "falhou-com-texto"])).toEqual(["captura", "em-branco"])
+    expect(paginasAVarrer(todas, [])).toEqual([])
+  })
+})
+
+describe("extrairPrecos", () => {
+  it("lê o preço cheio, o preço riscado, o à vista e a parcela de uma página de venda (markdown)", () => {
+    const pagina = [
+      "# Fale inglês com fluência em 6 meses",
+      "Mais de 12.000 alunos já aprovaram o método.",
+      "## Investimento",
+      "~~De R$ 997,00~~ por apenas **R$ 97,00** à vista",
+      "ou em 12x de R$ 9,70 no cartão",
+      "[QUERO ME INSCREVER AGORA](https://pay.hotmart.com/A123?off=x)",
+    ].join("\n")
+    expect(extrairPrecos(pagina)).toEqual([
+      { texto: "R$ 997,00", valorCentavos: 99700, tipo: "preco" },
+      { texto: "R$ 97,00 à vista", valorCentavos: 9700, tipo: "avista" },
+      { texto: "12x de R$ 9,70", valorCentavos: 970, tipo: "parcela" },
+    ])
+  })
+
+  it("\"de R$ 997 por R$ 97\": os dois valores saem, na ordem em que a página os escreve", () => {
+    expect(extrairPrecos("De R$ 997 por R$ 97 hoje")).toEqual([
+      { texto: "R$ 997", valorCentavos: 99700, tipo: "preco" },
+      { texto: "R$ 97", valorCentavos: 9700, tipo: "preco" },
+    ])
+  })
+
+  it("milhar com ponto, centavos com vírgula e cifrão colado no número", () => {
+    const precos = extrairPrecos("Plano anual R$1.497,00 ou R$ 2.997 no plano vitalício. Mensal por R$ 49,9 e R$ 1497,50 sem ponto.")
+    expect(precos.map((p) => p.valorCentavos)).toEqual([149700, 299700, 4990, 149750])
+    expect(precos.every((p) => p.tipo === "preco")).toBe(true)
+  })
+
+  it("parcela: \"12x de\", \"12 x\", \"10 parcelas sem juros de\"; o valor é o de uma parcela só", () => {
+    const precos = extrairPrecos("Em 12x de R$ 9,70. Ou 6 x R$ 19,40. Ou em até 10 parcelas sem juros de R$ 59,90 no cartão.")
+    expect(precos).toEqual([
+      { texto: "12x de R$ 9,70", valorCentavos: 970, tipo: "parcela" },
+      { texto: "6 x R$ 19,40", valorCentavos: 1940, tipo: "parcela" },
+      { texto: "10 parcelas sem juros de R$ 59,90", valorCentavos: 5990, tipo: "parcela" },
+    ])
+  })
+
+  it("à vista antes ou depois do valor, com ou sem acento", () => {
+    expect(extrairPrecos("R$ 497 à vista ou em 12x de R$ 49,70")).toEqual([
+      { texto: "R$ 497 à vista", valorCentavos: 49700, tipo: "avista" },
+      { texto: "12x de R$ 49,70", valorCentavos: 4970, tipo: "parcela" },
+    ])
+    expect(extrairPrecos("Pagamento a vista por apenas R$ 297,00")[0]).toEqual({ texto: "a vista por apenas R$ 297,00", valorCentavos: 29700, tipo: "avista" })
+    // o preço seguinte, em outra frase, não herda o "à vista" do anterior
+    expect(extrairPrecos("À vista: R$ 297. Mensalidade de R$ 39 depois do primeiro ano.").map((p) => p.tipo)).toEqual(["avista", "preco"])
+  })
+
+  it("negrito e itálico do markdown entre o cifrão e o número não escondem o preço", () => {
+    expect(extrairPrecos("Por apenas R$ **97** hoje")).toEqual([{ texto: "R$ 97", valorCentavos: 9700, tipo: "preco" }])
+    expect(extrairPrecos("Ou 12x de R$ **9,70** no cartão")).toEqual([{ texto: "12x de R$ 9,70", valorCentavos: 970, tipo: "parcela" }])
+    expect(extrairPrecos("Só R$ _197_ no plano anual")).toEqual([{ texto: "R$ 197", valorCentavos: 19700, tipo: "preco" }])
+    expect(extrairPrecos("R$ **97** à vista")).toEqual([{ texto: "R$ 97 à vista", valorCentavos: 9700, tipo: "avista" }])
+  })
+
+  it("número que continua depois do que o regex leria não vira um preço menor (R$1.99700 não é R$ 1)", () => {
+    for (const texto of ["Código R$1.99700 do pedido", "Total R$ 1.9975", "Valor R$ 12.3456", "Preço R$ 97,500", "Item R$ 1,2345"]) {
+      expect(extrairPrecos(texto), texto).toEqual([])
+    }
+    // o ponto final da frase e a vírgula de uma lista não são continuação
+    expect(extrairPrecos("O curso custa R$ 97. Garanta já.").map((p) => p.valorCentavos)).toEqual([9700])
+    expect(extrairPrecos("Planos de R$ 97, R$ 197, R$ 297").map((p) => p.valorCentavos)).toEqual([9700, 19700, 29700])
+  })
+
+  it("renda por extenso não é preço: faturamento, ganho, salário, lucro e receita na mesma frase", () => {
+    for (const texto of [
+      "Faturei R$ 50.000 no primeiro mês",
+      "Alunos que faturam R$ 30.000 por mês",
+      "Ganhe até R$ 3.000 por procedimento",
+      "Médicos ganham entre R$ 5.000 e R$ 20.000 por mês",
+      "Entre R$ 5.000 e R$ 20.000 por mês",
+      "Salário médio de R$ 8.000 na área",
+      "Lucre R$ 4.500 com a primeira venda",
+      "Uma receita de R$ 15.000 mensais",
+      "Renda extra de R$ 2.500",
+    ]) {
+      expect(extrairPrecos(texto), texto).toEqual([])
+    }
+    // o que vem depois de um ponto final é outra frase: o preço dela vale
+    expect(extrairPrecos("Ganhe dinheiro. Investimento: R$ 97")).toEqual([{ texto: "R$ 97", valorCentavos: 9700, tipo: "preco" }])
+    expect(extrairPrecos("Alunos faturam alto!\nHoje por R$ 197")).toEqual([{ texto: "R$ 197", valorCentavos: 19700, tipo: "preco" }])
+    // a mesma página mostra a promessa e o preço: só o preço fica
+    expect(extrairPrecos("Aluno faturou R$ 50.000 em 3 meses.\n## Investimento: R$ 97\nDe R$ 997 por R$ 97").map((p) => p.valorCentavos)).toEqual([9700, 99700])
+  })
+
+  it("os casos de preço de sempre seguem certos", () => {
+    expect(extrairPrecos("R$97")).toEqual([{ texto: "R$97", valorCentavos: 9700, tipo: "preco" }])
+    expect(extrairPrecos("Apenas R$ 1.497,00")).toEqual([{ texto: "R$ 1.497,00", valorCentavos: 149700, tipo: "preco" }])
+    expect(extrairPrecos("por 12x R$ 9,70")).toEqual([{ texto: "12x R$ 9,70", valorCentavos: 970, tipo: "parcela" }])
+    expect(extrairPrecos("A partir de R$ 97 por mês")).toEqual([{ texto: "R$ 97", valorCentavos: 9700, tipo: "preco" }])
+    expect(extrairPrecos("Investimento: R$ 97")).toEqual([{ texto: "R$ 97", valorCentavos: 9700, tipo: "preco" }])
+    expect(extrairPrecos("De R$ 997 por R$ 97").map((p) => p.valorCentavos)).toEqual([99700, 9700])
+    expect(extrairPrecos("R$ 297 à vista")).toEqual([{ texto: "R$ 297 à vista", valorCentavos: 29700, tipo: "avista" }])
+  })
+
+  it("não é preço: 12x sem valor, telefone, CEP, data, R$ 0, outras moedas e valor com \"mil\"", () => {
+    for (const texto of [
+      "Em até 12x sem juros no cartão",
+      "Fale com a gente: (11) 99999-8888 ou 0800 123 4567",
+      "Rua das Flores, 120, CEP 01310-100, São Paulo",
+      "Turma começa em 12/10/2026 às 19h30",
+      "Frete grátis: R$ 0 e R$ 0,00",
+      "Custa US$ 97 ou € 89,90 ou £ 79",
+      "Ganhos de R$ 10 mil por mês",
+    ]) {
+      expect(extrairPrecos(texto), texto).toEqual([])
+    }
+  })
+
+  it("o markdown às vezes escapa o cifrão", () => {
+    expect(extrairPrecos("Por apenas R\\$ 97,00 hoje")).toEqual([{ texto: "R$ 97,00", valorCentavos: 9700, tipo: "preco" }])
+  })
+
+  it("repetidos viram um só e ficam no máximo 8", () => {
+    expect(extrairPrecos("R$ 97. De novo R$ 97,00. E mais uma vez R$ 97.")).toHaveLength(1)
+    const muitos = Array.from({ length: 12 }, (_, i) => `Opção ${i + 1}: R$ ${100 + i}`).join("\n")
+    const precos = extrairPrecos(muitos)
+    expect(precos).toHaveLength(8)
+    expect(precos[0]!.valorCentavos).toBe(10000)
+    expect(precos[7]!.valorCentavos).toBe(10700)
+  })
+
+  it("texto de página que não vende ou que só cita faturamento não tem preço", () => {
+    const blog = "Como escolher um curso de inglês. Compare métodos, leia a avaliação dos alunos e converse com a escola antes de decidir. Ninguém precisa pagar caro."
+    expect(extrairPrecos(blog)).toEqual([])
+    expect(extrairPrecos("Nossos alunos já faturaram R$ 10 mil por mês, R$ 2 milhões no total e R$ 5 mi em prêmios. Frete: R$ 0,00. Imposto de R$ 0.")).toEqual([])
+    expect(extrairPrecos("Prêmio total de R$ 5.000.000,00 no sorteio")).toEqual([])
+    expect(extrairPrecos("")).toEqual([])
+  })
+})
+
+describe("temSinalDeCompra", () => {
+  it("botão de compra: o verbo é o rótulo de um link", () => {
+    expect(temSinalDeCompra("# Curso de inglês\nFale em 6 meses.\n[QUERO ME INSCREVER AGORA](https://pay.hotmart.com/A123)")).toBe(true)
+    expect(temSinalDeCompra("Aulas ao vivo.\n[**Garanta sua vaga**](https://escola.com.br/checkout)")).toBe(true)
+    expect(temSinalDeCompra("[Matricule-se](https://escola.com.br/matricula)")).toBe(true)
+    expect(temSinalDeCompra("[Comprar agora](https://loja.com.br/p/1)")).toBe(true)
+    expect(temSinalDeCompra("[Adquirir o curso](https://x.com/a)")).toBe(true)
+    expect(temSinalDeCompra("[Inscreva-se](https://x.com/a)")).toBe(true)
+  })
+
+  it("botão que veio como texto solto, numa linha curta e sem pontuação de frase", () => {
+    expect(temSinalDeCompra("Método comprovado\n\nGARANTIR MINHA VAGA\n\nDúvidas? Fale com a gente.")).toBe(true)
+    expect(temSinalDeCompra("Quero começar agora")).toBe(true)
+  })
+
+  it("página que não vende não tem sinal: o verbo no meio da frase, no título ou numa lista é conteúdo", () => {
+    const blog = [
+      "# Como comprar um carro usado",
+      "Antes de comprar, confira o histórico. Se você quero dizer sim, peça o laudo cautelar.",
+      "- Comprar com calma é a melhor estratégia",
+      "1. Garantir a procedência do veículo",
+      "Quando for assinar o contrato, leia tudo.",
+      "[Leia também: 5 erros ao negociar](https://blog.com/erros)",
+      "[Voltar para o início](https://blog.com)",
+    ].join("\n")
+    expect(temSinalDeCompra(blog)).toBe(false)
+    expect(temSinalDeCompra("")).toBe(false)
+  })
+
+  it("o verbo de compra sem compra: login, newsletter, canal, inscrição encerrada, saber mais, falar e \"como comprar\"", () => {
+    for (const texto of [
+      "Login\nAssinar\nSair",
+      "[Assinar newsletter](https://site.com/news)",
+      "[Assinar newsletter]",
+      "Assine nossa newsletter",
+      "[Inscreva-se no canal](https://www.youtube.com/@escola)",
+      "Inscrições encerradas",
+      "[Inscrições encerradas](https://escola.com.br/turma)",
+      "[Quero saber mais](https://escola.com.br/sobre)",
+      "[Quero falar no WhatsApp](https://wa.me/5511999998888)",
+      "[Como comprar](https://loja.com.br/ajuda)",
+      "[Inscreva-se na newsletter](https://site.com/n)",
+    ]) {
+      expect(temSinalDeCompra(texto), texto).toBe(false)
+    }
+  })
+
+  it("assinar e assine só valem quando o link do próprio rótulo vai para um checkout conhecido", () => {
+    expect(temSinalDeCompra("[Assinar agora](https://pay.kiwify.com.br/AbC123)")).toBe(true)
+    expect(temSinalDeCompra("[Assine](https://pay.hotmart.com/A123?off=x)")).toBe(true)
+    expect(temSinalDeCompra("[Assinar](https://escola.com.br/planos)")).toBe(false)
+    expect(temSinalDeCompra("[Assine já](https://www.stripe.com/br)")).toBe(false)
+    expect(temSinalDeCompra("[Assinar](/planos)")).toBe(false)
+    // um link de checkout num rótulo qualquer não faz sinal por si: a palavra do botão é que conta
+    expect(temSinalDeCompra("[Veja o programa](https://pay.hotmart.com/A123)")).toBe(false)
+  })
+
+  it("os botões de compra de sempre seguem verdadeiros", () => {
+    expect(temSinalDeCompra("[QUERO ME INSCREVER AGORA](https://pay.hotmart.com/A123)")).toBe(true)
+    expect(temSinalDeCompra("[Garanta sua vaga](https://escola.com.br/checkout)")).toBe(true)
+    expect(temSinalDeCompra("[Comprar agora](https://loja.com.br/p/1)")).toBe(true)
+    expect(temSinalDeCompra("GARANTIR MINHA VAGA")).toBe(true)
+  })
+
+  it("acento e caixa não atrapalham", () => {
+    expect(temSinalDeCompra("[QUERO ME MATRICULAR](https://x.com)")).toBe(true)
+    expect(temSinalDeCompra("[Faça sua inscrição](https://x.com)")).toBe(true)
   })
 })

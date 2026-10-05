@@ -64,8 +64,12 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
   let schema: typeof import("../../db/schema") & typeof import("./schema")
   let jobs: typeof import("./jobs/buscar-google") & typeof import("./jobs/paginas-google") & typeof import("./jobs/sintetizar-google")
   let segredos: typeof import("../../segredos")
+  let queue: typeof import("../../queue")
+  let retroativos: typeof import("./precos-retroativos")
   let eq: typeof import("drizzle-orm").eq
   let asc: typeof import("drizzle-orm").asc
+  let and: typeof import("drizzle-orm").and
+  let inArray: typeof import("drizzle-orm").inArray
 
   const json = async <T = Record<string, unknown>>(r: Response) => (await r.json()) as T
   const criar = async (corpo: Record<string, unknown> = {}) => {
@@ -83,8 +87,8 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
   }
   const detalhe = async (id: string) =>
     json<{
-      busca: { status: string; erro: string | null; sinteseStatus: string; sintese: { paginas: { indice: number; posicao: number; dominio: string }[]; padroesVencedores: { titulo: string; paginas: number[]; confianca: string }[]; gaps: unknown[]; mensagensDosAnunciosPagos: unknown[] } | null; anunciosPagos: { dominio: string }[] }
-      paginas: { id: string; posicao: number; dominio: string; tipo: string | null; escolhida: boolean; statusLeitura: string; erro: string | null; links: { redes?: unknown[]; whatsapp?: string[]; checkout?: unknown[] }; leitura: { resumo: string } | null; rotulos: string[]; anunciosNoApp: { total: number; ativos: number } }[]
+      busca: { termo: string; tiraRuido: boolean; status: string; erro: string | null; sinteseStatus: string; sintese: { paginas: { indice: number; posicao: number; dominio: string }[]; padroesVencedores: { titulo: string; paginas: number[]; confianca: string }[]; gaps: unknown[]; mensagensDosAnunciosPagos: unknown[] } | null; anunciosPagos: { dominio: string }[] }
+      paginas: { id: string; posicao: number; dominio: string; tipo: string | null; escolhida: boolean; statusLeitura: string; erro: string | null; links: { redes?: unknown[]; whatsapp?: string[]; checkout?: { plataforma: string }[] }; precos: { texto: string; valorCentavos: number | null; tipo: string }[]; sinalDeCompra: boolean; varridaEm: string | null; temTexto: boolean; leitura: { resumo: string } | null; rotulos: string[]; anunciosNoApp: { total: number; ativos: number } }[]
       padroes: Record<string, { valor: string; paginas: number }[]>
       progresso: { buscando: boolean; classificando: boolean; lendo: number; lidas: number; falhas: number; gerandoSintese: boolean }
     }>(await pedir(`/buscas-google/${id}`))
@@ -92,7 +96,9 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
   beforeAll(async () => {
     ;({ pedir, db } = await iniciarApp(["pesquisa"]))
     schema = { ...(await import("../../db/schema")), ...(await import("./schema")) }
-    ;({ eq, asc } = await import("drizzle-orm"))
+    ;({ eq, asc, and, inArray } = await import("drizzle-orm"))
+    queue = await import("../../queue")
+    retroativos = await import("./precos-retroativos")
     jobs = { ...(await import("./jobs/buscar-google")), ...(await import("./jobs/paginas-google")), ...(await import("./jobs/sintetizar-google")) }
     segredos = await import("../../segredos")
     await segredos.guardarSegredo("apify", "token-de-teste-123")
@@ -138,7 +144,8 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     // 1. A busca: um pedido só ao Apify, com país, páginas de resultado, anúncios pagos e teto.
     await rodar("buscar_google", jobs.buscarGoogle as never)
     expect(mocks.iniciarBuscaGoogle).toHaveBeenCalledTimes(1)
-    expect(mocks.iniciarBuscaGoogle.mock.calls[0]![0]).toMatchObject({ termo: "curso de inglês online", pais: "br", paginas: 3, comAnuncios: true })
+    // no Brasil a consulta já vai sem governo, faculdade e tribunal (a opção vem ligada); o termo guardado é o digitado
+    expect(mocks.iniciarBuscaGoogle.mock.calls[0]![0]).toMatchObject({ termo: "curso de inglês online -site:gov.br -site:edu.br -site:jus.br", pais: "br", paginas: 3, comAnuncios: true })
     expect(mocks.iniciarBuscaGoogle.mock.calls[0]![0].tetoUsd).toBeGreaterThanOrEqual(0.05)
 
     let d = await detalhe(id)
@@ -286,5 +293,507 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
     const d = await detalhe(id)
     expect(d.paginas.find((p) => p.dominio === "escolaa.com.br")!.anunciosNoApp).toEqual({ total: 2, ativos: 1 })
     expect(d.paginas.find((p) => p.dominio === "blog.com")!.anunciosNoApp).toEqual({ total: 0, ativos: 0 })
+  })
+
+  // ---- Fase 2: varredura barata e menos ruído na busca ------------------------------------------------------------------
+
+  const PAGINA_DE_VENDA = {
+    url: "https://escolaa.com.br/ingles",
+    crawl: { loadedUrl: "https://escolaa.com.br/ingles/" },
+    markdown: `# Fale inglês em 6 meses\n${"Texto da página. ".repeat(30)}\n## Investimento\n~~De R$ 997,00~~ por apenas **R$ 97,00** à vista\nou em 12x de R$ 9,70 no cartão\n[QUERO ME INSCREVER AGORA](https://pay.hotmart.com/ABC123?off=1)\nFale no WhatsApp https://wa.me/5511999998888 e siga https://www.instagram.com/escolaa/`,
+  }
+  const PAGINA_DE_BLOG = { url: "https://blog.com/melhores-cursos", markdown: `# Os melhores cursos\n${"Conteúdo do blog. ".repeat(30)}\nAntes de comprar um curso, compare os métodos.` }
+  const PAGINA_BLOQUEADA = { url: "https://escolab.com.br/", markdown: "Acesso negado" }
+
+  const tarefasDe = (tipo: string) => db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, tipo))
+  const estadoDasPaginas = async (id: string) => Object.fromEntries((await detalhe(id)).paginas.map((p) => [p.dominio, p.statusLeitura]))
+  const varrer = (id: string, corpo: Record<string, unknown> = {}) => pedir(`/buscas-google/${id}/varrer`, { method: "POST", body: JSON.stringify(corpo) })
+  const idDe = async (id: string, dominio: string) => (await detalhe(id)).paginas.find((p) => p.dominio === dominio)!.id
+
+  /** Busca feita e classificada: escolaa (vende), blog (conteúdo) e escolab (captura) são as três que a varredura abre. */
+  const buscaClassificada = async (corpo: Record<string, unknown> = {}) => {
+    const id = (await criar(corpo)).corpo.id!
+    await rodar("buscar_google", jobs.buscarGoogle as never)
+    await rodar("classificar_resultados_google", jobs.classificarResultadosGoogle as never)
+    mocks.chamarJev.mockClear()
+    return id
+  }
+  /** Pede a varredura, entrega ao Apify de mentira o que ele "abriu" e roda a tarefa. */
+  const varrerTudo = async (id: string, abertas: unknown[], corpo: Record<string, unknown> = {}) => {
+    mocks.conjuntos["ds-paginas"] = abertas
+    expect((await varrer(id, corpo)).status).toBe(202)
+    await rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)
+  }
+
+  it("varredura: grava texto, links, preços e sinal de compra, sem modelo, sem Jev e sem síntese; a página que não abre falha sozinha", async () => {
+    const id = await buscaClassificada()
+
+    // a estimativa só conta o que a varredura abriria: rede social e fora do assunto ficam de fora
+    const estimativa = await json<Record<string, unknown>>(await pedir(`/buscas-google/${id}/estimativa-varredura`))
+    expect(estimativa).toMatchObject({ paginas: 3, coletaUsd: 0.009, totalUsd: 0.009 })
+    expect(Object.keys(estimativa).sort()).toEqual(["chaves", "coletaUsd", "hojeUsd", "orcamentoUsdDia", "paginas", "totalUsd"])
+
+    const pedido = await varrer(id)
+    expect(pedido.status).toBe(202)
+    expect(await json(pedido)).toEqual({ paginas: 3, tetoUsd: 0.1 })
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolaa.com.br": "varrendo", "blog.com": "varrendo", "escolab.com.br": "varrendo", "instagram.com": "nao_lida", "delegaciaonline.gov.br": "nao_lida" })
+
+    mocks.conjuntos["ds-paginas"] = [PAGINA_DE_VENDA, PAGINA_DE_BLOG, PAGINA_BLOQUEADA]
+    const custosAntes = (await db.select().from(schema.custos)).length
+    await rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)
+
+    // uma execução só do Apify, com as três páginas, na ordem do Google
+    expect(mocks.iniciarLeituraDePaginas).toHaveBeenCalledTimes(1)
+    expect(mocks.iniciarLeituraDePaginas.mock.calls[0]![0].urls).toEqual(["https://escolaa.com.br/ingles", "https://blog.com/melhores-cursos", "https://escolab.com.br/"])
+
+    const d = await detalhe(id)
+    const por = Object.fromEntries(d.paginas.map((p) => [p.dominio, p]))
+    expect(por["escolaa.com.br"]).toMatchObject({
+      statusLeitura: "varrida",
+      sinalDeCompra: true,
+      links: { whatsapp: ["https://wa.me/5511999998888"], checkout: [{ plataforma: "Hotmart" }] },
+      precos: [
+        { texto: "R$ 997,00", valorCentavos: 99700, tipo: "preco" },
+        { texto: "R$ 97,00 à vista", valorCentavos: 9700, tipo: "avista" },
+        { texto: "12x de R$ 9,70", valorCentavos: 970, tipo: "parcela" },
+      ],
+    })
+    expect(por["escolaa.com.br"]!.varridaEm).not.toBeNull()
+    // "comprar" no meio de uma frase não é botão, e a página não tem preço
+    expect(por["blog.com"]).toMatchObject({ statusLeitura: "varrida", sinalDeCompra: false, precos: [] })
+    // a página que não abriu falha com motivo e não derruba as outras
+    expect(por["escolab.com.br"]).toMatchObject({ statusLeitura: "falhou", varridaEm: null, precos: [], sinalDeCompra: false })
+    expect(por["escolab.com.br"]!.erro).toMatch(/não abriu/)
+    // o que a varredura não abre fica como estava, com os campos novos vazios
+    expect(por["instagram.com"]).toMatchObject({ statusLeitura: "nao_lida", precos: [], sinalDeCompra: false, varridaEm: null })
+    // a lista diz se o texto está guardado, sem mandar o texto
+    expect(d.paginas.map((p) => [p.dominio, p.temTexto])).toEqual([["escolaa.com.br", true], ["instagram.com", false], ["blog.com", true], ["escolab.com.br", false], ["delegaciaonline.gov.br", false]])
+    expect(JSON.stringify(d)).not.toContain("Texto da página.")
+
+    const guardadas = await db.select({ dominio: schema.paginasGoogle.dominio, texto: schema.paginasGoogle.texto }).from(schema.paginasGoogle).where(eq(schema.paginasGoogle.buscaId, id))
+    expect(guardadas.find((p) => p.dominio === "escolaa.com.br")!.texto).toContain("Fale inglês em 6 meses")
+    expect(guardadas.find((p) => p.dominio === "escolab.com.br")!.texto).toBeNull()
+
+    // sem modelo, sem Jev e sem síntese: nenhuma chamada, nenhuma tarefa de descrição e só o custo da coleta
+    expect(mocks.gerarJson).not.toHaveBeenCalled()
+    expect(mocks.chamarJev).not.toHaveBeenCalled()
+    expect(mocks.gerarSintese).not.toHaveBeenCalled()
+    expect(await tarefasDe("descrever_pagina_google")).toHaveLength(0)
+    expect(await tarefasDe("sintetizar_google")).toHaveLength(0)
+    expect(d.busca.sinteseStatus).toBe("nenhuma")
+    const novos = (await db.select().from(schema.custos)).slice(custosAntes)
+    expect(novos.map((c) => [c.provedor, c.operacao, c.usd])).toEqual([["apify", "coletar:run-paginas", "0.052000"]])
+
+    // varridas não voltam à estimativa nem à varredura; a que falhou volta, com o custo à vista, para tentar de novo
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-varredura`))).toMatchObject({ paginas: 1, coletaUsd: 0.003, totalUsd: 0.003 })
+    mocks.iniciarLeituraDePaginas.mockClear()
+    const outra = await varrer(id)
+    expect(outra.status).toBe(202)
+    expect(await json(outra)).toMatchObject({ paginas: 1 })
+    // tudo varrido ou em andamento: nada mais a varrer
+    const semNada = await varrer(id)
+    expect(semNada.status).toBe(400)
+    expect((await json<{ erro: string }>(semNada)).erro).toMatch(/não há páginas para varrer/i)
+  })
+
+  it("a varredura nunca dispara a síntese, mesmo com duas páginas já lidas", async () => {
+    const id = await buscaClassificada()
+    await db.update(schema.paginasGoogle).set({ statusLeitura: "lida", leitura: DESCRICAO }).where(and(eq(schema.paginasGoogle.buscaId, id), inArray(schema.paginasGoogle.dominio, ["escolaa.com.br", "blog.com"])))
+
+    // só a captura (escolab) ainda está fechada
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-varredura`))).toMatchObject({ paginas: 1 })
+    await varrerTudo(id, [{ url: "https://escolab.com.br/", markdown: `# Aula grátis\n${"Texto da página. ".repeat(30)}\n[Quero a aula grátis](https://escolab.com.br/aula)` }])
+
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolab.com.br": "varrida", "escolaa.com.br": "lida", "blog.com": "lida" })
+    expect(await tarefasDe("sintetizar_google")).toHaveLength(0)
+    expect(mocks.gerarSintese).not.toHaveBeenCalled()
+    expect((await detalhe(id)).busca.sinteseStatus).toBe("nenhuma")
+  })
+
+  it("só varre as páginas pedidas que valem, e ignora o resto em silêncio", async () => {
+    const id = await buscaClassificada()
+    const [escolaa, instagram] = [await idDe(id, "escolaa.com.br"), await idDe(id, "instagram.com")]
+    const pedido = await varrer(id, { paginaIds: [escolaa, instagram, "a0000000-0000-4000-8000-00000000ffff"] })
+    expect(pedido.status).toBe(202)
+    expect(await json(pedido)).toMatchObject({ paginas: 1 })
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolaa.com.br": "varrendo", "instagram.com": "nao_lida", "blog.com": "nao_lida", "escolab.com.br": "nao_lida" })
+    await rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)
+    expect(mocks.iniciarLeituraDePaginas.mock.calls[0]![0].urls).toEqual(["https://escolaa.com.br/ingles"])
+
+    // pediu só página que não vale: nada a fazer
+    const nada = await varrer(id, { paginaIds: [instagram] })
+    expect(nada.status).toBe(400)
+  })
+
+  it("leitura funda: a página varrida não é aberta de novo e a coleta dela custa zero, da estimativa à execução", async () => {
+    const id = await buscaClassificada()
+    await varrerTudo(id, [PAGINA_DE_VENDA, PAGINA_DE_BLOG, PAGINA_BLOQUEADA])
+    const [escolaa, blog] = [await idDe(id, "escolaa.com.br"), await idDe(id, "blog.com")]
+
+    // a página varrida entra na escolha, que é como a tela "marca as com checkout"
+    expect((await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: [escolaa, blog] }) })).status).toBe(200)
+    expect((await detalhe(id)).paginas.filter((p) => p.escolhida).map((p) => p.dominio)).toEqual(["escolaa.com.br", "blog.com"])
+
+    // só a descrição e a síntese entram na conta
+    const estimativa = await json<{ paginas: number; coletaUsd: number; leituraUsd: number; sinteseUsd: number; totalUsd: number }>(await pedir(`/buscas-google/${id}/estimativa-leitura`))
+    expect(estimativa).toMatchObject({ paginas: 2, coletaUsd: 0, leituraUsd: 0.0043, sinteseUsd: 0.045, totalUsd: 0.0493 })
+
+    const ler = await pedir(`/buscas-google/${id}/ler`, { method: "POST" })
+    expect(ler.status).toBe(202)
+    expect(await json(ler)).toMatchObject({ ok: true, paginas: 2 })
+    mocks.iniciarLeituraDePaginas.mockClear()
+    mocks.esperarColeta.mockClear()
+    await rodar("ler_paginas_google", jobs.lerPaginasGoogle as never)
+
+    // nenhum pedido ao Apify: as duas vão direto para a descrição
+    expect(mocks.iniciarLeituraDePaginas).not.toHaveBeenCalled()
+    expect(mocks.esperarColeta).not.toHaveBeenCalled()
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolaa.com.br": "lendo", "blog.com": "lendo" })
+    expect(await tarefasDe("descrever_pagina_google")).toHaveLength(2)
+
+    await rodar("descrever_pagina_google", jobs.descreverPaginaGoogle as never)
+    const d = await detalhe(id)
+    expect(d.paginas.find((p) => p.dominio === "escolaa.com.br")).toMatchObject({ statusLeitura: "lida", rotulos: expect.arrayContaining(["prova: depoimentos"]) })
+    // o que a varredura achou continua lá depois da leitura funda
+    expect(d.paginas.find((p) => p.dominio === "escolaa.com.br")!.precos).toHaveLength(3)
+    expect(d.progresso).toMatchObject({ lidas: 2, lendo: 0, gerandoSintese: true })
+    // só a busca e a varredura pagaram coleta
+    const coletas = (await db.select().from(schema.custos).where(eq(schema.custos.provedor, "apify"))).map((c) => c.operacao)
+    expect(coletas.sort()).toEqual(["coletar:run-busca", "coletar:run-paginas"])
+  })
+
+  it("leitura funda mista: abre só a página que a varredura não abriu, cobra só a coleta dela e guarda o que achou no texto", async () => {
+    const id = await buscaClassificada()
+    await varrerTudo(id, [PAGINA_DE_VENDA], { paginaIds: [await idDe(id, "escolaa.com.br")] })
+    const blog = await idDe(id, "blog.com")
+    await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: [await idDe(id, "escolaa.com.br"), blog] }) })
+
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-leitura`))).toMatchObject({ paginas: 2, coletaUsd: 0.003 })
+    expect((await pedir(`/buscas-google/${id}/ler`, { method: "POST" })).status).toBe(202)
+
+    mocks.iniciarLeituraDePaginas.mockClear().mockResolvedValueOnce({ id: "run-leitura", status: "RUNNING", defaultDatasetId: "ds-paginas" })
+    mocks.conjuntos["ds-paginas"] = [{ ...PAGINA_DE_BLOG, markdown: `${PAGINA_DE_BLOG.markdown}\nAssine por R$ 49,90 ao mês\n[Garanta sua vaga](https://blog.com/assinar)` }]
+    await rodar("ler_paginas_google", jobs.lerPaginasGoogle as never)
+
+    expect(mocks.iniciarLeituraDePaginas).toHaveBeenCalledTimes(1)
+    expect(mocks.iniciarLeituraDePaginas.mock.calls[0]![0].urls).toEqual(["https://blog.com/melhores-cursos"])
+    expect(await tarefasDe("descrever_pagina_google")).toHaveLength(2)
+    const coletas = (await db.select().from(schema.custos).where(eq(schema.custos.provedor, "apify"))).map((c) => c.operacao)
+    expect(coletas.sort()).toEqual(["coletar:run-busca", "coletar:run-leitura", "coletar:run-paginas"])
+
+    // a leitura funda também lê preço e sinal do texto que abriu, mas só a varredura marca `varridaEm`
+    const doBlog = (await detalhe(id)).paginas.find((p) => p.id === blog)!
+    expect(doBlog).toMatchObject({ statusLeitura: "lendo", sinalDeCompra: true, varridaEm: null, precos: [{ texto: "R$ 49,90", valorCentavos: 4990, tipo: "preco" }] })
+  })
+
+  it("falha geral da varredura marca as páginas como falhou, com o motivo; Apify que falha faz o mesmo", async () => {
+    const id = await buscaClassificada()
+    expect((await varrer(id)).status).toBe(202)
+    mocks.esperarColeta.mockRejectedValueOnce(new Error("Sem crédito no Apify, de teste"))
+    await expect(rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)).rejects.toThrow(/Sem crédito/)
+    let d = await detalhe(id)
+    expect(d.paginas.filter((p) => p.statusLeitura === "falhou").map((p) => [p.dominio, p.erro])).toEqual([
+      ["escolaa.com.br", "Sem crédito no Apify, de teste"],
+      ["blog.com", "Sem crédito no Apify, de teste"],
+      ["escolab.com.br", "Sem crédito no Apify, de teste"],
+    ])
+    expect(d.paginas.some((p) => p.statusLeitura === "varrendo")).toBe(false)
+    // varredura que falhou não deixa a busca em estado estranho: a síntese e o resto seguem como estavam
+    expect(d.busca).toMatchObject({ status: "buscado", sinteseStatus: "nenhuma" })
+
+    // a execução do Apify que termina em FAILED também falha cada página, com o motivo do Apify
+    const outro = await buscaClassificada()
+    expect((await varrer(outro)).status).toBe(202)
+    mocks.esperarColeta.mockResolvedValueOnce({ id: "run-paginas", status: "FAILED", defaultDatasetId: "ds-paginas", usageTotalUsd: 0 })
+    await rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)
+    d = await detalhe(outro)
+    expect(d.paginas.filter((p) => p.statusLeitura === "falhou")).toHaveLength(3)
+    expect(d.paginas.find((p) => p.dominio === "blog.com")!.erro).toMatch(/falhou no Apify/)
+  })
+
+  it("a varredura retoma pelo runId guardado na carga em vez de pagar outra execução", async () => {
+    const id = await buscaClassificada()
+    expect((await varrer(id)).status).toBe(202)
+    mocks.conjuntos["ds-paginas"] = [PAGINA_DE_VENDA, PAGINA_DE_BLOG, PAGINA_BLOQUEADA]
+    mocks.esperarColeta.mockRejectedValueOnce(new queue.ErroTemporario("Apify demorando, de teste", 30, false))
+    await expect(rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)).rejects.toThrow(/demorando/)
+    // falha passageira: as páginas continuam varrendo e a execução do Apify está guardada na tarefa
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolaa.com.br": "varrendo", "blog.com": "varrendo" })
+    expect(((await tarefasDe("varrer_paginas_google"))[0]!.carga as { runId?: string }).runId).toBe("run-paginas")
+
+    await rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)
+    expect(mocks.iniciarLeituraDePaginas).toHaveBeenCalledTimes(1)
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolaa.com.br": "varrida", "blog.com": "varrida", "escolab.com.br": "falhou" })
+    expect((await db.select().from(schema.custos).where(eq(schema.custos.operacao, "coletar:run-paginas")))).toHaveLength(1)
+  })
+
+  it("falha passageira na última tentativa da varredura marca as páginas como falhou, em vez de deixá-las varrendo para sempre", async () => {
+    const id = await buscaClassificada()
+    expect((await varrer(id)).status).toBe(202)
+    await db.update(schema.tarefas).set({ tentativas: 5, maxTentativas: 5 }).where(eq(schema.tarefas.tipo, "varrer_paginas_google"))
+    mocks.esperarColeta.mockRejectedValueOnce(new queue.ErroTemporario("Apify fora do ar, de teste"))
+    await expect(rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)).rejects.toThrow(/fora do ar/)
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolaa.com.br": "falhou", "blog.com": "falhou", "escolab.com.br": "falhou" })
+  })
+
+  it("varrer recusa o que não dá: busca desconhecida ou ainda buscando, corpo torto, sem chave do Apify, nada a varrer e limite do dia", async () => {
+    expect((await varrer("a0000000-0000-4000-8000-00000000ffff")).status).toBe(404)
+    expect((await pedir("/buscas-google/a0000000-0000-4000-8000-00000000ffff/estimativa-varredura")).status).toBe(404)
+    const ainda = (await criar()).corpo.id!
+    expect((await varrer(ainda)).status).toBe(409)
+
+    mocks.chamarJev.mockClear()
+    await rodar("buscar_google", jobs.buscarGoogle as never)
+    await rodar("classificar_resultados_google", jobs.classificarResultadosGoogle as never)
+    expect((await varrer(ainda, { paginaIds: ["não é um uuid"] })).status).toBe(400)
+
+    await segredos.removerSegredo("apify")
+    const semChave = await varrer(ainda)
+    await segredos.guardarSegredo("apify", "token-de-teste-123")
+    expect(semChave.status).toBe(409)
+    expect((await json<{ erro: string }>(semChave)).erro).toMatch(/Apify/)
+
+    // o limite do dia vale para a varredura como para a leitura; nada muda de estado quando ele barra
+    const [espaco] = await db.select().from(schema.espacos)
+    await db.insert(schema.ajustes).values({ espacoId: espaco!.id, chave: "orcamento_usd_dia", valor: "0.001" })
+    const barrada = await varrer(ainda)
+    expect(barrada.status).toBe(409)
+    expect((await json<{ erro: string }>(barrada)).erro).toMatch(/limite de gasto/)
+    expect(Object.values(await estadoDasPaginas(ainda)).every((s) => s === "nao_lida")).toBe(true)
+    expect(await tarefasDe("varrer_paginas_google")).toHaveLength(0)
+    await db.delete(schema.ajustes)
+
+    // dois cliques seguidos: o segundo não acha mais nada a varrer e nada é enfileirado duas vezes
+    expect((await varrer(ainda)).status).toBe(202)
+    expect((await varrer(ainda)).status).toBe(400)
+    expect(await tarefasDe("varrer_paginas_google")).toHaveLength(1)
+  })
+
+  it("menos ruído: no Brasil a consulta ao Google ganha os -site:, o termo guardado e o que o Jev vê continuam o digitado", async () => {
+    const padrao = (await criar()).corpo.id!
+    const desligada = (await criar({ tiraRuido: false })).corpo.id!
+    const portugal = (await criar({ pais: "pt" })).corpo.id!
+    const eua = (await criar({ pais: "us", tiraRuido: true })).corpo.id!
+
+    // a opção vale só no Brasil: nos outros países o que se guarda é "desligada", mesmo se pedirem ligada
+    const lista = await json<{ id: string; termo: string; tiraRuido: boolean }[]>(await pedir("/buscas-google"))
+    expect(Object.fromEntries(lista.map((b) => [b.id, b.tiraRuido]))).toEqual({ [padrao]: true, [desligada]: false, [portugal]: false, [eua]: false })
+    expect(lista.every((b) => b.termo === "curso de inglês online")).toBe(true)
+
+    await rodar("buscar_google", jobs.buscarGoogle as never)
+    expect(mocks.iniciarBuscaGoogle.mock.calls.map((c) => c[0].termo)).toEqual(["curso de inglês online -site:gov.br -site:edu.br -site:jus.br", "curso de inglês online", "curso de inglês online", "curso de inglês online"])
+
+    const d = await detalhe(padrao)
+    expect(d.busca).toMatchObject({ termo: "curso de inglês online", tiraRuido: true })
+    expect((await detalhe(desligada)).busca).toMatchObject({ termo: "curso de inglês online", tiraRuido: false })
+
+    // o Jev recebe o que foi buscado, nunca a consulta com os -site:
+    await rodar("classificar_resultados_google", jobs.classificarResultadosGoogle as never)
+    const buscados = mocks.chamarJev.mock.calls.filter((c) => "tipo" in (c[1] as object)).map((c) => (c[0] as { busca: string }).busca)
+    expect(buscados.length).toBeGreaterThan(0)
+    expect(buscados.every((b) => b === "curso de inglês online")).toBe(true)
+  })
+
+  it("repetir uma busca falhada repete com o mesmo tira_ruido, ligado ou desligado", async () => {
+    /** A busca falha no Apify, a pessoa manda repetir e a tarefa nova roda. A antiga sai da fila, como o operário a tiraria. */
+    const falharERepetir = async (id: string) => {
+      mocks.esperarColeta.mockResolvedValueOnce({ id: "run-busca", status: "FAILED", defaultDatasetId: "ds-busca", usageTotalUsd: 0 })
+      await expect(rodar("buscar_google", jobs.buscarGoogle as never)).rejects.toThrow(/falhou no Apify/)
+      const antigas = (await tarefasDe("buscar_google")).filter((x) => x.status === "pendente").map((x) => x.id)
+      expect((await pedir(`/buscas-google/${id}/repetir`, { method: "POST" })).status).toBe(202)
+      await db.update(schema.tarefas).set({ status: "falhou" }).where(inArray(schema.tarefas.id, antigas))
+      await rodar("buscar_google", jobs.buscarGoogle as never)
+    }
+    const termosEnviados = () => mocks.iniciarBuscaGoogle.mock.calls.map((c) => c[0].termo)
+
+    const ligada = (await criar()).corpo.id!
+    await falharERepetir(ligada)
+    expect((await detalhe(ligada)).busca).toMatchObject({ status: "buscado", termo: "curso de inglês online", tiraRuido: true })
+    expect(termosEnviados()).toEqual(Array(2).fill("curso de inglês online -site:gov.br -site:edu.br -site:jus.br"))
+
+    mocks.iniciarBuscaGoogle.mockClear()
+    const desligada = (await criar({ tiraRuido: false })).corpo.id!
+    await falharERepetir(desligada)
+    expect((await detalhe(desligada)).busca).toMatchObject({ status: "buscado", tiraRuido: false })
+    expect(termosEnviados()).toEqual(Array(2).fill("curso de inglês online"))
+  })
+
+  // ---- revisão da Fase 2: dinheiro, retroativo, corridas e detalhes --------------------------------------------------------
+
+  it("página que falhou na descrição e já tem o texto guardado não volta à varredura nem é aberta de novo na leitura funda", async () => {
+    const id = await buscaClassificada()
+    await varrerTudo(id, [PAGINA_DE_VENDA, PAGINA_DE_BLOG, PAGINA_BLOQUEADA])
+    // a descrição falhou (OpenRouter sem crédito, por exemplo): o texto da escolaa continua no banco
+    await db.update(schema.paginasGoogle).set({ statusLeitura: "falhou", erro: "OpenRouter sem crédito, de teste" }).where(and(eq(schema.paginasGoogle.buscaId, id), eq(schema.paginasGoogle.dominio, "escolaa.com.br")))
+    const doDetalhe = async (dominio: string) => (await detalhe(id)).paginas.find((p) => p.dominio === dominio)!
+    expect(await doDetalhe("escolaa.com.br")).toMatchObject({ statusLeitura: "falhou", temTexto: true })
+    expect(await doDetalhe("escolab.com.br")).toMatchObject({ statusLeitura: "falhou", temTexto: false })
+
+    // só a escolab (falhou sem texto) pode ser varrida de novo, e a estimativa diz isso
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-varredura`))).toMatchObject({ paginas: 1, coletaUsd: 0.003 })
+    mocks.iniciarLeituraDePaginas.mockClear()
+    expect(await json(await varrer(id, { paginaIds: [await idDe(id, "escolaa.com.br")] }))).toMatchObject({ erro: expect.stringMatching(/não há páginas para varrer/i) })
+    mocks.conjuntos["ds-paginas"] = [{ url: "https://escolab.com.br/", markdown: `# Aula grátis\n${"Texto da página. ".repeat(30)}` }]
+    mocks.iniciarLeituraDePaginas.mockResolvedValueOnce({ id: "run-de-novo", status: "RUNNING", defaultDatasetId: "ds-paginas" })
+    expect((await varrer(id)).status).toBe(202)
+    await rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)
+    expect(mocks.iniciarLeituraDePaginas.mock.calls[0]![0].urls).toEqual(["https://escolab.com.br/"])
+
+    // a leitura funda também parte do texto guardado: coleta zero e nenhum pedido ao Apify
+    await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: [await idDe(id, "escolaa.com.br")] }) })
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-leitura`))).toMatchObject({ paginas: 1, coletaUsd: 0 })
+    expect((await pedir(`/buscas-google/${id}/ler`, { method: "POST" })).status).toBe(202)
+    mocks.iniciarLeituraDePaginas.mockClear()
+    await rodar("ler_paginas_google", jobs.lerPaginasGoogle as never)
+    expect(mocks.iniciarLeituraDePaginas).not.toHaveBeenCalled()
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolaa.com.br": "lendo" })
+  })
+
+  it("a leitura funda não reabre página que ela mesma abriu e que falhou na descrição (o texto vale, não a marca da varredura)", async () => {
+    const id = await buscaClassificada()
+    const blog = await idDe(id, "blog.com")
+    await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: [blog] }) })
+    mocks.conjuntos["ds-paginas"] = [PAGINA_DE_BLOG]
+    expect((await pedir(`/buscas-google/${id}/ler`, { method: "POST" })).status).toBe(202)
+    await rodar("ler_paginas_google", jobs.lerPaginasGoogle as never)
+    expect(mocks.iniciarLeituraDePaginas).toHaveBeenCalledTimes(1)
+    // a descrição falha na última tentativa: a página fica `falhou`, com texto e sem `varridaEm`
+    await db.update(schema.paginasGoogle).set({ statusLeitura: "falhou", erro: "falhou, de teste" }).where(eq(schema.paginasGoogle.id, blog))
+    expect(await detalhe(id).then((d) => d.paginas.find((p) => p.id === blog))).toMatchObject({ statusLeitura: "falhou", temTexto: true, varridaEm: null })
+
+    await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: [blog] }) })
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-leitura`))).toMatchObject({ paginas: 1, coletaUsd: 0 })
+    expect((await pedir(`/buscas-google/${id}/ler`, { method: "POST" })).status).toBe(202)
+    await rodar("ler_paginas_google", jobs.lerPaginasGoogle as never)
+    expect(mocks.iniciarLeituraDePaginas).toHaveBeenCalledTimes(1)
+    expect((await estadoDasPaginas(id))["blog.com"]).toBe("lendo")
+  })
+
+  it("páginas lidas antes da varredura ganham preço e sinal de compra do texto guardado, em todos os projetos, e só nessas duas colunas", async () => {
+    const outroProjeto = (await db.insert(schema.espacos).values({ nome: "Outro projeto" }).returning())[0]!
+    const [padrao] = await db.select().from(schema.espacos).orderBy(asc(schema.espacos.criadoEm))
+    const texto = `# Curso\n${"Texto da página. ".repeat(20)}\nApenas R$ 97 ou 12x de R$ 9,70\n[Quero me inscrever](https://pay.hotmart.com/A1)`
+    const semPreco = `# Blog\n${"Conteúdo do blog. ".repeat(20)}`
+    const busca = async (espacoId: string) => (await db.insert(schema.buscasGoogle).values({ espacoId, termo: "x y", pais: "br", idioma: "pt", resultados: 10, status: "buscado" }).returning())[0]!
+    const pagina = (buscaId: string, n: number, extra: Partial<typeof schema.paginasGoogle.$inferInsert> = {}) => ({ buscaId, posicao: n, url: `https://site${n}.com.br/`, dominio: `site${n}.com.br`, ...extra })
+    try {
+      const a = await busca(padrao!.id)
+      const b = await busca(outroProjeto.id)
+      const jaTinha = [{ texto: "R$ 1", valorCentavos: 100, tipo: "preco" as const }]
+      await db.insert(schema.paginasGoogle).values([
+        // 30 páginas do primeiro projeto e 1 do outro: mais de um lote
+        ...Array.from({ length: 30 }, (_, i) => pagina(a.id, i + 1, { texto, statusLeitura: "lida" })),
+        pagina(b.id, 1, { texto, statusLeitura: "falhou", erro: "x" }),
+        // a varredura já preencheu esta: não é lida de novo
+        pagina(a.id, 31, { texto, statusLeitura: "varrida", varridaEm: new Date() }),
+        // sem texto, com preço já guardado e sem nada a achar: ficam como estão
+        pagina(a.id, 32, { statusLeitura: "falhou" }),
+        pagina(a.id, 33, { texto, precos: jaTinha, statusLeitura: "lida" }),
+        pagina(a.id, 34, { texto: semPreco, statusLeitura: "lida" }),
+      ])
+      const antes = await db.select().from(schema.paginasGoogle)
+
+      expect(await retroativos.preencherPrecosDasPaginas()).toBe(31)
+      const depois = await db.select().from(schema.paginasGoogle)
+      const por = (lista: typeof depois, dominio: string, busca: string) => lista.find((p) => p.dominio === dominio && p.buscaId === busca)!
+
+      for (const d of depois.filter((p) => (p.buscaId === a.id && p.posicao <= 30) || p.buscaId === b.id)) {
+        expect(d.precos.map((x) => x.valorCentavos), d.dominio).toEqual([9700, 970])
+        expect(d.sinalDeCompra).toBe(true)
+        // só as duas colunas mudam: o resto da linha é o mesmo de antes
+        const { precos: _p, sinalDeCompra: _s, ...resto } = d
+        const { precos: _p0, sinalDeCompra: _s0, ...restoAntes } = antes.find((x) => x.id === d.id)!
+        expect(resto).toEqual(restoAntes)
+      }
+      expect(por(depois, "site31.com.br", a.id)).toEqual(por(antes, "site31.com.br", a.id))
+      expect(por(depois, "site32.com.br", a.id)).toEqual(por(antes, "site32.com.br", a.id))
+      expect(por(depois, "site33.com.br", a.id).precos).toEqual(jaTinha)
+      expect(por(depois, "site34.com.br", a.id)).toMatchObject({ precos: [], sinalDeCompra: false })
+      expect(por(depois, "site31.com.br", a.id).varridaEm).not.toBeNull()
+      expect(por(depois, "site1.com.br", a.id).varridaEm).toBeNull()
+
+      // idempotente: uma segunda passada não acha mais nada para preencher
+      expect(await retroativos.preencherPrecosDasPaginas()).toBe(0)
+      expect(await db.select().from(schema.paginasGoogle)).toEqual(depois)
+    } finally {
+      await db.delete(schema.buscasGoogle).where(eq(schema.buscasGoogle.espacoId, outroProjeto.id))
+      await db.delete(schema.espacos).where(eq(schema.espacos.id, outroProjeto.id))
+    }
+  })
+
+  it("dois cliques seguidos em ler ou em varrer reservam as páginas uma vez só: um 202, um 400 e uma tarefa", async () => {
+    const id = await buscaClassificada()
+    const [v1, v2] = await Promise.all([varrer(id), varrer(id)])
+    expect([v1.status, v2.status].sort()).toEqual([202, 400])
+    expect(await tarefasDe("varrer_paginas_google")).toHaveLength(1)
+
+    const outra = await buscaClassificada()
+    const ler = () => pedir(`/buscas-google/${outra}/ler`, { method: "POST" })
+    const [l1, l2] = await Promise.all([ler(), ler()])
+    expect([l1.status, l2.status].sort()).toEqual([202, 400])
+    const naFila = await tarefasDe("ler_paginas_google")
+    expect(naFila).toHaveLength(1)
+    expect((naFila[0]!.carga as { paginaIds: string[] }).paginaIds).toHaveLength(2)
+  })
+
+  it("a varredura não sobrescreve a página que mudou de estado enquanto o Apify abria", async () => {
+    const id = await buscaClassificada()
+    expect((await varrer(id)).status).toBe(202)
+    mocks.conjuntos["ds-paginas"] = [PAGINA_DE_VENDA, PAGINA_DE_BLOG, PAGINA_BLOQUEADA]
+    const blog = await idDe(id, "blog.com")
+    // enquanto o Apify abre, outro caminho já deixou o blog como lido
+    mocks.esperarColeta.mockImplementationOnce(async (run: string) => {
+      await db.update(schema.paginasGoogle).set({ statusLeitura: "lida" }).where(eq(schema.paginasGoogle.id, blog))
+      return { id: run, status: "SUCCEEDED", defaultDatasetId: "ds-paginas", usageTotalUsd: 0.01 }
+    })
+    await rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)
+    expect(await estadoDasPaginas(id)).toMatchObject({ "escolaa.com.br": "varrida", "blog.com": "lida" })
+    expect((await detalhe(id)).paginas.find((p) => p.id === blog)!.varridaEm).toBeNull()
+  })
+
+  it("a marca de leitura também muda nas páginas que estão sendo varridas, para não voltar para dentro do Ler N", async () => {
+    const id = await buscaClassificada()
+    expect((await detalhe(id)).paginas.filter((p) => p.escolhida).map((p) => p.dominio)).toEqual(["escolaa.com.br", "escolab.com.br"])
+    expect((await varrer(id)).status).toBe(202)
+
+    // durante a varredura a pessoa tira a marca
+    expect((await pedir(`/buscas-google/${id}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: [] }) })).status).toBe(200)
+    expect((await detalhe(id)).paginas.some((p) => p.escolhida)).toBe(false)
+    mocks.conjuntos["ds-paginas"] = [PAGINA_DE_VENDA, PAGINA_DE_BLOG, PAGINA_BLOQUEADA]
+    await rodar("varrer_paginas_google", jobs.varrerPaginasGoogle as never)
+    expect(await json(await pedir(`/buscas-google/${id}/estimativa-leitura`))).toMatchObject({ paginas: 0 })
+    // e dá para marcar uma página que está sendo varrida
+    const outra = await buscaClassificada()
+    expect((await varrer(outra)).status).toBe(202)
+    await pedir(`/buscas-google/${outra}/escolha`, { method: "PUT", body: JSON.stringify({ paginaIds: [await idDe(outra, "blog.com")] }) })
+    expect((await detalhe(outra)).paginas.filter((p) => p.escolhida).map((p) => p.dominio)).toEqual(["blog.com"])
+  })
+
+  it("tira_ruido guarda o valor efetivo: termo de 30 a 32 palavras não ganha os -site:, então grava falso; 29 palavras ganham", async () => {
+    const palavras = (n: number) => Array.from({ length: n }, (_, i) => `p${i + 1}`).join(" ")
+    const curto = (await criar({ termo: palavras(29) })).corpo.id!
+    const longo = (await criar({ termo: palavras(30) })).corpo.id!
+    const maximo = (await criar({ termo: palavras(32) })).corpo.id!
+    expect((await detalhe(curto)).busca.tiraRuido).toBe(true)
+    expect((await detalhe(longo)).busca.tiraRuido).toBe(false)
+    expect((await detalhe(maximo)).busca.tiraRuido).toBe(false)
+    const lista = await json<{ id: string; tiraRuido: boolean }[]>(await pedir("/buscas-google"))
+    expect(Object.fromEntries(lista.map((b) => [b.id, b.tiraRuido]))).toEqual({ [curto]: true, [longo]: false, [maximo]: false })
+
+    await rodar("buscar_google", jobs.buscarGoogle as never)
+    // a de 29 palavras vai com os 3 operadores (32 palavras); as de 30 e 32 vão como foram digitadas
+    expect(mocks.iniciarBuscaGoogle.mock.calls.map((c) => c[0].termo)).toEqual([`${palavras(29)} -site:gov.br -site:edu.br -site:jus.br`, palavras(30), palavras(32)])
+  })
+
+  it("repetir regrava o tira_ruido efetivo: uma busca antiga com o valor errado volta a dizer a verdade", async () => {
+    const palavras = Array.from({ length: 31 }, (_, i) => `p${i + 1}`).join(" ")
+    const id = (await criar({ termo: palavras })).corpo.id!
+    mocks.esperarColeta.mockResolvedValueOnce({ id: "run-busca", status: "FAILED", defaultDatasetId: "ds-busca", usageTotalUsd: 0 })
+    await expect(rodar("buscar_google", jobs.buscarGoogle as never)).rejects.toThrow(/falhou no Apify/)
+    // como as buscas de antes da correção, que guardavam o que a pessoa pediu
+    await db.update(schema.buscasGoogle).set({ tiraRuido: true }).where(eq(schema.buscasGoogle.id, id))
+    expect((await detalhe(id)).busca.tiraRuido).toBe(true)
+    expect((await pedir(`/buscas-google/${id}/repetir`, { method: "POST" })).status).toBe(202)
+    expect((await detalhe(id)).busca.tiraRuido).toBe(false)
   })
 })

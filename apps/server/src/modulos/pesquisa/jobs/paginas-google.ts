@@ -7,7 +7,8 @@ import { chamarJev, MODELO_JEV, USD_POR_TOKEN_JEV } from "../../../providers/jev
 import { gerarJson } from "../../../providers/openrouter"
 import { enfileirar, ErroTemporario, type Tarefa } from "../../../queue"
 import { obterSegredo } from "../../../segredos"
-import { chaveDaUrl, estimarLeituraDePaginas, extrairLinks, recortarTexto, USD } from "../google"
+import { chaveDaUrl, estimarVarredura, extrairLinks, extrairPrecos, recortarTexto, temSinalDeCompra, USD } from "../google"
+import type { StatusLeituraPagina } from "../google-tipos"
 import { interpretarDescricaoPagina, montarPromptDaPagina } from "../pagina-leitura"
 import { PERGUNTAS_DA_PAGINA } from "../perguntas-pagina"
 import { iniciarLeituraDePaginas } from "../providers/apify-google"
@@ -28,10 +29,60 @@ interface CargaLeitura {
   runId?: string
 }
 
-async function marcarFalha(ids: string[], erro: string) {
+/** `quando` limita a troca às páginas que ainda estão neste estado: quem já seguiu adiante não volta a falhar. */
+async function marcarFalha(ids: string[], erro: string, quando?: StatusLeituraPagina) {
   if (ids.length === 0) return
-  await db.update(paginasGoogle).set({ statusLeitura: "falhou", erro }).where(inArray(paginasGoogle.id, ids))
+  await db
+    .update(paginasGoogle)
+    .set({ statusLeitura: "falhou", erro })
+    .where(and(inArray(paginasGoogle.id, ids), quando ? eq(paginasGoogle.statusLeitura, quando) : undefined))
 }
+
+/**
+ * Abre as páginas de uma vez pelo Apify e devolve o texto que cada uma deu. O `runId` fica guardado na carga da tarefa: se o
+ * servidor cair, a tarefa retoma a mesma execução em vez de pagar outra. É o mesmo ator na varredura e na leitura funda.
+ */
+async function abrirPaginasNoApify(tarefa: Tarefa, carga: CargaLeitura, paginas: { url: string }[]) {
+  const coletaUsd = estimarVarredura(paginas.length).coletaUsd
+  let runId = carga.runId
+  if (!runId) {
+    await conferirOrcamento(coletaUsd)
+    const execucao = await iniciarLeituraDePaginas({ urls: paginas.map((p) => p.url), tetoUsd: carga.tetoUsd })
+    runId = execucao.id
+    await db.update(tarefas).set({ carga: { ...carga, runId } }).where(eq(tarefas.id, tarefa.id))
+  }
+
+  const fim = await esperarColeta(runId)
+  const linhas = fim.status === "FAILED" ? [] : ((await baixarItens(fim.defaultDatasetId, paginas.length * 2)) as Record<string, unknown>[])
+
+  if (!(await coletaJaCobrada(runId))) {
+    await registrarCusto({ provedor: "apify", modelo: "website-content-crawler", operacao: `coletar:${runId}`, usd: fim.usageTotalUsd || coletaUsd })
+  }
+
+  // O endereço que voltou pode ter mudado (redirecionamento): casa pelos dois.
+  const porChave = new Map<string, Record<string, unknown>>()
+  for (const item of linhas) {
+    const crawl = (item.crawl ?? {}) as { loadedUrl?: unknown }
+    for (const u of [item.url, crawl.loadedUrl]) if (typeof u === "string") porChave.set(chaveDaUrl(u), item)
+  }
+  return {
+    falhouNoApify: fim.status === "FAILED",
+    /** Texto da página, ou vazio quando ela não abriu ou veio curta demais para ser uma página de verdade. */
+    textoDe(url: string): string {
+      const item = porChave.get(chaveDaUrl(url))
+      const conteudo = typeof item?.markdown === "string" && item.markdown.length >= MIN_TEXTO_DA_PAGINA ? item.markdown : typeof item?.text === "string" ? item.text : ""
+      return conteudo.trim().length < MIN_TEXTO_DA_PAGINA ? "" : conteudo
+    },
+  }
+}
+
+/** Tudo o que se tira do texto da página por código, sem IA: é o que a varredura e a leitura funda guardam ao abri-la. */
+const lidoDoTexto = (conteudo: string) => ({
+  texto: conteudo.slice(0, MAX_TEXTO_GUARDADO),
+  links: extrairLinks(conteudo),
+  precos: extrairPrecos(conteudo),
+  sinalDeCompra: temSinalDeCompra(conteudo),
+})
 
 /** Abre as páginas escolhidas de uma vez pelo Apify, guarda o texto e os links de cada uma e manda descrevê-las. */
 export async function lerPaginasGoogle(tarefa: Tarefa) {
@@ -40,7 +91,7 @@ export async function lerPaginasGoogle(tarefa: Tarefa) {
     await executarLeitura(tarefa, carga)
   } catch (e) {
     if (!(e instanceof ErroTemporario)) {
-      await marcarFalha(carga.paginaIds, e instanceof Error ? e.message : t("pesquisa.google.leituraFalhou"))
+      await marcarFalha(carga.paginaIds, e instanceof Error ? e.message : t("pesquisa.google.leituraFalhou"), "na_fila")
       await verificarFimDaLeitura(carga.buscaId)
     }
     throw e
@@ -51,47 +102,64 @@ async function executarLeitura(tarefa: Tarefa, carga: CargaLeitura) {
   const paginas = (await db.select().from(paginasGoogle).where(and(eq(paginasGoogle.buscaId, carga.buscaId), inArray(paginasGoogle.id, carga.paginaIds)))).filter((p) => p.statusLeitura === "na_fila")
   if (paginas.length === 0) return
 
-  let runId = carga.runId
-  if (!runId) {
-    await conferirOrcamento(estimarLeituraDePaginas(paginas.length, false).coletaUsd)
-    const execucao = await iniciarLeituraDePaginas({ urls: paginas.map((p) => p.url), tetoUsd: carga.tetoUsd })
-    runId = execucao.id
-    await db.update(tarefas).set({ carga: { ...carga, runId } }).where(eq(tarefas.id, tarefa.id))
-  }
-
-  const fim = await esperarColeta(runId)
-  const linhas = fim.status === "FAILED" ? [] : ((await baixarItens(fim.defaultDatasetId, paginas.length * 2)) as Record<string, unknown>[])
-
-  if (!(await coletaJaCobrada(runId))) {
-    await registrarCusto({
-      provedor: "apify",
-      modelo: "website-content-crawler",
-      operacao: `coletar:${runId}`,
-      usd: fim.usageTotalUsd || estimarLeituraDePaginas(paginas.length, false).coletaUsd,
-    })
-  }
-
-  // O endereço que voltou pode ter mudado (redirecionamento): casa pelos dois.
-  const porChave = new Map<string, Record<string, unknown>>()
-  for (const item of linhas) {
-    const crawl = (item.crawl ?? {}) as { loadedUrl?: unknown }
-    for (const u of [item.url, crawl.loadedUrl]) if (typeof u === "string") porChave.set(chaveDaUrl(u), item)
-  }
-
-  for (const p of paginas) {
-    const item = porChave.get(chaveDaUrl(p.url))
-    const conteudo = typeof item?.markdown === "string" && item.markdown.length >= MIN_TEXTO_DA_PAGINA ? item.markdown : typeof item?.text === "string" ? item.text : ""
-    if (conteudo.trim().length < MIN_TEXTO_DA_PAGINA) {
-      await marcarFalha([p.id], fim.status === "FAILED" ? t("pesquisa.google.leituraFalhouNoApify") : t("pesquisa.google.paginaSemTexto"))
-      continue
-    }
-    await db
-      .update(paginasGoogle)
-      .set({ texto: conteudo.slice(0, MAX_TEXTO_GUARDADO), links: extrairLinks(conteudo), statusLeitura: "lendo", erro: null })
-      .where(eq(paginasGoogle.id, p.id))
+  // Página cujo texto já está guardado (a varredura ou uma leitura anterior a abriu) vai direto para a descrição, sem pagar a coleta
+  // de novo. Isto vem antes do Apify para uma falha da coleta das outras nunca derrubar quem já está pronto.
+  const abertas = paginas.filter((p) => p.texto)
+  for (const p of abertas) {
+    await db.update(paginasGoogle).set({ statusLeitura: "lendo", erro: null }).where(eq(paginasGoogle.id, p.id))
     await enfileirar("descrever_pagina_google", { paginaId: p.id })
   }
+
+  const aAbrir = paginas.filter((p) => !p.texto)
+  if (aAbrir.length > 0) {
+    const coleta = await abrirPaginasNoApify(tarefa, carga, aAbrir)
+    for (const p of aAbrir) {
+      const conteudo = coleta.textoDe(p.url)
+      if (!conteudo) {
+        await marcarFalha([p.id], coleta.falhouNoApify ? t("pesquisa.google.leituraFalhouNoApify") : t("pesquisa.google.paginaSemTexto"))
+        continue
+      }
+      await db.update(paginasGoogle).set({ ...lidoDoTexto(conteudo), statusLeitura: "lendo", erro: null }).where(eq(paginasGoogle.id, p.id))
+      await enfileirar("descrever_pagina_google", { paginaId: p.id })
+    }
+  }
   await verificarFimDaLeitura(carga.buscaId)
+}
+
+/**
+ * Varredura barata: abre as páginas pelo Apify e guarda texto, links, preços e sinal de compra, tudo lido por código. Não chama
+ * modelo nem Jev e nunca dispara a síntese: a leitura funda é outro clique, com outro custo à vista. Uma página que não abre
+ * falha sozinha; as outras seguem.
+ */
+export async function varrerPaginasGoogle(tarefa: Tarefa) {
+  const carga = tarefa.carga as unknown as CargaLeitura
+  try {
+    await executarVarredura(tarefa, carga)
+  } catch (e) {
+    // Falha passageira volta para a fila e as páginas continuam `varrendo`; só a última tentativa as marca como falhadas.
+    const ultima = e instanceof ErroTemporario ? e.contaTentativa && tarefa.tentativas >= tarefa.maxTentativas : true
+    if (ultima) await marcarFalha(carga.paginaIds, e instanceof Error ? e.message : t("pesquisa.google.varreduraFalhou"), "varrendo")
+    throw e
+  }
+}
+
+async function executarVarredura(tarefa: Tarefa, carga: CargaLeitura) {
+  const paginas = (await db.select().from(paginasGoogle).where(and(eq(paginasGoogle.buscaId, carga.buscaId), inArray(paginasGoogle.id, carga.paginaIds)))).filter((p) => p.statusLeitura === "varrendo")
+  if (paginas.length === 0) return
+
+  const coleta = await abrirPaginasNoApify(tarefa, carga, paginas)
+  for (const p of paginas) {
+    const conteudo = coleta.textoDe(p.url)
+    if (!conteudo) {
+      await marcarFalha([p.id], coleta.falhouNoApify ? t("pesquisa.google.varreduraFalhouNoApify") : t("pesquisa.google.paginaSemTexto"), "varrendo")
+      continue
+    }
+    // Só se a página ainda está `varrendo`: se outro caminho a mudou enquanto o Apify abria (leitura funda, nova escolha), vale o dele.
+    await db
+      .update(paginasGoogle)
+      .set({ ...lidoDoTexto(conteudo), varridaEm: new Date(), statusLeitura: "varrida", erro: null })
+      .where(and(eq(paginasGoogle.id, p.id), eq(paginasGoogle.statusLeitura, "varrendo")))
+  }
 }
 
 /**

@@ -322,6 +322,16 @@ Pedido do Tai: todas as pesquisas deviam começar do mesmo jeito, mudando só a 
 - **Criativos fica como está** ("Novo criativo" cria uma peça, não é pesquisa), com os nomes novos nos botões e no seletor de origem.
 - **Mexeu no núcleo da tela de forma compatível:** `Segmentado` aceita opção desabilitada com dica; o menu aceita vários prefixos por item e marca o item que cobre mais do endereço.
 
+## Favoritos de pessoas e negócios (5 de outubro de 2026)
+
+Pedido do Tai: separar "favoritos que você acompanha" das "outras empresas que já apareceram" (BYU, Grupo Uninter e Santander não interessam, Pedro Sobral interessa). Desenho em `docs/superpowers/specs/2026-10-05-favoritos-design.md`. Pesquisa 1.7.0.
+
+- **Etiqueta ganha `favorita`.** Quem se acompanha em Redes sociais nasce favorito (a migração `0008` marca as que já existiam: Pedro Sobral). As outras ganham estrela à mão. A escolha manual vale para sempre (`favorita_manual`): o app nunca a desfaz.
+- **Favoritar uma etiqueta oculta a mostra** (e a escolha de ocultar fica manual). Um favorito nunca fica escondido: o botão Ocultar fica desabilitado na página de um favorito (o servidor ainda aceita ocultar sozinho uma favorita, a tela não oferece).
+- **Juntar:** o destino fica favorito se a origem ou ele eram, a não ser que o destino tenha escolha manual.
+- **Tela:** a página "Pessoas e negócios" tem dois grupos, "Favoritos" (padrão) e "Apareceram nas pesquisas" (`?grupo=`), com a mesma busca, filtro Pessoas/Negócios e "Mostrar ocultas". A barra de etiquetas das listas mostra os favoritos primeiro, e os demais ficam atrás de "Outros (N)" quando a lista tem pelo menos um favorito. Os selos dos cartões trazem os favoritos à frente, com uma estrelinha. A estrela troca na hora e volta atrás se o servidor recusar.
+- **Limites conhecidos:** apagar um acompanhado não tira a estrela da etiqueta; a busca da barra não abre o "Outros" sozinha (só mostra quantos achou atrás do botão); favoritar anúncios, páginas e posts soltos fica para a etapa do Lead ideal.
+
 ## Pendências
 
 - Manifesto com versão mínima de um módulo do qual se depende (hoje só o núcleo é conferido; Criação 1.2.0 exige Pesquisa 1.4.0).

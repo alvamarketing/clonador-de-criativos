@@ -96,6 +96,8 @@ export interface EtiquetaResumo {
   nome: string
   /** Em branco enquanto o app ainda não decidiu (ou sem chave do OpenRouter). */
   tipo: TipoDeEtiqueta | null
+  /** Quem a pessoa acompanha de perto. Quem entra em Redes sociais já nasce favorito; as outras ela marca com a estrela. */
+  favorita: boolean
 }
 
 /** Quantos itens da etiqueta há em cada tela. */

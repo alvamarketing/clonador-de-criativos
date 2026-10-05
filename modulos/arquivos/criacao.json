@@ -79,8 +79,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/criacao/integracao.test.ts",
-      "sha256": "bb959ce14eea071204dd09501f9573ff1c8fa96dfb01bffd5ff065f83713a675",
-      "bytes": 22513
+      "sha256": "79443bf70cfbc59d5af7927d2bee2685a802cabe0f4b2d9fd5351c38eaba7914",
+      "bytes": 23838
     },
     {
       "caminho": "apps/server/src/modulos/criacao/jobs/gerar-imagem.ts",

@@ -51,6 +51,10 @@ export const etiquetas = pgTable(
     oculta: boolean("oculta").notNull().default(false),
     /** A pessoa ocultou ou desocultou: o app nunca mais muda `oculta` sozinho. */
     ocultaManual: boolean("oculta_manual").notNull().default(false),
+    /** Pessoa ou negócio que importa: vem primeiro nas listas, nas barras e nos selos. Quem se acompanha em Redes sociais nasce favorito. */
+    favorita: boolean("favorita").notNull().default(false),
+    /** A pessoa marcou ou tirou a estrela à mão: o app nunca mais muda `favorita` sozinho. */
+    favoritaManual: boolean("favorita_manual").notNull().default(false),
     criadoEm: criadoEm(),
   },
   (t) => [index("etiquetas_espaco_idx").on(t.espacoId)],

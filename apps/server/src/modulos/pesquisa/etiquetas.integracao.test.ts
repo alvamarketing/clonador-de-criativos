@@ -23,12 +23,14 @@ interface EtiquetaApi {
   nome: string
   tipo: string | null
   oculta: boolean
+  favorita: boolean
   contagens: { organico: number; anuncios: number; concorrentes: number; buscas: number; paginas: number; criativos: number }
 }
 interface Selo {
   id: string
   nome: string
   tipo: string | null
+  favorita: boolean
 }
 interface ComSelos {
   id: string
@@ -752,11 +754,12 @@ describe.skipIf(!bancoLigado)("Etiquetas: pessoas e negócios por projeto", () =
       const resposta = await doA("/etiquetas")
       expect(resposta.status).toBe(200)
       const lista = await json<EtiquetaApi[]>(resposta)
-      expect(lista).toEqual([{ id: expect.any(String), nome: "Pedro Sobral", tipo: null, oculta: false, contagens: { organico: 1, anuncios: 0, concorrentes: 0, buscas: 0, paginas: 0, criativos: 0 } }])
+      expect(lista).toEqual([{ id: expect.any(String), nome: "Pedro Sobral", tipo: null, oculta: false, favorita: true, contagens: { organico: 1, anuncios: 0, concorrentes: 0, buscas: 0, paginas: 0, criativos: 0 } }])
 
       await cenario()
       const cheia = await json<EtiquetaApi[]>(await doA("/etiquetas"))
-      expect(cheia.map((e) => e.nome)).toEqual(["Escola Alfa", "Beta Studio", "outraescola.com.br", "Pedro Sobral"])
+      // quem se acompanha é favorito e vem primeiro (Beta Studio e Pedro Sobral, pelo nome); depois as mais cheias
+      expect(cheia.map((e) => e.nome)).toEqual(["Beta Studio", "Pedro Sobral", "Escola Alfa", "outraescola.com.br"])
     })
 
     it("as contagens seguem as regras do desenho", async () => {
@@ -946,7 +949,7 @@ describe.skipIf(!bancoLigado)("Etiquetas: pessoas e negócios por projeto", () =
       const alfa = (await etiquetaDe("Escola Alfa")).id
       const lista = await json<ComSelos[]>(await doA(`/buscas-google?etiqueta=${alfa}`))
       expect(lista.map((b) => b.id)).toEqual([c.b1.id])
-      expect(lista[0]!.etiquetas).toEqual([{ id: alfa, nome: "Escola Alfa", tipo: null }])
+      expect(lista[0]!.etiquetas).toEqual([{ id: alfa, nome: "Escola Alfa", tipo: null, favorita: false }])
       const todas = await json<ComSelos[]>(await doA("/buscas-google"))
       expect(todas).toHaveLength(3)
       expect(todas.find((b) => b.id === c.b2.id)!.etiquetas.map((e) => e.nome)).toEqual(["outraescola.com.br"])
@@ -993,7 +996,7 @@ describe.skipIf(!bancoLigado)("Etiquetas: pessoas e negócios por projeto", () =
       // o tipo aparece no selo
       const primeira = await etiquetaDe("Nome AAAA")
       await doA(`/etiquetas/${primeira.id}`, { method: "PATCH", ...corpo({ tipo: "negocio" }) })
-      expect((await selosDoPedido()).etiquetas[0]).toEqual({ id: primeira.id, nome: "Nome AAAA", tipo: "negocio" })
+      expect((await selosDoPedido()).etiquetas[0]).toEqual({ id: primeira.id, nome: "Nome AAAA", tipo: "negocio", favorita: false })
     })
   })
 

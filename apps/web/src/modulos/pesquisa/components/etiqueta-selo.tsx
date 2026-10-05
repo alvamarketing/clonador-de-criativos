@@ -1,4 +1,5 @@
 import { Link } from "react-router"
+import { Star } from "lucide-react"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { selosDoCartao } from "@/modulos/pesquisa/lib/etiquetas"
@@ -20,11 +21,17 @@ export function EtiquetaSelo({
   etiqueta: EtiquetaResumo
   aoEscolher?: (id: string) => void
 }) {
-  const rotulo = rotuloDaEtiqueta(etiqueta)
+  // Quem é favorito leva uma estrelinha; o leitor de tela ouve "favorito" junto do nome.
+  const rotulo = etiqueta.favorita
+    ? `${rotuloDaEtiqueta(etiqueta)}, ${t("pesquisa.etiquetas.selo.favorito")}`
+    : rotuloDaEtiqueta(etiqueta)
   const conteudo = (
     <>
       <IconeDeTipo tipo={etiqueta.tipo} className="size-3 shrink-0" />
       <span className="truncate">{etiqueta.nome}</span>
+      {etiqueta.favorita && (
+        <Star className="size-3 shrink-0 fill-current text-warn" aria-hidden />
+      )}
     </>
   )
   if (aoEscolher) {
@@ -54,7 +61,7 @@ export function EtiquetaSelo({
   )
 }
 
-/** Os selos de um cartão: até 3 e um "+N" com os que ficaram de fora (os que sobraram aqui mais `mais`, que o servidor cortou). */
+/** Os selos de um cartão: até 3, com as favoritas à frente, e um "+N" com os que ficaram de fora (os que sobraram aqui mais `mais`, que o servidor cortou). */
 export function EtiquetaSelos({
   etiquetas,
   mais,

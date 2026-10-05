@@ -279,7 +279,7 @@ describe.skipIf(!bancoLigado)("Criação: cada projeto tem as suas marcas e os s
   describe("etiquetas nos criativos", () => {
     interface ItemDaLista {
       id: string
-      etiquetas: { id: string; nome: string; tipo: string | null }[]
+      etiquetas: { id: string; nome: string; tipo: string | null; favorita: boolean }[]
       etiquetasMais: number
     }
     let seq = 0
@@ -322,6 +322,28 @@ describe.skipIf(!bancoLigado)("Criação: cada projeto tem as suas marcas e os s
       expect((await json<ItemDaLista[]>(await doA(`/clones?etiqueta=${pedro.id}&publicacaoId=${c1.pub.id}`))).map((c) => c.id)).toEqual([c1.clone.id])
       expect(await json<ItemDaLista[]>(await doA(`/clones?etiqueta=${B}`))).toEqual([])
       expect((await doA("/clones?etiqueta=abc")).status).toBe(400)
+    })
+
+    it("o selo de cada criativo traz `favorita`, e a estrela marcada na Pesquisa aparece na lista de criativos", async () => {
+      const [marca] = await db.insert(schema.marcas).values({ espacoId: A, nome: "Marca do A" }).returning()
+      const pedro = await etiqueta(A, "Pedro Sobral", { favorita: true })
+      const alfa = await etiqueta(A, "Escola Alfa")
+      const c1 = await criativo(A, marca!.id, pedro.id)
+      const c2 = await criativo(A, marca!.id, alfa.id)
+
+      const por = async () => {
+        const todos = await json<ItemDaLista[]>(await doA("/clones"))
+        return (id: string) => todos.find((c) => c.id === id)!.etiquetas
+      }
+      let selos = await por()
+      expect(selos(c1.clone.id)).toEqual([{ id: pedro.id, nome: "Pedro Sobral", tipo: null, favorita: true }])
+      expect(selos(c2.clone.id)).toEqual([{ id: alfa.id, nome: "Escola Alfa", tipo: null, favorita: false }])
+
+      expect((await doA(`/etiquetas/${alfa.id}`, { method: "PATCH", ...corpo({ favorita: true }) })).status).toBe(200)
+      selos = await por()
+      expect(selos(c2.clone.id).map((e) => e.favorita)).toEqual([true])
+      // o filtro por etiqueta continua o mesmo
+      expect((await json<ItemDaLista[]>(await doA(`/clones?etiqueta=${alfa.id}`))).map((c) => c.id)).toEqual([c2.clone.id])
     })
 
     it("o projeto B não vê os criativos nem as etiquetas do A, nem filtrando pelo id da etiqueta do A", async () => {

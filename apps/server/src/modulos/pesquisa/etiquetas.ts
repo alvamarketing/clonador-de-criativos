@@ -7,6 +7,7 @@ import { listarProjetos } from "../../projetos"
 import { enfileirar } from "../../queue"
 import { servico } from "../../servicos"
 import { acharEtiqueta, chaveDe, chavesDoNome, identificadorDeRede, marcaDoDominio, TAMANHO_MINIMO_DA_CHAVE, type EtiquetaConhecida } from "./etiquetas-chaves"
+import { estrelaAposJuntar, ordemDaLista, ordemDosSelos } from "./etiquetas-favoritas"
 import { ETIQUETAS_POR_LOTE } from "./etiquetas-tipo"
 import {
   acompanhados,
@@ -24,8 +25,9 @@ import {
 
 /*
  * Etiquetas: uma pessoa ou um negócio, por projeto. O desenho (decisões, API, algoritmo) está em
- * docs/superpowers/specs/2026-10-04-etiquetas-design.md. Este arquivo tem três partes: a fila por projeto, a sincronização (que
- * cria e liga as etiquetas sozinha) e as consultas que as rotas usam (contagens, selos, filtros e a junção).
+ * docs/superpowers/specs/2026-10-04-etiquetas-design.md (a estrela de favorito, em 2026-10-05-favoritos-design.md). Este arquivo
+ * tem três partes: a fila por projeto, a sincronização (que cria e liga as etiquetas sozinha) e as consultas que as rotas usam
+ * (contagens, selos, filtros e a junção).
  */
 
 // ---- Fila por projeto ----
@@ -225,11 +227,34 @@ class Rodada {
   }
 }
 
+/**
+ * Liga acompanhados à etiqueta. Quem se acompanha em Redes sociais é um favorito: a etiqueta em que um acompanhado entra passa a favorita,
+ * a não ser que a pessoa tenha escolhido à mão (estrela marcada ou tirada). Ligar e favoritar numa transação só; o segundo comando é uma
+ * linha só (a etiqueta do grupo) e não escreve nada quando ela já é favorita ou quando a escolha é da pessoa.
+ */
+async function ligarAcompanhados(ids: string[], etiquetaId: string) {
+  if (ids.length === 0) return
+  await db.transaction(async (tx) => {
+    let ligados = 0
+    for (let i = 0; i < ids.length; i += TAMANHO_DO_LOTE) {
+      const feitos = await tx
+        .update(acompanhados)
+        .set({ etiquetaId })
+        .where(and(inArray(acompanhados.id, ids.slice(i, i + TAMANHO_DO_LOTE)), doProjeto(acompanhados.espacoId), isNull(acompanhados.etiquetaId)))
+        .returning({ id: acompanhados.id })
+      ligados += feitos.length
+    }
+    if (ligados === 0) return
+    await tx
+      .update(etiquetas)
+      .set({ favorita: true })
+      .where(and(eq(etiquetas.id, etiquetaId), doProjeto(etiquetas.espacoId), eq(etiquetas.favoritaManual, false), eq(etiquetas.favorita, false)))
+  })
+}
+
 /** Liga os itens do grupo à etiqueta. Só toca em item que ainda está sem etiqueta. */
 async function ligar(itens: Itens, etiquetaId: string) {
-  await emLotes(itens.acompanhados, (ids) =>
-    db.update(acompanhados).set({ etiquetaId }).where(and(inArray(acompanhados.id, ids), doProjeto(acompanhados.espacoId), isNull(acompanhados.etiquetaId))),
-  )
+  await ligarAcompanhados(itens.acompanhados, etiquetaId)
   await emLotes(itens.perfis, (ids) => db.update(perfis).set({ etiquetaId }).where(and(inArray(perfis.id, ids), doProjeto(perfis.espacoId), isNull(perfis.etiquetaId))))
   // As páginas não guardam o projeto: os ids vieram de uma consulta que já juntou com a busca do projeto.
   await emLotes(itens.paginas, (ids) => db.update(paginasGoogle).set({ etiquetaId }).where(and(inArray(paginasGoogle.id, ids), isNull(paginasGoogle.etiquetaId))))
@@ -492,12 +517,22 @@ export interface EtiquetaPublica {
   nome: string
   tipo: TipoDeEtiqueta | null
   oculta: boolean
+  /** Estrela: quem se acompanha em Redes sociais nasce favorito; qualquer outra etiqueta a pessoa marca à mão. */
+  favorita: boolean
   contagens: ContagensDaEtiqueta
 }
 
-/** O que cada lista mostra no cartão de um item: até 6 etiquetas e quantas ficaram de fora. */
+/** A etiqueta como aparece no selo de um cartão. */
+export interface EtiquetaResumo {
+  id: string
+  nome: string
+  tipo: TipoDeEtiqueta | null
+  favorita: boolean
+}
+
+/** O que cada lista mostra no cartão de um item: até 6 etiquetas (favoritas primeiro) e quantas ficaram de fora. */
 export interface SelosDoItem {
-  etiquetas: { id: string; nome: string; tipo: TipoDeEtiqueta | null }[]
+  etiquetas: EtiquetaResumo[]
   etiquetasMais: number
 }
 
@@ -586,20 +621,21 @@ export async function contagensDasEtiquetas(ids?: string[]): Promise<Map<string,
   return mapa
 }
 
-const comparadorDeNomes = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true })
-
-/** Mais cheias primeiro (a soma de tudo que a etiqueta reúne) e depois por nome. */
+/** Favoritas primeiro. Em cada grupo, mais cheias primeiro (a soma de tudo que a etiqueta reúne) e depois por nome, e o id desempata. */
 function ordenarPorEncheio(lista: EtiquetaPublica[]): EtiquetaPublica[] {
   const total = (e: EtiquetaPublica) => Object.values(e.contagens).reduce((soma, n) => soma + n, 0)
-  return lista.sort((a, b) => total(b) - total(a) || comparadorDeNomes.compare(a.nome, b.nome) || (a.id < b.id ? -1 : 1))
+  return lista
+    .map((e) => ({ e, ordem: { id: e.id, nome: e.nome, favorita: e.favorita, total: total(e) } }))
+    .sort((a, b) => ordemDaLista(a.ordem, b.ordem))
+    .map(({ e }) => e)
 }
 
 async function comContagens(linhas: (typeof etiquetas.$inferSelect)[]): Promise<EtiquetaPublica[]> {
   const contagens = await contagensDasEtiquetas(linhas.map((l) => l.id))
-  return linhas.map((l) => ({ id: l.id, nome: l.nome, tipo: l.tipo, oculta: l.oculta, contagens: contagens.get(l.id) ?? contagensZeradas() }))
+  return linhas.map((l) => ({ id: l.id, nome: l.nome, tipo: l.tipo, oculta: l.oculta, favorita: l.favorita, contagens: contagens.get(l.id) ?? contagensZeradas() }))
 }
 
-/** As etiquetas do projeto atual, mais cheias primeiro. As ocultas só vêm quando pedidas. */
+/** As etiquetas do projeto atual, favoritas primeiro e depois as mais cheias. As ocultas só vêm quando pedidas. */
 export async function listarEtiquetas(opcoes: { ocultas?: boolean } = {}): Promise<EtiquetaPublica[]> {
   const linhas = await db
     .select()
@@ -622,15 +658,20 @@ interface Ocorrencia {
   primeira?: boolean
 }
 
-/** Transforma as ocorrências de cada item nos selos do cartão: sem ocultas, até 6, mais frequentes primeiro. Uma consulta para todos os itens. */
+const candidatoAoSelo = (visiveis: Map<string, EtiquetaResumo>, o: Ocorrencia) => {
+  const e = visiveis.get(o.etiquetaId)!
+  return { id: e.id, nome: e.nome, favorita: e.favorita, peso: o.peso, primeira: o.primeira }
+}
+
+/** Transforma as ocorrências de cada item nos selos do cartão: sem ocultas, até 6, favoritas primeiro e depois as mais frequentes. Uma consulta para todos os itens. */
 async function montarSelos(ocorrencias: Map<string, Ocorrencia[]>): Promise<Map<string, SelosDoItem>> {
   const ids = [...new Set([...ocorrencias.values()].flatMap((lista) => lista.map((o) => o.etiquetaId)))]
   const selos = new Map<string, SelosDoItem>()
   if (ids.length === 0) return selos
-  const visiveis = new Map(
+  const visiveis = new Map<string, EtiquetaResumo>(
     (
       await db
-        .select({ id: etiquetas.id, nome: etiquetas.nome, tipo: etiquetas.tipo })
+        .select({ id: etiquetas.id, nome: etiquetas.nome, tipo: etiquetas.tipo, favorita: etiquetas.favorita })
         .from(etiquetas)
         .where(and(doProjeto(etiquetas.espacoId), inArray(etiquetas.id, ids), eq(etiquetas.oculta, false)))
     ).map((e) => [e.id, e]),
@@ -638,13 +679,7 @@ async function montarSelos(ocorrencias: Map<string, Ocorrencia[]>): Promise<Map<
   for (const [item, lista] of ocorrencias) {
     const doItem = lista
       .filter((o) => visiveis.has(o.etiquetaId))
-      .sort(
-        (a, b) =>
-          Number(b.primeira ?? false) - Number(a.primeira ?? false) ||
-          b.peso - a.peso ||
-          comparadorDeNomes.compare(visiveis.get(a.etiquetaId)!.nome, visiveis.get(b.etiquetaId)!.nome) ||
-          (a.etiquetaId < b.etiquetaId ? -1 : 1),
-      )
+      .sort((a, b) => ordemDosSelos(candidatoAoSelo(visiveis, a), candidatoAoSelo(visiveis, b)))
     if (doItem.length === 0) continue
     selos.set(item, { etiquetas: doItem.slice(0, MAXIMO_DE_SELOS).map((o) => visiveis.get(o.etiquetaId)!), etiquetasMais: Math.max(0, doItem.length - MAXIMO_DE_SELOS) })
   }
@@ -716,7 +751,9 @@ export function buscaDaEtiqueta(etiquetaId: string): SQL {
 /**
  * Junta `origemId` DENTRO de `destinoId`: as chaves e os vínculos nas quatro tabelas passam para o destino, a origem é apagada, e o
  * nome, o tipo e a ocultação do destino ficam como estavam. Exceções: destino oculto só pelo app, com uma origem visível dentro, passa a
- * aparecer; destino sem tipo e sem escolha da pessoa herda o tipo (e a escolha) da origem; e a prioridade do nome vira a maior das duas. Tudo numa transação, e na fila do projeto (nunca no meio de uma sincronização).
+ * aparecer; destino sem tipo e sem escolha da pessoa herda o tipo (e a escolha) da origem; e a prioridade do nome vira a maior das duas. A estrela
+ * segue a mesma ideia: o destino fica favorito se a origem ou o destino eram, a não ser que ele tenha escolha da pessoa (então vale a dele), e a
+ * escolha da pessoa vale se um dos dois a tinha. Tudo numa transação, e na fila do projeto (nunca no meio de uma sincronização).
  * `nao_encontrada` vale se qualquer uma das duas não for do projeto atual.
  */
 export function juntarEtiquetas(origemId: string, destinoId: string): Promise<"ok" | "mesma" | "nao_encontrada"> {
@@ -732,6 +769,7 @@ export function juntarEtiquetas(origemId: string, destinoId: string): Promise<"o
     const destinoAparece = destino.oculta && !destino.ocultaManual && !origem.oculta
     // O destino sem tipo e sem escolha da pessoa herda o tipo (e a escolha) da origem; o nome mais confiável dos dois fica valendo.
     const herdaOTipo = destino.tipo === null && !destino.tipoManual
+    const estrela = estrelaAposJuntar(destino, origem)
     await db.transaction(async (tx) => {
       await tx
         .update(etiquetas)
@@ -739,6 +777,7 @@ export function juntarEtiquetas(origemId: string, destinoId: string): Promise<"o
           nomePrioridade: Math.max(destino.nomePrioridade, origem.nomePrioridade),
           ...(destinoAparece ? { oculta: false } : {}),
           ...(herdaOTipo ? { tipo: origem.tipo, tipoManual: origem.tipoManual } : {}),
+          ...estrela,
         })
         .where(eq(etiquetas.id, destinoId))
       await tx.update(etiquetaChaves).set({ etiquetaId: destinoId }).where(eq(etiquetaChaves.etiquetaId, origemId))

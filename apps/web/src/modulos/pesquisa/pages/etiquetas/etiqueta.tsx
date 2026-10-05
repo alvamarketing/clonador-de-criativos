@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router"
 import {
   ArrowLeft,
@@ -35,9 +35,14 @@ import {
   SecaoOrganico,
   SecaoPedidos,
 } from "@/modulos/pesquisa/components/etiqueta-secoes"
+import { EtiquetaEstrela } from "@/modulos/pesquisa/components/etiqueta-estrela"
 import { IconeDeTipo } from "@/modulos/pesquisa/components/etiqueta-tipo"
 import { EstadoVazio } from "@/modulos/pesquisa/components/pedido-estado"
-import { useEditarEtiqueta, useEtiqueta } from "@/modulos/pesquisa/lib/queries"
+import {
+  useAlternarFavorita,
+  useEditarEtiqueta,
+  useEtiqueta,
+} from "@/modulos/pesquisa/lib/queries"
 import type { Etiqueta, TipoDeEtiqueta } from "@/modulos/pesquisa/lib/types"
 
 const TAMANHO_MAXIMO_DO_NOME = 80
@@ -52,17 +57,22 @@ const Voltar = () => (
   </Link>
 )
 
-/** O nome no alto da página. O lápis troca o nome por um campo: Enter ou o botão de confirmar salva, Esc cancela. */
+/**
+ * O nome no alto da página. O lápis troca o nome por um campo: Enter ou o botão de confirmar salva, Esc cancela.
+ * `depoisDoNome` (a estrela) fica ao lado do nome e some enquanto o campo está aberto.
+ */
 function NomeEditavel({
   etiqueta,
   editar,
   editando,
   aoEditar: setEditando,
+  depoisDoNome,
 }: {
   etiqueta: Etiqueta
   editar: ReturnType<typeof useEditarEtiqueta>
   editando: boolean
   aoEditar: (editando: boolean) => void
+  depoisDoNome?: ReactNode
 }) {
   const [rascunho, setRascunho] = useState(etiqueta.nome)
   const limpo = rascunho.trim()
@@ -100,6 +110,7 @@ function NomeEditavel({
         >
           <Pencil />
         </Button>
+        {depoisDoNome}
       </div>
     )
   }
@@ -194,6 +205,7 @@ export function EtiquetaPage() {
   const { id = "" } = useParams()
   const { data: etiqueta, error, isError, refetch } = useEtiqueta(id)
   const editar = useEditarEtiqueta(id)
+  const favoritar = useAlternarFavorita(id)
   const [juntando, setJuntando] = useState(false)
   const [renomeando, setRenomeando] = useState(false)
   useTentarDeNovoSeForaDoAr(error, refetch)
@@ -201,6 +213,9 @@ export function EtiquetaPage() {
   if (!etiqueta) return isError ? <Erro erro={error} /> : <Carregando />
 
   const { contagens } = etiqueta
+  const gravando = editar.isPending || favoritar.isPending
+  // Um favorito nunca fica oculto: para ocultar, primeiro se tira a estrela. Mostrar uma oculta sempre pode.
+  const favoritaNaoOculta = etiqueta.favorita && !etiqueta.oculta
   const comCriativos = temModulo("criacao") && contagens.criativos > 0
   const semNada =
     contagens.organico +
@@ -230,6 +245,15 @@ export function EtiquetaPage() {
               editar={editar}
               editando={renomeando}
               aoEditar={setRenomeando}
+              depoisDoNome={
+                <EtiquetaEstrela
+                  nome={etiqueta.nome}
+                  favorita={etiqueta.favorita}
+                  pendente={favoritar.isPending}
+                  aoAlternar={() => favoritar.mutate(etiqueta)}
+                  tamanho="cabecalho"
+                />
+              }
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -243,27 +267,37 @@ export function EtiquetaPage() {
               <Merge className="size-4" />
               {t("pesquisa.etiquetas.pagina.juntar")}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-9 gap-2"
-              disabled={editar.isPending}
+            {/* Botão desabilitado não recebe o mouse: o span é quem mostra o motivo. */}
+            <span
+              className="inline-flex"
               title={
-                etiqueta.oculta
-                  ? t("pesquisa.etiquetas.pagina.mostrarDica")
-                  : t("pesquisa.etiquetas.pagina.ocultarDica")
+                favoritaNaoOculta
+                  ? t("pesquisa.etiquetas.pagina.favoritaNaoOculta")
+                  : undefined
               }
-              onClick={() => editar.mutate({ oculta: !etiqueta.oculta })}
             >
-              {etiqueta.oculta ? (
-                <Eye className="size-4" />
-              ) : (
-                <EyeOff className="size-4" />
-              )}
-              {etiqueta.oculta
-                ? t("pesquisa.etiquetas.pagina.mostrar")
-                : t("pesquisa.etiquetas.pagina.ocultar")}
-            </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 gap-2"
+                disabled={gravando || favoritaNaoOculta}
+                title={
+                  etiqueta.oculta
+                    ? t("pesquisa.etiquetas.pagina.mostrarDica")
+                    : t("pesquisa.etiquetas.pagina.ocultarDica")
+                }
+                onClick={() => editar.mutate({ oculta: !etiqueta.oculta })}
+              >
+                {etiqueta.oculta ? (
+                  <Eye className="size-4" />
+                ) : (
+                  <EyeOff className="size-4" />
+                )}
+                {etiqueta.oculta
+                  ? t("pesquisa.etiquetas.pagina.mostrar")
+                  : t("pesquisa.etiquetas.pagina.ocultar")}
+              </Button>
+            </span>
           </div>
         </div>
 
@@ -299,6 +333,11 @@ export function EtiquetaPage() {
         {editar.isError && (
           <p role="alert" className="text-sm text-destructive">
             {editar.error.message}
+          </p>
+        )}
+        {favoritar.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {favoritar.error.message}
           </p>
         )}
       </div>

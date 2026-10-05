@@ -1,16 +1,20 @@
 import { servidor } from "@/lib/api"
 import type { Etiqueta, TipoDeEtiqueta } from "./types"
 
-/** O que se pode mudar numa etiqueta. Mudar o nome ou o tipo à mão faz o app nunca mais mexer nele. */
+/**
+ * O que se pode mudar numa etiqueta. Mudar o nome, o tipo ou a estrela à mão faz o app nunca mais mexer nisso.
+ * Marcar a estrela de uma etiqueta oculta a mostra de novo: a resposta já vem com `oculta` falso.
+ */
 export interface AjusteDeEtiqueta {
   nome?: string
   tipo?: TipoDeEtiqueta
   oculta?: boolean
+  favorita?: boolean
 }
 
 /** Pessoas e negócios. O servidor sincroniza as etiquetas antes de listar. */
 export const apiEtiquetas = {
-  /** As mais cheias primeiro. `ocultas` inclui as que a pessoa escondeu. */
+  /** As favoritas primeiro e, depois, as mais cheias. `ocultas` inclui as que a pessoa escondeu. */
   listar: (ocultas = false) =>
     servidor<Etiqueta[]>(`/etiquetas${ocultas ? "?ocultas=1" : ""}`),
 

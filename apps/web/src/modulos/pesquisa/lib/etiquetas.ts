@@ -143,14 +143,19 @@ export function filtrarPorTipoEBusca<
   )
 }
 
-/** As mais cheias da lista primeiro e, no empate, por nome. */
-export function ordenarPorContagem(
+/** 1 para favorita, 0 para as outras: o peso que põe as favoritas à frente. */
+const pesoDaFavorita = (e: Pick<EtiquetaResumo, "favorita">): number =>
+  e.favorita ? 1 : 0
+
+/** As favoritas primeiro e, em cada grupo, as mais cheias da lista; no empate, por nome. */
+export function ordenarChips(
   etiquetas: Etiqueta[],
   lista: ListaDeEtiquetas,
   locale = "pt-BR"
 ): Etiqueta[] {
   return [...etiquetas].sort(
     (a, b) =>
+      pesoDaFavorita(b) - pesoDaFavorita(a) ||
       contagemNaLista(b, lista) - contagemNaLista(a, lista) ||
       a.nome.localeCompare(b.nome, locale)
   )
@@ -180,7 +185,7 @@ export function montarChips({
     selecionada && !achadas.some((e) => e.id === selecionada.id)
       ? [...achadas, selecionada]
       : achadas
-  return ordenarPorContagem(todas, lista, locale)
+  return ordenarChips(todas, lista, locale)
 }
 
 /** Corta a fila de chips em `max`, sem nunca esconder a etiqueta escolhida. */
@@ -201,18 +206,57 @@ export function limitarChips<T extends { id: string }>(
   return { visiveis, escondidas: chips.length - visiveis.length }
 }
 
+/**
+ * A lista tem pelo menos um favorito? Então a barra mostra os favoritos e guarda os demais atrás do botão "Outros".
+ * A etiqueta escolhida também conta: ela aparece sempre.
+ */
+export const listaTemFavoritos = (
+  candidatas: Pick<EtiquetaResumo, "favorita">[],
+  selecionada?: Pick<EtiquetaResumo, "favorita">
+): boolean =>
+  candidatas.some((e) => e.favorita) || Boolean(selecionada?.favorita)
+
+/**
+ * Quais chips a barra mostra e quantos ficam atrás do "Outros (N)". `chips` já vem filtrado e ordenado (favoritos primeiro).
+ * Sem favorito na lista, mostra tudo e não há "Outros". Com favorito e "Outros" fechado, mostra os favoritos e a escolhida;
+ * aberto, mostra tudo. N conta as etiquetas que não são favoritas nem a escolhida, igual aberto ou fechado.
+ */
+export function repartirChips<
+  T extends Pick<EtiquetaResumo, "id" | "favorita">,
+>(
+  chips: T[],
+  {
+    temFavoritos,
+    aberto,
+    selecionadaId,
+  }: { temFavoritos: boolean; aberto: boolean; selecionadaId?: string }
+): { visiveis: T[]; outros: number } {
+  if (!temFavoritos) return { visiveis: chips, outros: 0 }
+  const aparece = (c: T) => c.favorita || c.id === selecionadaId
+  return {
+    visiveis: aberto ? chips : chips.filter(aparece),
+    outros: chips.filter((c) => !aparece(c)).length,
+  }
+}
+
 // ── Selos nos cartões ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Quais selos o cartão mostra e quantos ficam no "+N" (os que sobraram aqui mais os que o servidor deixou de fora). */
+/**
+ * Quais selos o cartão mostra e quantos ficam no "+N" (os que sobraram aqui mais os que o servidor deixou de fora).
+ * As favoritas vêm à frente, e as demais seguem na ordem que o servidor deu.
+ */
 export function selosDoCartao(
   etiquetas: EtiquetaResumo[] = [],
   mais = 0,
   max = SELOS_VISIVEIS
 ): { visiveis: EtiquetaResumo[]; restantes: number } {
-  const visiveis = etiquetas.slice(0, max)
+  const ordenadas = [...etiquetas].sort(
+    (a, b) => pesoDaFavorita(b) - pesoDaFavorita(a)
+  )
+  const visiveis = ordenadas.slice(0, max)
   return {
     visiveis,
-    restantes: etiquetas.length - visiveis.length + Math.max(0, mais),
+    restantes: ordenadas.length - visiveis.length + Math.max(0, mais),
   }
 }
 
@@ -237,4 +281,83 @@ export function contagensComItens(
     tela,
     n: e.contagens[tela],
   })).filter((c) => c.n > 0)
+}
+
+// ── Favoritos e os dois grupos da página Pessoas e negócios ────────────────────────────────────────────────────────
+
+/** A etiqueta como fica depois de a estrela mudar: favoritar mostra a que estava oculta; tirar a estrela não a oculta de novo. */
+export const comFavorita = <T extends Pick<Etiqueta, "favorita" | "oculta">>(
+  e: T,
+  favorita: boolean
+): T => ({ ...e, favorita, oculta: favorita ? false : e.oculta })
+
+/** "favoritos" são as que a pessoa acompanha; "outros", as que só apareceram nas pesquisas. */
+export type GrupoDeEtiquetas = "favoritos" | "outros"
+
+export const PARAM_GRUPO = "grupo"
+
+const GRUPOS: readonly GrupoDeEtiquetas[] = ["favoritos", "outros"]
+
+/** O grupo escolhido na URL (?grupo=favoritos ou ?grupo=outros), ou nada. Qualquer outro valor não vale. */
+export function lerGrupoDaUrl(
+  params: URLSearchParams
+): GrupoDeEtiquetas | undefined {
+  const valor = params.get(PARAM_GRUPO)?.trim()
+  return GRUPOS.find((g) => g === valor)
+}
+
+/** Uma cópia dos parâmetros com o grupo trocado (ou tirado, com nulo). Os outros parâmetros ficam como estão. */
+export function escreverGrupoNaUrl(
+  params: URLSearchParams,
+  grupo: GrupoDeEtiquetas | null | undefined
+): URLSearchParams {
+  const novo = new URLSearchParams(params)
+  if (grupo) novo.set(PARAM_GRUPO, grupo)
+  else novo.delete(PARAM_GRUPO)
+  return novo
+}
+
+/** Separa favoritos dos outros, sem mudar a ordem de cada lado. */
+export function dividirEmGrupos<T extends Pick<EtiquetaResumo, "favorita">>(
+  etiquetas: T[]
+): Record<GrupoDeEtiquetas, T[]> {
+  return {
+    favoritos: etiquetas.filter((e) => e.favorita),
+    outros: etiquetas.filter((e) => !e.favorita),
+  }
+}
+
+/** A página abre em Favoritos; sem favorito nenhum, abre em "Apareceram nas pesquisas". */
+export const grupoPadrao = (
+  etiquetas: Pick<EtiquetaResumo, "favorita">[]
+): GrupoDeEtiquetas =>
+  etiquetas.some((e) => e.favorita) ? "favoritos" : "outros"
+
+/** O que a página mostra no lugar dos cartões. "lista" quando há cartões. */
+export type SituacaoDoGrupo =
+  | "lista"
+  | "semFavoritos"
+  | "todosSaoFavoritos"
+  | "semEtiquetas"
+  | "semResultado"
+
+/**
+ * Por que a lista de um grupo está vazia, para a página dizer a coisa certa.
+ * `doGrupo` conta o grupo inteiro (sem tipo nem busca), `visiveis` o que sobrou depois dos filtros e `total` todas as etiquetas.
+ */
+export function situacaoDoGrupo({
+  grupo,
+  doGrupo,
+  visiveis,
+  total,
+}: {
+  grupo: GrupoDeEtiquetas
+  doGrupo: number
+  visiveis: number
+  total: number
+}): SituacaoDoGrupo {
+  if (visiveis > 0) return "lista"
+  if (doGrupo > 0) return "semResultado"
+  if (grupo === "favoritos") return "semFavoritos"
+  return total > 0 ? "todosSaoFavoritos" : "semEtiquetas"
 }

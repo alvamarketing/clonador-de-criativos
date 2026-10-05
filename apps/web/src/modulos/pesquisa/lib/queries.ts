@@ -3,9 +3,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { idiomaAtual } from "@/lib/i18n"
 import { apiEtiquetas, type AjusteDeEtiqueta } from "./api-etiquetas"
 import { apiGoogle } from "./api-google"
-import { chaveComEtiqueta } from "./etiquetas"
+import { chaveComEtiqueta, comFavorita } from "./etiquetas"
 import { buscaEmAndamento } from "./google"
-import type { TipoPedido } from "./types"
+import type { Etiqueta, TipoPedido } from "./types"
 import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
 
 /**
@@ -128,6 +128,8 @@ export function useEtiquetas(ocultas = false, habilitada = true) {
     queryFn: () => apiEtiquetas.listar(ocultas),
     enabled: habilitada,
     staleTime: 0,
+    // Ligar "Mostrar ocultas" troca a chave: a lista de antes fica na tela até a nova chegar, sem piscar o esqueleto.
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -163,6 +165,56 @@ export function useEditarEtiqueta(id: string) {
       cliente.setQueryData(["etiqueta", id], etiqueta)
       atualizarTelasDasEtiquetas(cliente)
     },
+  })
+}
+
+/** Troca a etiqueta `id` nas consultas que a guardam: a dela e as listas de pessoas e negócios, com ou sem ocultas. */
+function mudarEtiquetaNoCache(
+  cliente: QueryClient,
+  id: string,
+  mudar: (e: Etiqueta) => Etiqueta
+) {
+  cliente.setQueryData<Etiqueta>(["etiqueta", id], (e) => (e ? mudar(e) : e))
+  cliente.setQueriesData<Etiqueta[]>({ queryKey: ["etiquetas"] }, (lista) =>
+    lista?.map((e) => (e.id === id ? mudar(e) : e))
+  )
+}
+
+/**
+ * A estrela de uma etiqueta: marca se não é favorita e tira se é. A tela muda na hora e o servidor confirma em seguida;
+ * se ele recusar, a estrela volta como estava. A variável é a etiqueta como a tela a viu: dela saem o valor novo e o que restaurar.
+ * Favoritar uma etiqueta oculta a mostra de novo, igual ao servidor.
+ * Numa lista, trocar a estrela muda o cartão de grupo e o desmonta, e com ele o estado da mutação: por isso `aoMudarErro`
+ * avisa quem fica (a página) quando uma troca começa (nulo, limpa o aviso anterior) e quando o servidor a recusa (a mensagem).
+ */
+export function useAlternarFavorita(
+  id: string,
+  aoMudarErro?: (mensagem: string | null) => void
+) {
+  const cliente = useQueryClient()
+  return useMutation({
+    mutationFn: (antes: Pick<Etiqueta, "favorita" | "oculta">) =>
+      apiEtiquetas.editar(id, { favorita: !antes.favorita }),
+    onMutate: async (antes) => {
+      aoMudarErro?.(null)
+      // Uma consulta em andamento devolveria o valor antigo por cima da estrela nova.
+      await Promise.all([
+        cliente.cancelQueries({ queryKey: ["etiquetas"] }),
+        cliente.cancelQueries({ queryKey: ["etiqueta", id] }),
+      ])
+      mudarEtiquetaNoCache(cliente, id, (e) => comFavorita(e, !antes.favorita))
+    },
+    onError: (erro, antes) => {
+      mudarEtiquetaNoCache(cliente, id, (e) => ({
+        ...e,
+        favorita: antes.favorita,
+        oculta: antes.oculta,
+      }))
+      aoMudarErro?.(erro.message)
+    },
+    onSuccess: (etiqueta) => mudarEtiquetaNoCache(cliente, id, () => etiqueta),
+    // Os selos das listas também mostram a estrela: refaz tudo o que depende da etiqueta.
+    onSettled: () => atualizarTelasDasEtiquetas(cliente),
   })
 }
 

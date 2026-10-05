@@ -16,6 +16,8 @@ import {
   type TelaDaEtiqueta,
 } from "@/modulos/pesquisa/lib/etiquetas"
 import type { Etiqueta } from "@/modulos/pesquisa/lib/types"
+import { useAlternarFavorita } from "@/modulos/pesquisa/lib/queries"
+import { EtiquetaEstrela } from "./etiqueta-estrela"
 import { IconeDeTipo, nomeDoTipoDeEtiqueta } from "./etiqueta-tipo"
 import { itemLista } from "./perfil-card"
 
@@ -38,9 +40,29 @@ const TELAS: Record<TelaDaEtiqueta, { icone: LucideIcon; rotulo: string }> = {
   },
 }
 
-/** Uma pessoa ou um negócio na lista: o nome, o tipo e quantos itens há em cada tela. O link do nome cobre o cartão. */
-export function EtiquetaCard({ etiqueta }: { etiqueta: Etiqueta }) {
+/**
+ * Uma pessoa ou um negócio na lista: o nome, o tipo e quantos itens há em cada tela. O link do nome cobre o cartão;
+ * a estrela fica acima dele e marca ou tira dos favoritos sem abrir a etiqueta. Quem recusa a estrela é avisado pela
+ * página (`aoMudarErro`), porque o cartão troca de grupo ao ser marcado e já não está na tela quando o erro chega.
+ */
+export function EtiquetaCard({
+  etiqueta,
+  aoMudarErro,
+}: {
+  etiqueta: Etiqueta
+  aoMudarErro?: (mensagem: string | null) => void
+}) {
   const contagens = contagensComItens(etiqueta)
+  const favoritar = useAlternarFavorita(etiqueta.id, (mensagem) =>
+    aoMudarErro?.(
+      mensagem === null
+        ? null
+        : t("pesquisa.etiquetas.estrela.erro", {
+            nome: etiqueta.nome,
+            mensagem,
+          })
+    )
+  )
   return (
     <motion.div
       variants={itemLista}
@@ -69,6 +91,13 @@ export function EtiquetaCard({ etiqueta }: { etiqueta: Etiqueta }) {
             )}
           </p>
         </div>
+        <EtiquetaEstrela
+          nome={etiqueta.nome}
+          favorita={etiqueta.favorita}
+          pendente={favoritar.isPending}
+          aoAlternar={() => favoritar.mutate(etiqueta)}
+          className="-mt-1 -mr-1"
+        />
       </div>
 
       <div className="border-t pt-3">

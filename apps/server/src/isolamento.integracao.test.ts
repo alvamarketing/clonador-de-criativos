@@ -230,13 +230,13 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   })
 
   describe("etiquetas", () => {
-    const etiquetaDoA = async () => (await db.execute(sql`select nome, tipo, oculta, nome_manual, tipo_manual from etiquetas where id = ${DO_A.etiqueta}`)) as unknown as Record<string, unknown>[]
+    const etiquetaDoA = async () => (await db.execute(sql`select nome, tipo, oculta, nome_manual, tipo_manual, favorita, favorita_manual from etiquetas where id = ${DO_A.etiqueta}`)) as unknown as Record<string, unknown>[]
 
     it("a etiqueta do A é inexistente para o B: ler, editar, ocultar e juntar respondem 404 e nada muda", async () => {
       const antes = JSON.stringify(await etiquetaDoA())
       const vinculosAntes = (await contagens()).vinculos_de_etiqueta
       expect((await comoB(`/etiquetas/${DO_A.etiqueta}`)).status).toBe(404)
-      expect((await comoB(`/etiquetas/${DO_A.etiqueta}`, { method: "PATCH", body: JSON.stringify({ nome: "Invadida", tipo: "pessoa", oculta: true }) })).status).toBe(404)
+      expect((await comoB(`/etiquetas/${DO_A.etiqueta}`, { method: "PATCH", body: JSON.stringify({ nome: "Invadida", tipo: "pessoa", oculta: true, favorita: true }) })).status).toBe(404)
 
       // uma etiqueta do B para juntar, nos dois sentidos
       const minha = await json<{ id: string }[]>(await comoB("/etiquetas?ocultas=1"))

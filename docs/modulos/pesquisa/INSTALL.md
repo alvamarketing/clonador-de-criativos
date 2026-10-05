@@ -1,4 +1,4 @@
-# Install the Pesquisa module (version 1.6.0)
+# Install the Pesquisa module (version 1.7.0)
 
 > This guide is also available in other languages: [Português](INSTALAR.md) and [Español](INSTALAR.es.md).
 
@@ -9,7 +9,7 @@ Spy on competitors and profiles in a single request: Meta Ad Library ads by keyw
 - The Clonador base package is already installed and opens in your browser at http://localhost:5310.
 - This module needs core **1.5.0** or newer (the version in `package.json`).
 - Keys it uses: OpenRouter, Apify, Jev (opcional). Paste each one in Settings, inside the app.
-- The file you received is called `clonador-modulo-pesquisa-1.6.0.zip`. Keep it outside the project folder.
+- The file you received is called `clonador-modulo-pesquisa-1.7.0.zip`. Keep it outside the project folder.
 - The `pnpm modulo` command uses your terminal's language (Portuguese, English or Spanish). To change it, use `--idioma pt`, `--idioma en` or `--idioma es` (for example, `pnpm modulo listar --idioma en`), or set the `CLONADOR_IDIOMA` variable.
 
 ## Install automatically (recommended)
@@ -18,7 +18,7 @@ Spy on competitors and profiles in a single request: Meta Ad Library ads by keyw
 2. Run this (change the path to where you saved the zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.6.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.7.0.zip
 ```
 
 3. The command checks the zip, copies the files to the right places and ends with a checklist. Every line must start with ✓. When everything works, the last line is: "Next step: restart the server (Ctrl+C and pnpm dev:all). The new tables are created automatically."
@@ -31,13 +31,13 @@ The zip has the same folder structure as the project: every file is already in i
 1. Mac or Linux, in the project folder:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-pesquisa-1.6.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-pesquisa-1.7.0.zip -d .
 ```
 
    Windows (PowerShell), in the project folder:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.6.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.7.0.zip .
 ```
 
 2. Restart the server (`Ctrl+C` and `pnpm dev:all`).
@@ -58,7 +58,7 @@ No Clonador core file is edited. The module only adds new files and plugs itself
 
 ## What changes in the database
 
-The server applies these migrations automatically, in order (each one only once): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`, `0006_varredura.sql`, `0007_pais_do_pedido.sql`. They only create new tables for the module. Your existing data is not erased.
+The server applies these migrations automatically, in order (each one only once): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`, `0006_varredura.sql`, `0007_pais_do_pedido.sql`, `0008_favoritas.sql`. They only create new tables for the module. Your existing data is not erased.
 
 ## Where each file goes
 
@@ -80,10 +80,13 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/server/src/modulos/pesquisa/estado-jev.ts`
 - `apps/server/src/modulos/pesquisa/etiquetas-chaves.test.ts`
 - `apps/server/src/modulos/pesquisa/etiquetas-chaves.ts`
+- `apps/server/src/modulos/pesquisa/etiquetas-favoritas.test.ts`
+- `apps/server/src/modulos/pesquisa/etiquetas-favoritas.ts`
 - `apps/server/src/modulos/pesquisa/etiquetas-tipo.test.ts`
 - `apps/server/src/modulos/pesquisa/etiquetas-tipo.ts`
 - `apps/server/src/modulos/pesquisa/etiquetas.integracao.test.ts`
 - `apps/server/src/modulos/pesquisa/etiquetas.ts`
+- `apps/server/src/modulos/pesquisa/favoritas.integracao.test.ts`
 - `apps/server/src/modulos/pesquisa/google-tipos.ts`
 - `apps/server/src/modulos/pesquisa/google.integracao.test.ts`
 - `apps/server/src/modulos/pesquisa/google.test.ts`
@@ -133,6 +136,7 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/server/src/modulos/pesquisa/migracoes/0005_etiquetas.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0006_varredura.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0007_pais_do_pedido.sql`
+- `apps/server/src/modulos/pesquisa/migracoes/0008_favoritas.sql`
 
 **`apps/server/src/modulos/pesquisa/providers/`**: Server: talks to outside services (OpenRouter, Apify and the like).
 
@@ -191,6 +195,7 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/web/src/modulos/pesquisa/components/como-funciona.tsx`
 - `apps/web/src/modulos/pesquisa/components/cover.tsx`
 - `apps/web/src/modulos/pesquisa/components/etiqueta-card.tsx`
+- `apps/web/src/modulos/pesquisa/components/etiqueta-estrela.tsx`
 - `apps/web/src/modulos/pesquisa/components/etiqueta-juntar-dialog.tsx`
 - `apps/web/src/modulos/pesquisa/components/etiqueta-secoes.tsx`
 - `apps/web/src/modulos/pesquisa/components/etiqueta-selo.tsx`
@@ -251,6 +256,7 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/web/src/modulos/pesquisa/lib/google-varredura.test.ts`
 - `apps/web/src/modulos/pesquisa/lib/google-varredura.ts`
 - `apps/web/src/modulos/pesquisa/lib/google.ts`
+- `apps/web/src/modulos/pesquisa/lib/grupo-etiquetas.ts`
 - `apps/web/src/modulos/pesquisa/lib/novo-pedido.test.ts`
 - `apps/web/src/modulos/pesquisa/lib/novo-pedido.ts`
 - `apps/web/src/modulos/pesquisa/lib/queries.ts`
@@ -295,7 +301,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 171 files.
+Total: 177 files.
 
 ## If something goes wrong
 

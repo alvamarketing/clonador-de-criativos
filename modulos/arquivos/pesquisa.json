@@ -1,6 +1,6 @@
 {
   "id": "pesquisa",
-  "versao": "1.6.0",
+  "versao": "1.7.0",
   "arquivos": [
     {
       "caminho": "apps/server/src/modulos/pesquisa/acompanhados.integracao.test.ts",
@@ -73,6 +73,16 @@
       "bytes": 10257
     },
     {
+      "caminho": "apps/server/src/modulos/pesquisa/etiquetas-favoritas.test.ts",
+      "sha256": "ec1218d98e5328933311a66142e80ce66ed203a42fa79de41e5941fcece7d5b2",
+      "bytes": 5106
+    },
+    {
+      "caminho": "apps/server/src/modulos/pesquisa/etiquetas-favoritas.ts",
+      "sha256": "2cde4727e39cf181770762e67985821ce71f0116965a94daea4a1fdb97a9ec7c",
+      "bytes": 2646
+    },
+    {
       "caminho": "apps/server/src/modulos/pesquisa/etiquetas-tipo.test.ts",
       "sha256": "84c9fd74346ad255179564a7469737d2b1122b905cc29f97df9ca9368751ff1e",
       "bytes": 4025
@@ -84,13 +94,18 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/etiquetas.integracao.test.ts",
-      "sha256": "efd827f039627c2b01a3ca7bbd3978f68a59bea9f2d7fd52e0444a9cc1855cb5",
-      "bytes": 86339
+      "sha256": "d102963b89f645394d76960fea504357cd5fcada637b5104726b295b84c87927",
+      "bytes": 86546
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/etiquetas.ts",
-      "sha256": "f6f63c9877ffb5ff9a0d8b59b0c8dd26bfd7a48b6fcbb8313cd9b19f036486b2",
-      "bytes": 37777
+      "sha256": "7e6b1bb1269cac13c25252b62d721bb265f5f2c41531c4ab5f551891de7cf334",
+      "bytes": 39717
+    },
+    {
+      "caminho": "apps/server/src/modulos/pesquisa/favoritas.integracao.test.ts",
+      "sha256": "97b3cdf52b97d33aeeb3a0f91327b159649fdc6d9f0d76da802e44ef563698f6",
+      "bytes": 36987
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/google-tipos.ts",
@@ -253,6 +268,11 @@
       "bytes": 46
     },
     {
+      "caminho": "apps/server/src/modulos/pesquisa/migracoes/0008_favoritas.sql",
+      "sha256": "efca8288cbb9a40901181f3c59cb58058a58ce4f8aef0049972bae18c71a29e0",
+      "bytes": 353
+    },
+    {
       "caminho": "apps/server/src/modulos/pesquisa/nota.ts",
       "sha256": "73231cb22f6debb542430d98fc145d379a76dc7ee77202708ab75356856b3497",
       "bytes": 2337
@@ -374,8 +394,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/routes/etiquetas.ts",
-      "sha256": "13cce837e534bd338e9315768c6dafe0750f0ba5555c337d164aecf8fb77c525",
-      "bytes": 3896
+      "sha256": "5a8d99b873bf7df3bf6aa29cba6b8646b89f9d3a01773805fb25991f329ae61d",
+      "bytes": 4514
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/routes/google.ts",
@@ -394,8 +414,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/schema.ts",
-      "sha256": "a51c33443816f4acf0e0484f0de91d60bd5885031370bbd914c8dbbc19b1400a",
-      "bytes": 15047
+      "sha256": "0f098a3633502efe2168c37c5c929e10ce984010e8d2c27c783d3073a1759a4d",
+      "bytes": 15420
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/scripts/importar-local.ts",
@@ -484,8 +504,13 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/etiqueta-card.tsx",
-      "sha256": "9378114d758530106ba890924e28f66f2d2e734965eece187cc320e3a283feb1",
-      "bytes": 3790
+      "sha256": "bc9bae95de6716fe83afaa4b5b2d78be9f41694c180e03870af40d463920fe0c",
+      "bytes": 4715
+    },
+    {
+      "caminho": "apps/web/src/modulos/pesquisa/components/etiqueta-estrela.tsx",
+      "sha256": "7251b694d4dbed6f983b081074fc500ef1be07fd7c0ed24bd362fd9267ce1c7b",
+      "bytes": 1898
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/etiqueta-juntar-dialog.tsx",
@@ -499,8 +524,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/etiqueta-selo.tsx",
-      "sha256": "50db8cd8454f55725a27a03bd6386fcc08174d83050acaedbe14222e988cf64d",
-      "bytes": 3102
+      "sha256": "5fe17e43e90c706f88d40e1a832475595e1772af47102cab9cc19ba51c21b047",
+      "bytes": 3481
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/etiqueta-tipo.tsx",
@@ -509,8 +534,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/filtro-etiquetas.tsx",
-      "sha256": "5816a694a4878debcd6577ef61908c6d5270b14549ad49837fa1ef6c4b9f6436",
-      "bytes": 7812
+      "sha256": "0c578e1e3ebb50ef63be4a187fc910667a5a862d7428e63c8ba38dd91f137211",
+      "bytes": 9714
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/components/format-icon.tsx",
@@ -674,18 +699,18 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/en.ts",
-      "sha256": "8267c9c98772b584402631a8a2f1d2c773c410ea2cdd7d0d0f273af10f2940d1",
-      "bytes": 62362
+      "sha256": "d580cd90dafc093aa6f6ef41fc0c0474bf3222f7c4b46f1329e62ac5adc4ff48",
+      "bytes": 63692
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/es.ts",
-      "sha256": "f9728353aea452f84d38eb3c02383463cf313664f435e8b59bdbf546e0899fb5",
-      "bytes": 65598
+      "sha256": "ceeabcbd3f986d2f71c5901e4a978436871bb7ced3e41b1556bede26e2fa7715",
+      "bytes": 66974
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/pt.ts",
-      "sha256": "68f3603b9bb0ec87b570caa57788752aa621ba7357da58c91694cb67922f01b2",
-      "bytes": 63850
+      "sha256": "00570767fe152c7bda905acb45399b0c8fd4ccc23ab73e07690b9d0b49d3a2b6",
+      "bytes": 65201
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/index.tsx",
@@ -699,8 +724,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/api-etiquetas.ts",
-      "sha256": "dd54b158c33da7c6d69b1fcaf21bf98e054512ae323170c311ae865684929241",
-      "bytes": 1098
+      "sha256": "97b0aebf064a60db96c53b83ea6c5b0dfb149be28ec97b385d298beaa57575ba",
+      "bytes": 1259
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/api-google.ts",
@@ -719,13 +744,13 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/etiquetas.test.ts",
-      "sha256": "5f7019d3f5eb15b5ce4ac5868c030e0cc14e7cc24550c86b9827e461b07e8193",
-      "bytes": 10554
+      "sha256": "ae13967e289ba645013214a9ced5685ae7aeed2f27380dc2bc8563ff6f9ad066",
+      "bytes": 19756
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/etiquetas.ts",
-      "sha256": "1346ed1d42c248775a11352e5b66abdf80e2a89d2c296c3468aecf1666c37863",
-      "bytes": 8846
+      "sha256": "0dac3751912f8f3eda1ec4f1d42e6b55c94c436355c33a35d5d8d8ac642fd14d",
+      "bytes": 13402
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/filtro-etiqueta.ts",
@@ -748,6 +773,11 @@
       "bytes": 7266
     },
     {
+      "caminho": "apps/web/src/modulos/pesquisa/lib/grupo-etiquetas.ts",
+      "sha256": "b3068734a6eed813dadef90b7674a7ead153fb6af40fa64317ff8f07f743a6a5",
+      "bytes": 1390
+    },
+    {
       "caminho": "apps/web/src/modulos/pesquisa/lib/novo-pedido.test.ts",
       "sha256": "de2ed2787037a9b3707b022e3ee88912d6e8d1f204d4d3b4aa33297321144a60",
       "bytes": 9203
@@ -759,8 +789,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/queries.ts",
-      "sha256": "03b6d8b45de70f1b4107a745230196f2a66bddb8143cfa524dffcaf84d8e9768",
-      "bytes": 7478
+      "sha256": "c29bd39773e415fd4904309cd6ec2e67fe199590d5e09e220d5410515b5d290e",
+      "bytes": 9827
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/redes.test.ts",
@@ -774,8 +804,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/lib/types.ts",
-      "sha256": "25f96e304087f440cd4ab156de3048a5471220cfc9ea74fc8ba3344d85022a73",
-      "bytes": 8592
+      "sha256": "3a127bccc3b4f7a2a1fe02f5bfd11cc4543db20c5ce454a100c14284fc2f060b",
+      "bytes": 8738
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/acompanhado.tsx",
@@ -804,13 +834,13 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/etiquetas/etiqueta.tsx",
-      "sha256": "a5250edeaa045411f5a201b69b05ba64991dc8842887f914f97d2a0614180107",
-      "bytes": 10649
+      "sha256": "06b8ab6ddb2309f86f65a4a9752ecf5dd4095e440b7f6b8a9eb103878f723cd2",
+      "bytes": 12115
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/etiquetas/index.tsx",
-      "sha256": "7990ea131fea13d3e4cd40a7cc7356d53d1ec31fe1cf8d29a613919c34451743",
-      "bytes": 4805
+      "sha256": "1a44957e92bbef0d2df1990470fec1d4afe9f3de43ba5a873fc188c983cda4dc",
+      "bytes": 7927
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/google.tsx",
@@ -834,22 +864,22 @@
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALAR.es.md",
-      "sha256": "b29961ac77281e5241588d7a0314dc6ef37a37d1e31117de2868ae400d5c7848",
-      "bytes": 16941
+      "sha256": "03c5ca02856bf6a6eb113690fa99fff1337fa24c2b36d12b914930a04d027c6a",
+      "bytes": 17343
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALAR.md",
-      "sha256": "9ccc9d0a330d1ac7ec440000746d53060d49e33830bbd1908fabdf68a48da6bc",
-      "bytes": 16622
+      "sha256": "92bb497dbb593cab60d63ddecfa9f20837f9f9f7246a93eeb9b6807911b36f6d",
+      "bytes": 17024
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALL.md",
-      "sha256": "6229569c4be538aca98a96e16e30675bebe6e446caf3af0090eb6ac96e023f0d",
-      "bytes": 16441
+      "sha256": "963056f1316289adb5a119977ccdbfaa7d5b7b5f0deeeb3b296e8dfd7fcfe496",
+      "bytes": 16843
     },
     {
       "caminho": "modulos/pesquisa.json",
-      "sha256": "5c700a9d181e076c37c854c44279e57ecfd37b2a19309e3702a566d7a5cd13f7",
+      "sha256": "8f909cec9947639b71869d4c2a8f11559045299d912a4bd1dc81d75ee23ce97a",
       "bytes": 1858
     }
   ]

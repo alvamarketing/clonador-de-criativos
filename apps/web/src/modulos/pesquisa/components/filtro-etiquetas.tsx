@@ -1,5 +1,13 @@
 import { useMemo, useState } from "react"
-import { Building2, FilterX, TriangleAlert, UserRound, X } from "lucide-react"
+import {
+  Building2,
+  ChevronDown,
+  FilterX,
+  Star,
+  TriangleAlert,
+  UserRound,
+  X,
+} from "lucide-react"
 import { Aviso } from "@/components/aviso"
 import { Segmentado } from "@/components/segmentado"
 import { Button } from "@/components/ui/button"
@@ -15,7 +23,9 @@ import {
   ehIdDeEtiqueta,
   limitarChips,
   LIMITE_PARA_BUSCA,
+  listaTemFavoritos,
   montarChips,
+  repartirChips,
   temPessoasENegocios,
   type FiltroDeTipo,
   type ListaDeEtiquetas,
@@ -57,6 +67,17 @@ function Chip({
       >
         <IconeDeTipo tipo={etiqueta.tipo} className="size-3.5 shrink-0" />
         <span className="max-w-[14rem] min-w-0 truncate">{etiqueta.nome}</span>
+        {etiqueta.favorita && (
+          <>
+            <Star
+              className="size-3.5 shrink-0 fill-current text-warn"
+              aria-hidden
+            />
+            <span className="sr-only">
+              {t("pesquisa.etiquetas.selo.favorito")}
+            </span>
+          </>
+        )}
         <span className="text-xs tabular-nums opacity-70">{quantos}</span>
         {ativa && <X className="size-3.5 shrink-0" aria-hidden />}
       </button>
@@ -85,9 +106,41 @@ function BotaoLimpar({
   )
 }
 
+/** O botão que abre e fecha as etiquetas que não são favoritas. N é quantas ficam atrás dele. */
+function BotaoOutros({
+  quantos,
+  aberto,
+  aoAlternar,
+}: {
+  quantos: number
+  aberto: boolean
+  aoAlternar: () => void
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={aberto}
+        onClick={aoAlternar}
+        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-dashed px-3 text-sm text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {t("pesquisa.etiquetas.filtro.outros", { n: quantos })}
+        <ChevronDown
+          className={cn(
+            "size-3.5 shrink-0 transition-transform",
+            aberto && "rotate-180"
+          )}
+          aria-hidden
+        />
+      </button>
+    </li>
+  )
+}
+
 /**
  * Barra de etiquetas no alto de uma lista: um chip por pessoa ou negócio que tem itens NESTA lista. O que está escolhido
  * mora na URL (?etiqueta=...). Clicar de novo no chip escolhido desmarca. Sem nenhuma etiqueta para a lista, não ocupa espaço.
+ * Os favoritos vêm primeiro. Quando a lista tem algum favorito, os demais ficam atrás de "Outros (N)"; a escolhida aparece sempre.
  */
 export function FiltroEtiquetas({ lista }: { lista: ListaDeEtiquetas }) {
   const { etiqueta: escolhidaId, definir } = useFiltroDeEtiqueta()
@@ -95,6 +148,7 @@ export function FiltroEtiquetas({ lista }: { lista: ListaDeEtiquetas }) {
   const [tipo, setTipo] = useState<FiltroDeTipo>("todos")
   const [busca, setBusca] = useState("")
   const [mostrarTodas, setMostrarTodas] = useState(false)
+  const [mostrarOutros, setMostrarOutros] = useState(false)
 
   const candidatas = useMemo(
     () => candidatasDaLista(todas.data ?? [], lista),
@@ -127,9 +181,14 @@ export function FiltroEtiquetas({ lista }: { lista: ListaDeEtiquetas }) {
     selecionada: escolhida,
     locale: localeAtual(),
   })
+  const { visiveis: daBarra, outros } = repartirChips(chips, {
+    temFavoritos: listaTemFavoritos(candidatas, escolhida),
+    aberto: mostrarOutros,
+    selecionadaId: escolhidaId,
+  })
   const { visiveis, escondidas } = mostrarTodas
-    ? { visiveis: chips, escondidas: 0 }
-    : limitarChips(chips, CHIPS_VISIVEIS, escolhidaId)
+    ? { visiveis: daBarra, escondidas: 0 }
+    : limitarChips(daBarra, CHIPS_VISIVEIS, escolhidaId)
 
   if (candidatas.length === 0 && !escolhidaId) return null
 
@@ -186,7 +245,7 @@ export function FiltroEtiquetas({ lista }: { lista: ListaDeEtiquetas }) {
         </Aviso>
       )}
 
-      {visiveis.length > 0 ? (
+      {visiveis.length > 0 || outros > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {visiveis.map((e) => (
             <Chip
@@ -197,6 +256,13 @@ export function FiltroEtiquetas({ lista }: { lista: ListaDeEtiquetas }) {
               aoClicar={() => definir(alternarEtiqueta(escolhidaId, e.id))}
             />
           ))}
+          {outros > 0 && (
+            <BotaoOutros
+              quantos={outros}
+              aberto={mostrarOutros}
+              aoAlternar={() => setMostrarOutros((aberto) => !aberto)}
+            />
+          )}
         </ul>
       ) : (
         candidatas.length > 0 && (

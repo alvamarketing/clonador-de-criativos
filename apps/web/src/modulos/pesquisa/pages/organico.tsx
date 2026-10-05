@@ -8,8 +8,13 @@ import { t } from "@/lib/i18n"
 import { AnalisarDialog } from "@/modulos/pesquisa/components/analisar-dialog"
 import { PageHeader } from "@/components/page-header"
 import { AcompanhadoCard } from "@/modulos/pesquisa/components/acompanhado-card"
+import {
+  FiltroEtiquetas,
+  VazioDaEtiqueta,
+} from "@/modulos/pesquisa/components/filtro-etiquetas"
 import { PerfilCard } from "@/modulos/pesquisa/components/perfil-card"
 import { api } from "@/lib/api"
+import { useFiltroDeEtiqueta } from "@/modulos/pesquisa/lib/filtro-etiqueta"
 import { usePerfis } from "@/modulos/pesquisa/lib/queries"
 
 const grade = {
@@ -33,7 +38,8 @@ function Aviso({
 }
 
 export function Organico() {
-  const { data, isLoading } = usePerfis()
+  const { etiqueta, definir } = useFiltroDeEtiqueta()
+  const { data, isLoading } = usePerfis(etiqueta)
   const { data: chaves } = useQuery({
     queryKey: ["chaves"],
     queryFn: () => api.listarChaves(),
@@ -88,12 +94,19 @@ export function Organico() {
         </Aviso>
       )}
 
+      <FiltroEtiquetas lista="organico" />
+
       {isLoading ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-[190px] rounded-xl" />
           ))}
         </div>
+      ) : etiqueta &&
+        data &&
+        !data.modoDemo &&
+        data.acompanhados.length === 0 ? (
+        <VazioDaEtiqueta aoLimpar={() => definir(null)} />
       ) : (
         <motion.div
           className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
@@ -104,7 +117,11 @@ export function Organico() {
           {data?.modoDemo
             ? data.perfis.map((p) => <PerfilCard key={p.id} perfil={p} />)
             : data?.acompanhados.map((a) => (
-                <AcompanhadoCard key={a.id} acompanhado={a} />
+                <AcompanhadoCard
+                  key={a.id}
+                  acompanhado={a}
+                  aoEscolherEtiqueta={definir}
+                />
               ))}
         </motion.div>
       )}

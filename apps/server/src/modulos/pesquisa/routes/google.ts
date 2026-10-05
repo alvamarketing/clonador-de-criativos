@@ -25,6 +25,7 @@ import {
   USD,
   type ClassificacaoDaPagina,
 } from "../google"
+import { buscaDaEtiqueta, SEM_SELOS, selosDeBuscas } from "../etiquetas"
 import { buscasGoogle, paginasGoogle, publicacoes } from "../schema"
 import { nomesDeMarcas } from "./pedidos"
 
@@ -138,7 +139,8 @@ rotasGoogle.post("/buscas-google/:id/repetir", zValidator("param", idParam), asy
   return c.json({ ok: true }, 202)
 })
 
-rotasGoogle.get("/buscas-google", async (c) => {
+rotasGoogle.get("/buscas-google", zValidator("query", z.object({ etiqueta: z.string().uuid().optional() })), async (c) => {
+  const { etiqueta } = c.req.valid("query")
   const linhas = await db
     .select({
       busca: buscasGoogle,
@@ -149,10 +151,11 @@ rotasGoogle.get("/buscas-google", async (c) => {
     })
     .from(buscasGoogle)
     .leftJoin(paginasGoogle, eq(paginasGoogle.buscaId, buscasGoogle.id))
-    .where(doProjeto(buscasGoogle.espacoId))
+    .where(and(doProjeto(buscasGoogle.espacoId), etiqueta ? buscaDaEtiqueta(etiqueta) : undefined))
     .groupBy(buscasGoogle.id)
     .orderBy(desc(buscasGoogle.criadoEm))
   const nomes = await nomesDeMarcas(linhas.map((l) => l.busca.marcaId))
+  const selos = await selosDeBuscas(linhas.map((l) => l.busca.id))
   return c.json(
     linhas.map(({ busca, ...resto }) => ({
       id: busca.id,
@@ -166,6 +169,7 @@ rotasGoogle.get("/buscas-google", async (c) => {
       marcaNome: busca.marcaId ? (nomes[busca.marcaId] ?? null) : null,
       criadoEm: busca.criadoEm,
       ...resto,
+      ...(selos.get(busca.id) ?? SEM_SELOS),
     })),
   )
 })

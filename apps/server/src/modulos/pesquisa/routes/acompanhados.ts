@@ -22,6 +22,7 @@ import {
   tetoDaColeta,
 } from "../atualizacao"
 import { estatisticasPorConta, type EstatisticasDaConta } from "../engajamento"
+import { SEM_SELOS, selosDeEtiquetaUnica } from "../etiquetas"
 import { ehPlataforma, PLATAFORMAS, redeDe, type Plataforma } from "../redes"
 import { acompanhados, agendas, perfis, publicacoes } from "../schema"
 
@@ -112,9 +113,15 @@ async function montar(linhas: (typeof acompanhados.$inferSelect)[]) {
   })
 }
 
-rotasAcompanhados.get("/acompanhados", async (c) => {
-  const linhas = await db.select().from(acompanhados).where(doProjeto(acompanhados.espacoId)).orderBy(desc(acompanhados.criadoEm))
-  return c.json(await montar(linhas))
+rotasAcompanhados.get("/acompanhados", zValidator("query", z.object({ etiqueta: z.string().uuid().optional() })), async (c) => {
+  const { etiqueta } = c.req.valid("query")
+  const linhas = await db
+    .select()
+    .from(acompanhados)
+    .where(and(doProjeto(acompanhados.espacoId), etiqueta ? eq(acompanhados.etiquetaId, etiqueta) : undefined))
+    .orderBy(desc(acompanhados.criadoEm))
+  const selos = await selosDeEtiquetaUnica(linhas)
+  return c.json((await montar(linhas)).map((a) => ({ ...a, ...(selos.get(a.id) ?? SEM_SELOS) })))
 })
 
 rotasAcompanhados.get("/acompanhados/:id", zValidator("param", idParam), async (c) => {

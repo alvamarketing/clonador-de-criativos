@@ -5,6 +5,7 @@ import { config } from "../../../config"
 import { db } from "../../../db"
 import { t } from "../../../i18n"
 import { custos, tarefas } from "../../../db/schema"
+import { sincronizarSemFalhar } from "../etiquetas"
 import { pedidoAnuncios, pedidos, perfis, publicacoes } from "../schema"
 import { baixarItens, esperarColeta } from "../../../providers/apify"
 import { iniciarColetaAnuncios } from "../providers/apify-anuncios"
@@ -40,6 +41,8 @@ export async function coletarAnuncios(tarefa: Tarefa) {
     }
     throw e
   }
+  // Os anunciantes novos ganham etiqueta. Falha aqui nunca derruba a coleta.
+  await sincronizarSemFalhar()
 }
 
 async function executarColeta(tarefa: Tarefa) {

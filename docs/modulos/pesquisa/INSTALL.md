@@ -1,4 +1,4 @@
-# Install the Pesquisa module (version 1.3.0)
+# Install the Pesquisa module (version 1.4.0)
 
 > This guide is also available in other languages: [Português](INSTALAR.md) and [Español](INSTALAR.es.md).
 
@@ -7,9 +7,9 @@ Spy on competitors and profiles: ads from the Meta Ad Library, competitors by we
 ## Before you start
 
 - The Clonador base package is already installed and opens in your browser at http://localhost:5310.
-- This module needs core **1.3.0** or newer (the version in `package.json`).
+- This module needs core **1.4.0** or newer (the version in `package.json`).
 - Keys it uses: OpenRouter, Apify, Jev (opcional). Paste each one in Settings, inside the app.
-- The file you received is called `clonador-modulo-pesquisa-1.3.0.zip`. Keep it outside the project folder.
+- The file you received is called `clonador-modulo-pesquisa-1.4.0.zip`. Keep it outside the project folder.
 - The `pnpm modulo` command uses your terminal's language (Portuguese, English or Spanish). To change it, use `--idioma pt`, `--idioma en` or `--idioma es` (for example, `pnpm modulo listar --idioma en`), or set the `CLONADOR_IDIOMA` variable.
 
 ## Install automatically (recommended)
@@ -18,7 +18,7 @@ Spy on competitors and profiles: ads from the Meta Ad Library, competitors by we
 2. Run this (change the path to where you saved the zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.3.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.4.0.zip
 ```
 
 3. The command checks the zip, copies the files to the right places and ends with a checklist. Every line must start with ✓. When everything works, the last line is: "Next step: restart the server (Ctrl+C and pnpm dev:all). The new tables are created automatically."
@@ -31,13 +31,13 @@ The zip has the same folder structure as the project: every file is already in i
 1. Mac or Linux, in the project folder:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-pesquisa-1.3.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-pesquisa-1.4.0.zip -d .
 ```
 
    Windows (PowerShell), in the project folder:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.3.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.4.0.zip .
 ```
 
 2. Restart the server (`Ctrl+C` and `pnpm dev:all`).
@@ -53,12 +53,12 @@ No Clonador core file is edited. The module only adds new files and plugs itself
 
 - In the terminal, `pnpm modulo verificar pesquisa` ends with "All good.".
 - With the server running, `pnpm modulo verificar pesquisa --servidor http://127.0.0.1:3310` confirms that the server has already loaded the module.
-- In the browser, the side menu now shows: **New request**, **Ads**, **Competitors**, **Organic**.
+- In the browser, the side menu now shows: **New request**, **Ads**, **Competitors**, **Organic**, **People and businesses**.
 - It fills these slots in the app: `cabecalho`, `menu-rodape`. Where a "module not installed" notice used to appear, the feature now shows up.
 
 ## What changes in the database
 
-The server applies these migrations automatically, in order (each one only once): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`. They only create new tables for the module. Your existing data is not erased.
+The server applies these migrations automatically, in order (each one only once): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`. They only create new tables for the module. Your existing data is not erased.
 
 ## Where each file goes
 
@@ -78,6 +78,12 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/server/src/modulos/pesquisa/engajamento.ts`
 - `apps/server/src/modulos/pesquisa/estado-jev.test.ts`
 - `apps/server/src/modulos/pesquisa/estado-jev.ts`
+- `apps/server/src/modulos/pesquisa/etiquetas-chaves.test.ts`
+- `apps/server/src/modulos/pesquisa/etiquetas-chaves.ts`
+- `apps/server/src/modulos/pesquisa/etiquetas-tipo.test.ts`
+- `apps/server/src/modulos/pesquisa/etiquetas-tipo.ts`
+- `apps/server/src/modulos/pesquisa/etiquetas.integracao.test.ts`
+- `apps/server/src/modulos/pesquisa/etiquetas.ts`
 - `apps/server/src/modulos/pesquisa/google-tipos.ts`
 - `apps/server/src/modulos/pesquisa/google.integracao.test.ts`
 - `apps/server/src/modulos/pesquisa/google.test.ts`
@@ -106,6 +112,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `apps/server/src/modulos/pesquisa/jobs/baixar-midia.ts`
 - `apps/server/src/modulos/pesquisa/jobs/buscar-google.ts`
+- `apps/server/src/modulos/pesquisa/jobs/classificar-etiquetas.ts`
 - `apps/server/src/modulos/pesquisa/jobs/classificar-publicacao.ts`
 - `apps/server/src/modulos/pesquisa/jobs/coletar-anuncios.ts`
 - `apps/server/src/modulos/pesquisa/jobs/coletar-perfil.ts`
@@ -122,6 +129,7 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/server/src/modulos/pesquisa/migracoes/0002_sem_chave_cruzada.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0003_redes_e_agenda.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0004_buscas_google.sql`
+- `apps/server/src/modulos/pesquisa/migracoes/0005_etiquetas.sql`
 
 **`apps/server/src/modulos/pesquisa/providers/`**: Server: talks to outside services (OpenRouter, Apify and the like).
 
@@ -149,6 +157,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `apps/server/src/modulos/pesquisa/routes/acompanhados.ts`
 - `apps/server/src/modulos/pesquisa/routes/analises.ts`
+- `apps/server/src/modulos/pesquisa/routes/etiquetas.ts`
 - `apps/server/src/modulos/pesquisa/routes/google.ts`
 - `apps/server/src/modulos/pesquisa/routes/pedidos.ts`
 - `apps/server/src/modulos/pesquisa/routes/perfis.ts`
@@ -180,6 +189,12 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/web/src/modulos/pesquisa/components/canal-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/como-funciona.tsx`
 - `apps/web/src/modulos/pesquisa/components/cover.tsx`
+- `apps/web/src/modulos/pesquisa/components/etiqueta-card.tsx`
+- `apps/web/src/modulos/pesquisa/components/etiqueta-juntar-dialog.tsx`
+- `apps/web/src/modulos/pesquisa/components/etiqueta-secoes.tsx`
+- `apps/web/src/modulos/pesquisa/components/etiqueta-selo.tsx`
+- `apps/web/src/modulos/pesquisa/components/etiqueta-tipo.tsx`
+- `apps/web/src/modulos/pesquisa/components/filtro-etiquetas.tsx`
 - `apps/web/src/modulos/pesquisa/components/format-icon.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-busca-card.tsx`
 - `apps/web/src/modulos/pesquisa/components/google-pagina-sheet.tsx`
@@ -213,9 +228,13 @@ Each file is already at its destination path: the zip and the project folder sha
 **`apps/web/src/modulos/pesquisa/lib/`**: Screen: the module's server requests, types and calculations.
 
 - `apps/web/src/modulos/pesquisa/lib/analise.ts`
+- `apps/web/src/modulos/pesquisa/lib/api-etiquetas.ts`
 - `apps/web/src/modulos/pesquisa/lib/api-google.ts`
 - `apps/web/src/modulos/pesquisa/lib/api.ts`
 - `apps/web/src/modulos/pesquisa/lib/bloqueio.ts`
+- `apps/web/src/modulos/pesquisa/lib/etiquetas.test.ts`
+- `apps/web/src/modulos/pesquisa/lib/etiquetas.ts`
+- `apps/web/src/modulos/pesquisa/lib/filtro-etiqueta.ts`
 - `apps/web/src/modulos/pesquisa/lib/google.ts`
 - `apps/web/src/modulos/pesquisa/lib/queries.ts`
 - `apps/web/src/modulos/pesquisa/lib/redes.test.ts`
@@ -241,6 +260,11 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/web/src/modulos/pesquisa/pages/concorrentes/google.tsx`
 - `apps/web/src/modulos/pesquisa/pages/concorrentes/index.tsx`
 
+**`apps/web/src/modulos/pesquisa/pages/etiquetas/`**: Screen: the module's full pages.
+
+- `apps/web/src/modulos/pesquisa/pages/etiquetas/etiqueta.tsx`
+- `apps/web/src/modulos/pesquisa/pages/etiquetas/index.tsx`
+
 **`docs/modulos/pesquisa/`**: This documentation, in Portuguese, English and Spanish.
 
 - `docs/modulos/pesquisa/INSTALAR.es.md`
@@ -255,7 +279,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 134 files.
+Total: 155 files.
 
 ## If something goes wrong
 

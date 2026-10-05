@@ -28,6 +28,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { localeAtual, t } from "@/lib/i18n"
 import { useCriativos } from "@/modulos/criacao/lib/queries"
 import type { CriativoResumo } from "@/modulos/criacao/lib/types"
+import {
+  FiltroEtiquetas,
+  VazioDaEtiqueta,
+} from "@/modulos/pesquisa/components/filtro-etiquetas"
+import { useFiltroDeEtiqueta } from "@/modulos/pesquisa/lib/filtro-etiqueta"
 
 type Estado = "todos" | CriativoResumo["status"]
 const ESTADOS: Estado[] = ["todos", "rascunho", "gerando", "pronto", "erro"]
@@ -92,7 +97,13 @@ function Esqueleto() {
   )
 }
 
-function Lista({ criativos }: { criativos: CriativoResumo[] }) {
+function Lista({
+  criativos,
+  aoEscolherEtiqueta,
+}: {
+  criativos: CriativoResumo[]
+  aoEscolherEtiqueta: (id: string) => void
+}) {
   const [estado, setEstado] = useState<Estado>("todos")
   const [marca, setMarca] = useState(TODAS_AS_MARCAS)
   // O "agora" da tela anda de minuto em minuto, para o "há 3 h" não ficar parado com a página aberta.
@@ -178,7 +189,12 @@ function Lista({ criativos }: { criativos: CriativoResumo[] }) {
           animate="visivel"
         >
           {visiveis.map((c) => (
-            <CriativoCard key={c.id} c={c} agora={agora} />
+            <CriativoCard
+              key={c.id}
+              c={c}
+              agora={agora}
+              aoEscolherEtiqueta={aoEscolherEtiqueta}
+            />
           ))}
         </motion.div>
       )}
@@ -187,7 +203,8 @@ function Lista({ criativos }: { criativos: CriativoResumo[] }) {
 }
 
 export function CriativosPage() {
-  const { data, isLoading, error, refetch } = useCriativos()
+  const { etiqueta, definir } = useFiltroDeEtiqueta()
+  const { data, isLoading, error, refetch } = useCriativos(etiqueta)
   const [novoAberto, setNovoAberto] = useState(false)
   return (
     <div className="space-y-8">
@@ -209,14 +226,22 @@ export function CriativosPage() {
       <Aviso icone={<Info className="size-4" />}>
         {t("criacao.criativos.aviso")}
       </Aviso>
+      <FiltroEtiquetas lista="criativos" />
       {error ? (
         <ErroDeCarga erro={error} aoTentar={() => void refetch()} />
       ) : isLoading || !data ? (
         <Esqueleto />
+      ) : data.length === 0 && etiqueta ? (
+        <VazioDaEtiqueta aoLimpar={() => definir(null)} />
       ) : data.length === 0 ? (
         <Vazio aoNovo={() => setNovoAberto(true)} />
       ) : (
-        <Lista criativos={data} />
+        // A chave recomeça os filtros de estado e de marca quando a etiqueta muda: eles dependem do que a lista traz.
+        <Lista
+          key={etiqueta ?? "todas"}
+          criativos={data}
+          aoEscolherEtiqueta={definir}
+        />
       )}
       <NovoCriativoDialog aberto={novoAberto} aoMudar={setNovoAberto} />
     </div>

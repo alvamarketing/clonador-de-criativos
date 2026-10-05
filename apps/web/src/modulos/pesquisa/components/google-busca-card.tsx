@@ -9,6 +9,7 @@ import { fmtData } from "@/lib/analise"
 import { localeAtual, t } from "@/lib/i18n"
 import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
 import { nomeDoPais, type BuscaResumo } from "@/modulos/pesquisa/lib/google"
+import { EtiquetaSelos } from "./etiqueta-selo"
 import { itemLista } from "./perfil-card"
 
 function Selo({ busca }: { busca: BuscaResumo }) {
@@ -47,8 +48,11 @@ function Selo({ busca }: { busca: BuscaResumo }) {
   )
 }
 
-/** Uma busca no Google na lista: a palavra, o país, quantas páginas foram lidas e em que pé está. */
-export function GoogleBuscaCard({ busca }: { busca: BuscaResumo }) {
+/**
+ * Uma busca no Google na lista: a palavra, o país, quantas páginas foram lidas e em que pé está.
+ * `aoEscolherEtiqueta`: a tela tem a barra de etiquetas e clicar num selo filtra a lista; sem ela, o selo leva à página da etiqueta.
+ */
+export function GoogleBuscaCard({ busca, aoEscolherEtiqueta }: { busca: BuscaResumo; aoEscolherEtiqueta?: (id: string) => void }) {
   const cliente = useQueryClient()
   const [confirmando, setConfirmando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -76,6 +80,7 @@ export function GoogleBuscaCard({ busca }: { busca: BuscaResumo }) {
             </span>
           </Link>
           <p className="text-xs text-muted-foreground">{meta}</p>
+          <EtiquetaSelos etiquetas={busca.etiquetas} mais={busca.etiquetasMais} aoEscolher={aoEscolherEtiqueta} />
         </div>
         {!confirmando && (
           <Button

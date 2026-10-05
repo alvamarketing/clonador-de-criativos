@@ -18,6 +18,7 @@ import type { Provedor } from "@/lib/types"
 import type { Rede } from "./redes"
 import { servidor, ErroApi, ServidorFora } from "@/lib/api"
 import { quantosProjetos } from "@/lib/projeto"
+import { etiquetaParaServidor, textoDeConsulta } from "./etiquetas"
 import { t } from "@/lib/i18n"
 import { perfisDemo, resumoDe } from "@/modulos/pesquisa/data/demo"
 
@@ -229,11 +230,14 @@ export interface ListaDePerfis {
 }
 
 export const apiPesquisa = {
-  async listarPerfis(): Promise<ListaDePerfis> {
+  /** Com `etiqueta`, os acompanhados são só os dessa pessoa ou negócio. As contas (perfis) vêm todas. */
+  async listarPerfis(etiqueta?: string): Promise<ListaDePerfis> {
     try {
       const [contas, acompanhados] = await Promise.all([
         servidor<PerfilLista[]>("/perfis"),
-        servidor<Acompanhado[]>("/acompanhados"),
+        servidor<Acompanhado[]>(
+          `/acompanhados${textoDeConsulta({ etiqueta: etiquetaParaServidor(etiqueta) })}`
+        ),
       ])
       const reais = contas.map(resumoDoServidor)
       // Com mais de um projeto, quem usa já é usuário de verdade: projeto novo mostra estados vazios, não perfis fictícios.
@@ -366,8 +370,10 @@ export const apiPesquisa = {
       body: JSON.stringify(p),
     }),
 
-  listarPedidos: (tipo?: TipoPedido) =>
-    servidor<PedidoResumo[]>(`/pedidos${tipo ? `?tipo=${tipo}` : ""}`),
+  listarPedidos: (tipo?: TipoPedido, etiqueta?: string) =>
+    servidor<PedidoResumo[]>(
+      `/pedidos${textoDeConsulta({ tipo, etiqueta: etiquetaParaServidor(etiqueta) })}`
+    ),
 
   async obterPedido(id: string): Promise<PedidoDetalhe> {
     const p = await servidor<PedidoDetalheServidor>(`/pedidos/${id}`)

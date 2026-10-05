@@ -1,8 +1,8 @@
-# Install Clonador (version 1.3.0)
+# Install Clonador (version 1.4.0)
 
 > This guide is also available in other languages: [Português](INSTALAR.md) and [Español](INSTALAR.es.md).
 
-This package contains the full app with **Pesquisa** 1.3.0. Other modules come as separate zips and install on top, without touching what is already there.
+This package contains the full app with **Pesquisa** 1.4.0. Other modules come as separate zips and install on top, without touching what is already there.
 
 ## What you need
 
@@ -21,7 +21,7 @@ Each step has the exact command and the expected result.
 1. Unzip the file into a folder of its own. Avoid folders inside iCloud, Dropbox or OneDrive.
 
 ```bash
-unzip clonador-base-1.3.0.zip -d clonador && cd clonador
+unzip clonador-base-1.4.0.zip -d clonador && cd clonador
 ```
 
 2. Create the configuration file. You do not need to fill in anything: the service keys are added later, inside the app.

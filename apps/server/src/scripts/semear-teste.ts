@@ -26,7 +26,7 @@ const { guardarSegredo } = await import("../segredos")
 
 await prepararBanco()
 await db.execute(
-  sql`truncate pedidos, pedido_anuncios, publicacoes, perfis, tarefas, custos, clone_imagens, clones, materiais, marcas cascade`,
+  sql`truncate etiquetas, pedidos, pedido_anuncios, publicacoes, perfis, tarefas, custos, clone_imagens, clones, materiais, marcas cascade`,
 )
 for (const p of ["apify", "openrouter", "jev"] as const) await guardarSegredo(p, `chave-ficticia-${p}-000000`)
 

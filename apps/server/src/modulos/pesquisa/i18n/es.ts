@@ -79,4 +79,9 @@ export default {
   "pesquisa.google.sinteseJsonInvalido": "la respuesta de la síntesis no es un JSON válido",
   "pesquisa.google.sinteseFormatoInesperado": "la respuesta de la síntesis llegó fuera del formato esperado",
   "pesquisa.google.soFalhadaRepete": "Solo se puede reintentar una búsqueda que falló.",
+  "pesquisa.jobs.semEtiquetaIds": "tarea sin etiquetaIds",
+  "pesquisa.etiquetas.naoEncontrada": "Etiqueta no encontrada.",
+  "pesquisa.etiquetas.corpoInvalido": "Revisa lo que enviaste: el nombre debe tener de 1 a 80 caracteres y el tipo es persona o negocio.",
+  "pesquisa.etiquetas.juntarCorpoInvalido": "Elige con qué etiqueta unir.",
+  "pesquisa.etiquetas.juntarComElaMesma": "Elige otra etiqueta: no se puede unir una etiqueta consigo misma.",
 } satisfies Record<string, string>

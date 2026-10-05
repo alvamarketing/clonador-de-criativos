@@ -8,6 +8,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   unique,
@@ -25,15 +26,60 @@ import type {
   TipoDePagina,
 } from "./google-tipos"
 
+export type TipoDeEtiqueta = "pessoa" | "negocio"
+
+/**
+ * Uma pessoa ou um negócio, por projeto. Nasce sozinha dos nomes que o app já guarda (quem se acompanha, quem anuncia, o domínio de
+ * uma página) e reúne tudo o que é dela em qualquer tela. O vínculo é uma coluna `etiqueta_id` nas tabelas abaixo, nunca uma cópia.
+ * O desenho está em docs/superpowers/specs/2026-10-04-etiquetas-design.md.
+ */
+export const etiquetas = pgTable(
+  "etiquetas",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    espacoId: uuid("espaco_id").notNull().references(() => espacos.id),
+    nome: text("nome").notNull(),
+    /** De onde veio o nome: 3 acompanhado, 2 anunciante da Meta, 1 domínio. Um nome melhor troca um pior, se ninguém o escreveu à mão. */
+    nomePrioridade: smallint("nome_prioridade").notNull().default(1),
+    /** A pessoa escreveu o nome: o app nunca mais o troca. */
+    nomeManual: boolean("nome_manual").notNull().default(false),
+    tipo: text("tipo").$type<TipoDeEtiqueta>(),
+    /** A pessoa escolheu o tipo (ou o apagou): a tarefa que o adivinha nunca o refaz. */
+    tipoManual: boolean("tipo_manual").notNull().default(false),
+    /** Some das barras, da lista e dos selos; os vínculos ficam. Não existe apagar etiqueta. Nasce oculta a etiqueta que só veio de uma página do Google. */
+    oculta: boolean("oculta").notNull().default(false),
+    /** A pessoa ocultou ou desocultou: o app nunca mais muda `oculta` sozinho. */
+    ocultaManual: boolean("oculta_manual").notNull().default(false),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index("etiquetas_espaco_idx").on(t.espacoId)],
+)
+
+/** Os nomes que levam a uma etiqueta (`pedrosobral`), sem acento e sem pontuação. Cada chave é de uma etiqueta só dentro do projeto. */
+export const etiquetaChaves = pgTable(
+  "etiqueta_chaves",
+  {
+    espacoId: uuid("espaco_id").notNull().references(() => espacos.id),
+    chave: text("chave").notNull(),
+    etiquetaId: uuid("etiqueta_id").notNull().references(() => etiquetas.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.espacoId, t.chave] }), index("etiqueta_chaves_etiqueta_idx").on(t.etiquetaId)],
+)
+
 /** Uma marca ou criador que a pessoa acompanha. Tem uma conta em cada rede (os `perfis` abaixo) e, se quiser, uma agenda de atualização. */
-export const acompanhados = pgTable("acompanhados", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  espacoId: uuid("espaco_id").notNull().references(() => espacos.id),
-  nome: text("nome").notNull(),
-  /** Foto de perfil guardada na máquina (caminho relativo à pasta de armazenamento). */
-  fotoCaminho: text("foto_caminho"),
-  criadoEm: criadoEm(),
-})
+export const acompanhados = pgTable(
+  "acompanhados",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    espacoId: uuid("espaco_id").notNull().references(() => espacos.id),
+    nome: text("nome").notNull(),
+    /** Foto de perfil guardada na máquina (caminho relativo à pasta de armazenamento). */
+    fotoCaminho: text("foto_caminho"),
+    etiquetaId: uuid("etiqueta_id").references(() => etiquetas.id, { onDelete: "set null" }),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index("acompanhados_etiqueta_idx").on(t.etiquetaId)],
+)
 
 /** instagram, tiktok, facebook e youtube são contas de redes sociais; meta_ads é um anunciante da Ad Library. */
 export const perfis = pgTable(
@@ -51,9 +97,15 @@ export const perfis = pgTable(
     seguidoresEm: timestamp("seguidores_em", { withTimezone: true }),
     fotoCaminho: text("foto_caminho"),
     coletadoEm: timestamp("coletado_em", { withTimezone: true }),
+    /** As contas de um acompanhado herdam a etiqueta dele; o anunciante da Meta ganha a própria. */
+    etiquetaId: uuid("etiqueta_id").references(() => etiquetas.id, { onDelete: "set null" }),
     criadoEm: criadoEm(),
   },
-  (t) => [unique("perfis_unico").on(t.espacoId, t.plataforma, t.usuario), index("perfis_acompanhado_idx").on(t.acompanhadoId)],
+  (t) => [
+    unique("perfis_unico").on(t.espacoId, t.plataforma, t.usuario),
+    index("perfis_acompanhado_idx").on(t.acompanhadoId),
+    index("perfis_etiqueta_idx").on(t.etiquetaId),
+  ],
 )
 
 /** Atualização automática de um acompanhado, de tantos em tantos dias. Só roda enquanto o servidor está ligado. */
@@ -162,10 +214,12 @@ export const pedidos = pgTable(
     status: text("status").$type<StatusPedido>().notNull().default("coletando"),
     erro: text("erro"),
     estimativaUsd: numeric("estimativa_usd", { precision: 10, scale: 4 }),
+    /** Só no pedido por site: o negócio dono do domínio pesquisado. Os anúncios chegam à etiqueta pelo anunciante, não por aqui. */
+    etiquetaId: uuid("etiqueta_id").references(() => etiquetas.id, { onDelete: "set null" }),
     criadoEm: criadoEm(),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("pedidos_criado_idx").on(t.criadoEm)],
+  (t) => [index("pedidos_criado_idx").on(t.criadoEm), index("pedidos_etiqueta_idx").on(t.etiquetaId)],
 )
 
 /** Quais anúncios apareceram em cada pedido. O mesmo anúncio pode aparecer em mais de um. */
@@ -231,7 +285,13 @@ export const paginasGoogle = pgTable(
     leitura: jsonb("leitura").$type<DescricaoPagina>(),
     classificacao: jsonb("classificacao").$type<Record<string, unknown>>(),
     rotulos: jsonb("rotulos").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    /** O negócio (ou a pessoa) dono do domínio da página. Páginas de rede social só entram numa etiqueta que já existe. */
+    etiquetaId: uuid("etiqueta_id").references(() => etiquetas.id, { onDelete: "set null" }),
     criadoEm: criadoEm(),
   },
-  (t) => [unique("paginas_google_unica").on(t.buscaId, t.url), index("paginas_google_busca_idx").on(t.buscaId)],
+  (t) => [
+    unique("paginas_google_unica").on(t.buscaId, t.url),
+    index("paginas_google_busca_idx").on(t.buscaId),
+    index("paginas_google_etiqueta_idx").on(t.etiquetaId),
+  ],
 )

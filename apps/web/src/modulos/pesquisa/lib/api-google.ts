@@ -1,4 +1,5 @@
 import { servidor } from "@/lib/api"
+import { etiquetaParaServidor, textoDeConsulta } from "./etiquetas"
 import type {
   BuscaDetalhe,
   BuscaResumo,
@@ -20,7 +21,10 @@ export const apiGoogle = {
       body: JSON.stringify(b),
     }),
 
-  listarBuscas: () => servidor<BuscaResumo[]>("/buscas-google"),
+  listarBuscas: (etiqueta?: string) =>
+    servidor<BuscaResumo[]>(
+      `/buscas-google${textoDeConsulta({ etiqueta: etiquetaParaServidor(etiqueta) })}`
+    ),
 
   obterBusca: (id: string) => servidor<BuscaDetalhe>(`/buscas-google/${id}`),
 

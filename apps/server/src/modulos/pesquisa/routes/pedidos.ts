@@ -11,6 +11,7 @@ import {
   type AnuncioParaAnalise,
 } from "../anuncios-analise"
 import { diasNoAr, estimarPedidoUsd, limparDominio, palavrasDoPedido } from "../anuncios"
+import { pedidoDaEtiqueta, SEM_SELOS, selosDePedidos } from "../etiquetas"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
 import { db } from "../../../db"
@@ -139,8 +140,8 @@ rotasPedidos.post(
   },
 )
 
-rotasPedidos.get("/pedidos", zValidator("query", z.object({ tipo: tipoPedido.optional() })), async (c) => {
-  const { tipo } = c.req.valid("query")
+rotasPedidos.get("/pedidos", zValidator("query", z.object({ tipo: tipoPedido.optional(), etiqueta: z.string().uuid().optional() })), async (c) => {
+  const { tipo, etiqueta } = c.req.valid("query")
   const linhas = await db
     .select({
       pedido: pedidos,
@@ -153,16 +154,18 @@ rotasPedidos.get("/pedidos", zValidator("query", z.object({ tipo: tipoPedido.opt
     .from(pedidos)
     .leftJoin(pedidoAnuncios, eq(pedidoAnuncios.pedidoId, pedidos.id))
     .leftJoin(publicacoes, eq(publicacoes.id, pedidoAnuncios.publicacaoId))
-    .where(and(doProjeto(pedidos.espacoId), tipo ? eq(pedidos.tipo, tipo) : undefined))
+    .where(and(doProjeto(pedidos.espacoId), tipo ? eq(pedidos.tipo, tipo) : undefined, etiqueta ? pedidoDaEtiqueta(etiqueta) : undefined))
     .groupBy(pedidos.id)
     .orderBy(desc(pedidos.criadoEm))
   const nomes = await nomesDeMarcas(linhas.map((l) => l.pedido.marcaId))
+  const selos = await selosDePedidos(linhas.map((l) => l.pedido.id))
   return c.json(
     linhas.map(({ pedido, ...resto }) => ({
       ...pedido,
       estimativaUsd: pedido.estimativaUsd === null ? null : Number(pedido.estimativaUsd),
       marcaNome: pedido.marcaId ? (nomes[pedido.marcaId] ?? null) : null,
       ...resto,
+      ...(selos.get(pedido.id) ?? SEM_SELOS),
     })),
   )
 })

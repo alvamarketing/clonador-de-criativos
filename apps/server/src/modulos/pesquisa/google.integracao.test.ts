@@ -101,7 +101,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: busca por palavra no Google, de ponta a
   })
 
   beforeEach(async () => {
-    await limparTabelas(["paginas_google", "buscas_google", "publicacoes", "perfis", "tarefas", "custos", "ajustes"])
+    await limparTabelas(["etiquetas", "paginas_google", "buscas_google", "publicacoes", "perfis", "tarefas", "custos", "ajustes"])
     mocks.conjuntos = {}
     mocks.iniciarBuscaGoogle.mockReset().mockResolvedValue({ id: "run-busca", status: "RUNNING", defaultDatasetId: "ds-busca" })
     mocks.iniciarLeituraDePaginas.mockReset().mockResolvedValue({ id: "run-paginas", status: "RUNNING", defaultDatasetId: "ds-paginas" })

@@ -17,6 +17,7 @@ import { nomeDoFormato } from "@/modulos/pesquisa/lib/analise"
 import type { CriativoResumo } from "@/modulos/criacao/lib/types"
 import { cn } from "@/lib/utils"
 import { fmtCreditos } from "@/components/custo-formato"
+import { EtiquetaSelos } from "@/modulos/pesquisa/components/etiqueta-selo"
 import { FormatIcon } from "@/modulos/pesquisa/components/format-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -130,12 +131,18 @@ function Miniatura({ c }: { c: CriativoResumo }) {
   )
 }
 
+/**
+ * Um criativo na lista. O link do nome cobre o cartão inteiro (after:inset-0); os selos de etiqueta e a lixeira ficam por
+ * cima dele. `aoEscolherEtiqueta`: a tela tem a barra de etiquetas e clicar num selo filtra a lista.
+ */
 export function CriativoCard({
   c,
   agora,
+  aoEscolherEtiqueta,
 }: {
   c: CriativoResumo
   agora: number
+  aoEscolherEtiqueta?: (id: string) => void
 }) {
   const anuncio = c.referenciaPlataforma === "meta_ads"
   const referencia = anuncio
@@ -171,13 +178,15 @@ export function CriativoCard({
       whileHover={{ y: -3 }}
       className="group relative"
     >
-      <Link
-        to={destino}
-        className="surface surface-hover block overflow-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      >
+      <div className="surface surface-hover relative block overflow-hidden">
         <Miniatura key={c.prontas} c={c} />
         <div className="space-y-2.5 p-3">
-          <p className="truncate font-medium">{c.marca}</p>
+          <Link
+            to={destino}
+            className="block truncate rounded-md font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+          >
+            {c.marca}
+          </Link>
           <div className="space-y-1.5">
             <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
               <span
@@ -195,6 +204,7 @@ export function CriativoCard({
               {anuncio ? t("criacao.card.tagAnuncio") : t("criacao.card.tagOrganico")}
             </span>
           </div>
+          <EtiquetaSelos etiquetas={c.etiquetas} mais={c.etiquetasMais} aoEscolher={aoEscolherEtiqueta} />
           <div className="space-y-1.5">
             <p className="text-xs text-muted-foreground">{andamento}</p>
             {c.imagens > 0 && (
@@ -216,9 +226,9 @@ export function CriativoCard({
             </span>
           </div>
         </div>
-      </Link>
+      </div>
 
-      {/* Fora do Link, para o clique na lixeira não abrir o criativo. Sempre visível no toque, só no foco ou no mouse em tela grande. */}
+      {/* Fora do cartão, para o clique na lixeira não abrir o criativo. Sempre visível no toque, só no foco ou no mouse em tela grande. */}
       <button
         type="button"
         onClick={() => setConfirmando(true)}

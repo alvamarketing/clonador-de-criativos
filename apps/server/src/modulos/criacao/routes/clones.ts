@@ -10,6 +10,7 @@ import { db } from "../../../db"
 import { doProjeto, projetoAtual } from "../../../projeto-atual"
 import { cloneImagens, clones, marcas, type TextoDaLamina } from "../schema"
 import { custos, tarefas } from "../../../db/schema"
+import { SEM_SELOS, selosDeEtiquetaUnica } from "../../pesquisa/etiquetas"
 import { perfis, publicacoes } from "../../pesquisa/schema"
 import { estimarGeracao, GERADORES, nivelDoGerador, obterGerador } from "../geracao/geradores"
 import { PROPORCOES } from "../geracao/niveis"
@@ -100,8 +101,8 @@ async function visao(id: string) {
   }
 }
 
-rotasClones.get("/clones", zValidator("query", z.object({ publicacaoId: z.string().uuid().optional() })), async (c) => {
-  const { publicacaoId } = c.req.valid("query")
+rotasClones.get("/clones", zValidator("query", z.object({ publicacaoId: z.string().uuid().optional(), etiqueta: z.string().uuid().optional() })), async (c) => {
+  const { publicacaoId, etiqueta } = c.req.valid("query")
   const imgs = db
     .select({
       cloneId: cloneImagens.cloneId,
@@ -129,6 +130,8 @@ rotasClones.get("/clones", zValidator("query", z.object({ publicacaoId: z.string
       referenciaPlataforma: perfis.plataforma,
       referenciaNome: perfis.nome,
       referenciaUsuario: perfis.usuario,
+      // Só para achar os selos: o criativo tem a etiqueta da conta da referência. Não vai na resposta.
+      etiquetaId: perfis.etiquetaId,
       imagens: imgs.total,
       prontas: imgs.prontas,
       aprovadas: imgs.aprovadas,
@@ -140,12 +143,14 @@ rotasClones.get("/clones", zValidator("query", z.object({ publicacaoId: z.string
     .innerJoin(publicacoes, eq(publicacoes.id, clones.publicacaoId))
     .innerJoin(perfis, eq(perfis.id, publicacoes.perfilId))
     .leftJoin(imgs, eq(imgs.cloneId, clones.id))
-    .where(and(doProjeto(clones.espacoId), publicacaoId ? eq(clones.publicacaoId, publicacaoId) : undefined))
+    .where(and(doProjeto(clones.espacoId), publicacaoId ? eq(clones.publicacaoId, publicacaoId) : undefined, etiqueta ? eq(perfis.etiquetaId, etiqueta) : undefined))
     .orderBy(desc(clones.criadoEm))
     .limit(200)
+  const selos = await selosDeEtiquetaUnica(lista.map((l) => ({ id: l.id, etiquetaId: l.etiquetaId })))
   return c.json(
-    lista.map((l) => ({
+    lista.map(({ etiquetaId: _etiquetaId, ...l }) => ({
       ...l,
+      ...(selos.get(l.id) ?? SEM_SELOS),
       imagens: l.imagens ?? 0,
       prontas: l.prontas ?? 0,
       aprovadas: l.aprovadas ?? 0,

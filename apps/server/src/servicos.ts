@@ -12,11 +12,13 @@ export interface Servicos {
   "marcas.nomes": (ids: string[]) => Promise<Record<string, string>>
   /** Criação: a marca existe? */
   "marcas.existe": (id: string) => Promise<boolean>
+  /** Criação: quantos criativos (clones) o projeto atual tem de cada etiqueta, por id da etiqueta. Etiqueta sem criativo não aparece. */
+  "etiquetas.criativosPorEtiqueta": () => Promise<Record<string, number>>
 }
 
 export interface Ganchos {
-  /** O núcleo avisa que uma chave foi salva. Quem reage (a Pesquisa, ao receber a chave do Jev) pode devolver um resumo. */
-  "chave.salva": (provedor: string) => Promise<{ classificacoesNaFila?: number } | void>
+  /** O núcleo avisa que uma chave foi salva. Quem reage (a Pesquisa, ao receber a chave do Jev ou a do OpenRouter) pode devolver um resumo. */
+  "chave.salva": (provedor: string) => Promise<{ classificacoesNaFila?: number; etiquetasNaFila?: number } | void>
 }
 
 const servicos = new Map<string, unknown>()

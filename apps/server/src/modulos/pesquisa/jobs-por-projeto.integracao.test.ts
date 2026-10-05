@@ -55,7 +55,7 @@ describe.skipIf(!bancoLigado)("Jobs da Pesquisa por projeto", () => {
   let eq: typeof import("drizzle-orm").eq
   let inArray: typeof import("drizzle-orm").inArray
 
-  const TABELAS = ["agendas", "pedido_anuncios", "pedidos", "paginas_google", "buscas_google", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"]
+  const TABELAS = ["etiquetas", "agendas", "pedido_anuncios", "pedidos", "paginas_google", "buscas_google", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"]
   const limpar = async () => {
     await limparTabelas(TABELAS)
     await db.delete(schema.espacos).where(inArray(schema.espacos.id, [A, B]))

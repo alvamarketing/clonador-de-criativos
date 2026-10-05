@@ -16,9 +16,11 @@ import { fmtUsd } from "@/lib/analise"
 import { idiomaAtual, localeAtual, t } from "@/lib/i18n"
 import { AbasConcorrentes } from "@/modulos/pesquisa/components/abas-concorrentes"
 import { mensagemDeErro, useTentarDeNovoSeForaDoAr } from "@/modulos/pesquisa/components/anuncios-util"
+import { FiltroEtiquetas, VazioDaEtiqueta } from "@/modulos/pesquisa/components/filtro-etiquetas"
 import { GoogleBuscaCard } from "@/modulos/pesquisa/components/google-busca-card"
 import { apiGoogle } from "@/modulos/pesquisa/lib/api-google"
 import { nomeDoPais, RESULTADOS } from "@/modulos/pesquisa/lib/google"
+import { useFiltroDeEtiqueta } from "@/modulos/pesquisa/lib/filtro-etiqueta"
 import { useBuscasGoogle } from "@/modulos/pesquisa/lib/queries"
 
 const grade = { oculto: {}, visivel: { transition: { staggerChildren: 0.07 } } }
@@ -35,7 +37,8 @@ export function ConcorrentesGooglePage() {
   const navegar = useNavigate()
   const cliente = useQueryClient()
 
-  const buscas = useBuscasGoogle()
+  const { etiqueta, definir } = useFiltroDeEtiqueta()
+  const buscas = useBuscasGoogle(etiqueta)
   useTentarDeNovoSeForaDoAr(buscas.error, buscas.refetch)
 
   const estimativa = useQuery({
@@ -210,6 +213,8 @@ export function ConcorrentesGooglePage() {
           <h2 className="mt-1 text-lg font-medium">{t("pesquisa.google.historicoTitulo")}</h2>
         </div>
 
+        <FiltroEtiquetas lista="buscas" />
+
         {buscas.error && !buscas.data ? (
           <Aviso icone={mensagemDeErro(buscas.error).fora ? <ServerOff className="size-4" /> : <SearchX className="size-4" />} tom={mensagemDeErro(buscas.error).fora ? "info" : "perigo"}>
             <b className="font-medium text-foreground">
@@ -223,12 +228,14 @@ export function ConcorrentesGooglePage() {
               <Skeleton key={i} className="h-[130px] rounded-xl" />
             ))}
           </div>
+        ) : buscas.data.length === 0 && etiqueta ? (
+          <VazioDaEtiqueta aoLimpar={() => definir(null)} />
         ) : buscas.data.length === 0 ? (
           <EmptyState icone={<Search className="size-5" />} titulo={t("pesquisa.google.vazioTitulo")} texto={t("pesquisa.google.vazioTexto")} />
         ) : (
           <motion.div className="grid gap-4 md:grid-cols-2" variants={grade} initial="oculto" animate="visivel">
             {buscas.data.map((b) => (
-              <GoogleBuscaCard key={b.id} busca={b} />
+              <GoogleBuscaCard key={b.id} busca={b} aoEscolherEtiqueta={definir} />
             ))}
           </motion.div>
         )}

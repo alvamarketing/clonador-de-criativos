@@ -79,4 +79,9 @@ export default {
   "pesquisa.google.sinteseJsonInvalido": "the summary response is not valid JSON",
   "pesquisa.google.sinteseFormatoInesperado": "the summary response came in an unexpected format",
   "pesquisa.google.soFalhadaRepete": "You can only retry a search that failed.",
+  "pesquisa.jobs.semEtiquetaIds": "task without etiquetaIds",
+  "pesquisa.etiquetas.naoEncontrada": "Label not found.",
+  "pesquisa.etiquetas.corpoInvalido": "Check what you sent: the name must be 1 to 80 characters long and the type is person or business.",
+  "pesquisa.etiquetas.juntarCorpoInvalido": "Choose which label to merge into.",
+  "pesquisa.etiquetas.juntarComElaMesma": "Choose another label: a label cannot be merged into itself.",
 } satisfies Record<string, string>

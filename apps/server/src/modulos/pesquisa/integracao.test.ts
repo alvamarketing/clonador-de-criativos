@@ -65,7 +65,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: pedidos de anúncios, de ponta a ponta"
   })
 
   beforeEach(async () => {
-    await limparTabelas(["pedidos", "pedido_anuncios", "publicacoes", "perfis", "tarefas", "custos", "ajustes"])
+    await limparTabelas(["etiquetas", "pedidos", "pedido_anuncios", "publicacoes", "perfis", "tarefas", "custos", "ajustes"])
     apify.iniciarColetaAnuncios.mockReset().mockResolvedValue({ id: "run-1", status: "RUNNING", defaultDatasetId: "ds-1" })
     apify.esperarColeta.mockReset().mockResolvedValue({ id: "run-1", status: "SUCCEEDED", defaultDatasetId: "ds-1", usageTotalUsd: 0.0174 })
     apify.baixarItens.mockReset().mockResolvedValue([])
@@ -115,6 +115,23 @@ describe.skipIf(!bancoLigado)("Pesquisa: pedidos de anúncios, de ponta a ponta"
     expect(detalhe.titulosRepetidos[0]!.anuncios).toBe(2)
     expect(detalhe.progresso).toMatchObject({ coletando: false, emAndamento: 2 })
     expect(detalhe.resumo.total).toBe(2)
+  })
+
+  it("ao fim da coleta, os anunciantes e o domínio do pedido por site ganham etiqueta, e a lista de pedidos mostra os selos", async () => {
+    apify.baixarItens.mockResolvedValue([anuncio("7000000000001", "111", "https://clinicasol.com.br/botox"), anuncio("7000000000002", "222", "https://clinicasol.com.br/botox")])
+    await criar({ tipo: "site", termo: "clinicasol.com.br", limite: 10 })
+    await rodarColeta()
+
+    const etiquetas = await db.select().from(schema.etiquetas)
+    expect(etiquetas.map((e) => e.nome).sort()).toEqual(["Anunciante 111", "Anunciante 222", "clinicasol.com.br"])
+    // uma tarefa só de tipo (pessoa ou negócio) para as 3 etiquetas da coleta
+    const filas = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "classificar_etiquetas"))
+    expect(filas).toHaveLength(1)
+    expect((filas[0]!.carga as { etiquetaIds: string[] }).etiquetaIds).toHaveLength(3)
+    // o domínio pesquisado vem primeiro; os anunciantes têm um anúncio cada e o nome desempata
+    const [pedido] = (await (await pedir("/pedidos?tipo=site")).json()) as { etiquetas: { nome: string }[]; etiquetasMais: number }[]
+    expect(pedido!.etiquetas.map((e) => e.nome)).toEqual(["clinicasol.com.br", "Anunciante 111", "Anunciante 222"])
+    expect(pedido!.etiquetasMais).toBe(0)
   })
 
   it("o Orgânico não mostra anunciantes da Ad Library", async () => {

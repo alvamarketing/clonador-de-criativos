@@ -1,5 +1,5 @@
 import type { Unidade } from "@/lib/types"
-import type { Formato } from "@/modulos/pesquisa/lib/types"
+import type { ComEtiquetas, Formato } from "@/modulos/pesquisa/lib/types"
 
 export type TipoMaterial = "logo" | "foto" | "produto" | "outro"
 
@@ -111,7 +111,7 @@ export interface EstimativaClone {
 }
 
 /** Um clone na lista de Criativos. */
-export interface CriativoResumo {
+export interface CriativoResumo extends ComEtiquetas {
   id: string
   status: Clone["status"]
   gerador: IdGerador

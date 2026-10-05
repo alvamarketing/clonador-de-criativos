@@ -1,4 +1,5 @@
 import type { Provedor } from "@/lib/types"
+import type { ComEtiquetas } from "./types"
 
 /** Tipos e utilidades da busca por palavra no Google. Espelham o que o servidor devolve. */
 
@@ -56,7 +57,7 @@ export interface NovaBusca {
   comAnuncios: boolean
 }
 
-export interface BuscaResumo {
+export interface BuscaResumo extends ComEtiquetas {
   id: string
   termo: string
   pais: string

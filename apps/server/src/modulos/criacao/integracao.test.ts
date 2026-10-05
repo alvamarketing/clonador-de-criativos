@@ -91,7 +91,7 @@ describe.skipIf(!bancoLigado)("Criação: cada projeto tem as suas marcas e os s
 
   const json = async <T = Record<string, unknown>>(r: Response) => (await r.json()) as T
   const corpo = (dados: unknown) => ({ body: JSON.stringify(dados) })
-  const TABELAS = ["clone_imagens", "clones", "materiais", "marcas", "publicacoes", "perfis", "tarefas", "custos"]
+  const TABELAS = ["etiquetas", "clone_imagens", "clones", "materiais", "marcas", "publicacoes", "perfis", "tarefas", "custos"]
   const limpar = async () => {
     await limparTabelas(TABELAS)
     await db.delete(schema.espacos).where(inArray(schema.espacos.id, [A, B]))
@@ -274,5 +274,88 @@ describe.skipIf(!bancoLigado)("Criação: cada projeto tem as suas marcas e os s
     const tarefas = await db.select().from(schema.tarefas).where(eq(schema.tarefas.tipo, "gerar_imagem"))
     expect(tarefas).toHaveLength(2)
     expect(tarefas.every((t) => t.espacoId === B)).toBe(true)
+  })
+
+  describe("etiquetas nos criativos", () => {
+    interface ItemDaLista {
+      id: string
+      etiquetas: { id: string; nome: string; tipo: string | null }[]
+      etiquetasMais: number
+    }
+    let seq = 0
+    /** Um criativo cuja referência é uma publicação de uma conta com a etiqueta dada (ou sem etiqueta). */
+    const criativo = async (espacoId: string, marcaId: string, etiquetaId: string | null) => {
+      const [perfil] = await db.insert(schema.perfis).values({ espacoId, plataforma: "meta_ads", usuario: `conta${++seq}`, nome: `Conta ${seq}`, etiquetaId }).returning()
+      const [pub] = await db.insert(schema.publicacoes).values({ espacoId, perfilId: perfil!.id, externoId: `p${seq}`, formato: "imagem" }).returning()
+      const [clone] = await db.insert(schema.clones).values({ espacoId, publicacaoId: pub!.id, marcaId }).returning()
+      return { clone: clone!, pub: pub!, perfil: perfil! }
+    }
+    const etiqueta = async (espacoId: string, nome: string, extras: Partial<typeof schema.etiquetas.$inferInsert> = {}) =>
+      (await db.insert(schema.etiquetas).values({ espacoId, nome, ...extras }).returning())[0]!
+
+    it("a lista de criativos filtra pela etiqueta da conta da referência e traz os selos, sem vazar o campo auxiliar", async () => {
+      const [marca] = await db.insert(schema.marcas).values({ espacoId: A, nome: "Marca do A" }).returning()
+      const pedro = await etiqueta(A, "Pedro Sobral", { tipo: "pessoa" })
+      const alfa = await etiqueta(A, "Escola Alfa")
+      const oculta = await etiqueta(A, "Escondida", { oculta: true })
+      const c1 = await criativo(A, marca!.id, pedro.id)
+      const c2 = await criativo(A, marca!.id, alfa.id)
+      const c3 = await criativo(A, marca!.id, null)
+      const c4 = await criativo(A, marca!.id, oculta.id)
+
+      const todos = await json<(ItemDaLista & Record<string, unknown>)[]>(await doA("/clones"))
+      expect(todos.map((c) => c.id).sort()).toEqual([c1.clone.id, c2.clone.id, c3.clone.id, c4.clone.id].sort())
+      const por = (id: string) => todos.find((c) => c.id === id)!
+      expect(por(c1.clone.id)).toMatchObject({ etiquetas: [{ id: pedro.id, nome: "Pedro Sobral", tipo: "pessoa" }], etiquetasMais: 0 })
+      expect(por(c2.clone.id).etiquetas.map((e) => e.nome)).toEqual(["Escola Alfa"])
+      // sem etiqueta, ou só com etiqueta oculta: sem selos, mas os campos existem
+      expect(por(c3.clone.id)).toMatchObject({ etiquetas: [], etiquetasMais: 0 })
+      expect(por(c4.clone.id)).toMatchObject({ etiquetas: [], etiquetasMais: 0 })
+      // o id da etiqueta serve só para achar os selos e não faz parte da resposta
+      expect(todos.every((c) => !("etiquetaId" in c))).toBe(true)
+
+      const dePedro = await json<ItemDaLista[]>(await doA(`/clones?etiqueta=${pedro.id}`))
+      expect(dePedro.map((c) => c.id)).toEqual([c1.clone.id])
+      // filtrar por etiqueta oculta funciona (os vínculos ficam), e se combina com o filtro por publicação
+      expect((await json<ItemDaLista[]>(await doA(`/clones?etiqueta=${oculta.id}`))).map((c) => c.id)).toEqual([c4.clone.id])
+      expect((await json<ItemDaLista[]>(await doA(`/clones?etiqueta=${pedro.id}&publicacaoId=${c2.pub.id}`)))).toEqual([])
+      expect((await json<ItemDaLista[]>(await doA(`/clones?etiqueta=${pedro.id}&publicacaoId=${c1.pub.id}`))).map((c) => c.id)).toEqual([c1.clone.id])
+      expect(await json<ItemDaLista[]>(await doA(`/clones?etiqueta=${B}`))).toEqual([])
+      expect((await doA("/clones?etiqueta=abc")).status).toBe(400)
+    })
+
+    it("o projeto B não vê os criativos nem as etiquetas do A, nem filtrando pelo id da etiqueta do A", async () => {
+      const [marca] = await db.insert(schema.marcas).values({ espacoId: A, nome: "Marca do A" }).returning()
+      const pedro = await etiqueta(A, "Pedro Sobral")
+      await criativo(A, marca!.id, pedro.id)
+      expect(await json<ItemDaLista[]>(await doB("/clones"))).toEqual([])
+      expect(await json<ItemDaLista[]>(await doB(`/clones?etiqueta=${pedro.id}`))).toEqual([])
+      expect((await doB(`/etiquetas/${pedro.id}`)).status).toBe(404)
+    })
+
+    it("o serviço conta os criativos de cada etiqueta no projeto de quem chama, e as etiquetas mostram esse número", async () => {
+      const [marcaA] = await db.insert(schema.marcas).values({ espacoId: A, nome: "Marca do A" }).returning()
+      const [marcaB] = await db.insert(schema.marcas).values({ espacoId: B, nome: "Marca do B" }).returning()
+      const pedro = await etiqueta(A, "Pedro Sobral")
+      const alfa = await etiqueta(A, "Escola Alfa")
+      const doPedroNoB = await etiqueta(B, "Pedro Sobral")
+      await criativo(A, marcaA!.id, pedro.id)
+      await criativo(A, marcaA!.id, pedro.id)
+      await criativo(A, marcaA!.id, alfa.id)
+      await criativo(A, marcaA!.id, null)
+      await criativo(B, marcaB!.id, doPedroNoB.id)
+
+      const criativosPorEtiqueta = servico("etiquetas.criativosPorEtiqueta")!
+      expect(await noProjeto(() => criativosPorEtiqueta(), A)).toEqual({ [pedro.id]: 2, [alfa.id]: 1 })
+      expect(await noProjeto(() => criativosPorEtiqueta(), B)).toEqual({ [doPedroNoB.id]: 1 })
+
+      const lista = await json<{ id: string; contagens: { criativos: number } }[]>(await doA("/etiquetas"))
+      expect(lista.find((e) => e.id === pedro.id)!.contagens.criativos).toBe(2)
+      expect(lista.find((e) => e.id === alfa.id)!.contagens.criativos).toBe(1)
+      // a etiqueta mais cheia vem primeiro
+      expect(lista[0]!.id).toBe(pedro.id)
+      expect((await json<{ contagens: { criativos: number } }>(await doA(`/etiquetas/${pedro.id}`))).contagens.criativos).toBe(2)
+      expect((await json<{ contagens: { criativos: number } }>(await doB(`/etiquetas/${doPedroNoB.id}`))).contagens.criativos).toBe(1)
+    })
   })
 })

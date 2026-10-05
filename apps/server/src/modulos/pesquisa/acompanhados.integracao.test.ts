@@ -89,7 +89,7 @@ describe.skipIf(!bancoLigado)("Acompanhados: redes, atualização e agenda", () 
   })
 
   beforeEach(async () => {
-    await limparTabelas(["agendas", "pedidos", "pedido_anuncios", "publicacoes", "perfis", "acompanhados", "tarefas", "custos", "ajustes"])
+    await limparTabelas(["etiquetas", "agendas", "pedidos", "pedido_anuncios", "publicacoes", "perfis", "acompanhados", "tarefas", "custos", "ajustes"])
     apify.conjuntos = {}
     apify.pedidos = []
     apify.contador = 0
@@ -148,6 +148,10 @@ describe.skipIf(!bancoLigado)("Acompanhados: redes, atualização e agenda", () 
     const [conta] = await db.select().from(schema.perfis).where(eq(schema.perfis.usuario, "pedrosobral"))
     expect(conta).toMatchObject({ plataforma: "instagram", seguidores: 1000, nome: "Pedro Sobral" })
     expect(conta!.fotoCaminho).toBe("fotos/instagram/pedrosobral.jpg")
+    // ao fim da coleta, o acompanhado e a conta dele ganharam a etiqueta, com o nome que a coleta trouxe (o acompanhado nasceu só com o @usuário)
+    const [etiqueta] = await db.select().from(schema.etiquetas)
+    expect(etiqueta).toMatchObject({ nome: "Pedro Sobral" })
+    expect(conta!.etiquetaId).toBe(etiqueta!.id)
     const pubs = await db.select().from(schema.publicacoes)
     expect(pubs.map((p) => p.seguidoresNaColeta)).toEqual([1000, 1000])
     const custos = await db.select().from(schema.custos)

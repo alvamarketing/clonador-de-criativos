@@ -15,6 +15,7 @@ import {
   paginasDeResultados,
   type PaisBusca,
 } from "../google"
+import { sincronizarSemFalhar } from "../etiquetas"
 import { TIPOS_DE_PAGINA, type TipoDePagina } from "../google-tipos"
 import { perguntaDoTipo } from "../perguntas-pagina"
 import { iniciarBuscaGoogle } from "../providers/apify-google"
@@ -152,4 +153,6 @@ export async function classificarResultadosGoogle(tarefa: Tarefa) {
     if (p.statusLeitura !== "nao_lida") continue
     await db.update(paginasGoogle).set({ escolhida: escolhidas.includes(p.id) }).where(eq(paginasGoogle.id, p.id))
   }
+  // Com o tipo de cada página decidido, os domínios dos negócios viram etiqueta. Falha aqui nunca derruba a classificação.
+  await sincronizarSemFalhar()
 }

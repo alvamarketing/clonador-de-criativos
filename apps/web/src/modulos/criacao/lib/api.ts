@@ -7,6 +7,7 @@ import type {
   MarcaResumo,
 } from "./types"
 import { servidor } from "@/lib/api"
+import { etiquetaParaServidor, textoDeConsulta } from "@/modulos/pesquisa/lib/etiquetas"
 
 export const apiCriacao = {
   listarMarcas: () => servidor<MarcaResumo[]>("/marcas"),
@@ -97,7 +98,10 @@ export const apiCriacao = {
       method: "POST",
     }),
 
-  listarCriativos: () => servidor<CriativoResumo[]>("/clones"),
+  listarCriativos: (etiqueta?: string) =>
+    servidor<CriativoResumo[]>(
+      `/clones${textoDeConsulta({ etiqueta: etiquetaParaServidor(etiqueta) })}`
+    ),
 
   /** Apaga o criativo e as imagens dele. O que já foi gasto continua em Custos. */
   apagarClone: (id: string) =>

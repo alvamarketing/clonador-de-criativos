@@ -23,6 +23,8 @@ export function Segmentado<T extends string>({
   desabilitado?: boolean
 }) {
   const botoes = useRef<(HTMLButtonElement | null)[]>([])
+  // Sem nenhuma opção marcada (valor em branco), a primeira recebe o foco do Tab: senão o teclado não chegaria aqui.
+  const algumAtivo = opcoes.some((o) => o.valor === valor)
 
   function teclado(e: KeyboardEvent, i: number) {
     const passo = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0
@@ -51,7 +53,7 @@ export function Segmentado<T extends string>({
             type="button"
             role="radio"
             aria-checked={ativo}
-            tabIndex={ativo ? 0 : -1}
+            tabIndex={ativo || (!algumAtivo && i === 0) ? 0 : -1}
             onClick={() => aoMudar(o.valor)}
             onKeyDown={(e) => teclado(e, i)}
             className={cn(

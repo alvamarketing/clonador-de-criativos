@@ -10,11 +10,21 @@ import { fmtData } from "@/lib/analise"
 import { t } from "@/lib/i18n"
 import type { PedidoResumo } from "@/modulos/pesquisa/lib/types"
 import { palavrasDoTermo } from "./anuncios-util"
+import { EtiquetaSelos } from "./etiqueta-selo"
 import { itemLista } from "./perfil-card"
 import { SeloDoPedido } from "./pedido-estado"
 
-/** Um pedido na lista. Pedido por palavra mostra as palavras; pedido por site, o domínio. */
-export function PedidoCard({ pedido }: { pedido: PedidoResumo }) {
+/**
+ * Um pedido na lista. Pedido por palavra mostra as palavras; pedido por site, o domínio.
+ * `aoEscolherEtiqueta`: a tela tem a barra de etiquetas e clicar num selo filtra a lista; sem ela, o selo leva à página da etiqueta.
+ */
+export function PedidoCard({
+  pedido,
+  aoEscolherEtiqueta,
+}: {
+  pedido: PedidoResumo
+  aoEscolherEtiqueta?: (id: string) => void
+}) {
   const cliente = useQueryClient()
   const [confirmando, setConfirmando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
@@ -68,6 +78,11 @@ export function PedidoCard({ pedido }: { pedido: PedidoResumo }) {
             )}
           </Link>
           <p className="text-xs text-muted-foreground">{meta}</p>
+          <EtiquetaSelos
+            etiquetas={pedido.etiquetas}
+            mais={pedido.etiquetasMais}
+            aoEscolher={aoEscolherEtiqueta}
+          />
         </div>
         {!confirmando && (
           <Button

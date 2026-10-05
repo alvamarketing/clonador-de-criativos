@@ -9,6 +9,7 @@ Quem instala traz as próprias chaves (OpenRouter, Apify e, se quiser, Jev) e co
 ## O que o app faz
 
 - **Projetos:** o seletor no alto do menu separa a pesquisa por projeto (Projeto A, B, C). Cada projeto tem seus pedidos, anúncios, perfis, buscas, marcas, criativos e custos; as chaves, o limite diário, o idioma e a aparência são do app inteiro. Projeto se arquiva (e se desarquiva), nunca se apaga.
+- **Pessoas e negócios:** etiquetas automáticas que reúnem tudo de uma pessoa ou de um negócio (orgânico, anúncios, concorrentes, buscas do Google e criativos). Elas nascem dos nomes que o app já guarda, aparecem como filtro no alto de cada lista e como selos nos cartões; sites que só apareceram numa busca do Google ficam ocultos até aparecer de outra forma.
 - **Novo pedido** (página inicial): escolhe o tipo de pesquisa (anúncios por palavra, concorrente por site, perfil do Instagram), mostra o custo estimado antes de gastar e pede.
 - **Anúncios:** busca na Meta Ad Library. Cada pedido mostra os anúncios (imagem, carrossel e vídeo) lidos por IA, "Comece por estes", filtros, padrões (rótulos, destinos, textos repetidos) e o painel de cada anúncio. A nota do anúncio é 80% tempo no ar (comparado aos outros do pedido) e 20% clareza da leitura, porque a Meta não mostra curtidas de anúncio comum.
 - **Concorrentes:** o endereço de um site vira a lista de quem anuncia para ele, agrupada por página de destino, com os textos mais usados, o que está há mais tempo no ar e as variações.

@@ -74,3 +74,11 @@ Núcleo 1.4.0 (serviço novo), Pesquisa 1.4.0, Criação 1.2.0, ambos com `nucle
 ## Testes
 
 Unidade das regras de chave e de junção; integração da sincronização (cria, junta, não cria para plataforma nem governo, idempotente, nome melhor vence, trabalho em dois projetos); filtros e selos nas quatro listas; juntar e ocultar; tarefa de tipo com o modelo simulado (sem chave não falha); o teste canário de isolamento cobre as rotas novas; testes da tela dos componentes novos.
+
+## Atualizações depois da aprovação (4 de outubro de 2026)
+
+1. **Etiqueta nascida só de página do Google nasce oculta** (decisão do Tai). Acompanhado, anunciante e pedido por site tornam visível uma etiqueta que o app havia escondido; página do Google e endereço de rede social nunca mudam `oculta`. Ocultar ou mostrar à mão grava `etiquetas.oculta_manual` e o automático nunca desfaz.
+2. **Tipo em lote**: a tarefa `classificar_etiquetas` recebe até 40 ids e faz uma chamada ao modelo (substitui `classificar_etiqueta`, uma chamada por etiqueta). Etiqueta oculta não é classificada. O gancho `chave.salva` do OpenRouter enfileira as que ficaram sem tipo.
+3. **Chaves com origem**: `etiqueta_chaves.identificador` marca a chave que veio de domínio, usuário ou identificador de rede. Casar pelo começo do nome só vale quando o lado curto é um identificador, e só os identificadores são gravados nesse caso (evita a "chave ímã" que juntava "João Pedro Alves" com "João Pedro Barbosa").
+4. **Domínios**: listas de segundo nível, governo e construtores ampliadas, e marca que seja palavra de sufixo ou plataforma não vira etiqueta.
+5. **Nome do acompanhado**: se o nome é só o @usuário e existe nome coletado da conta, vale o coletado; "nome melhor vence" passa a valer com prioridade maior ou igual quando o nome não é manual.

@@ -1,9 +1,9 @@
 {
   "id": "pesquisa",
   "nome": "Pesquisa",
-  "versao": "1.3.0",
+  "versao": "1.4.0",
   "depende": [],
-  "nucleoMinimo": "1.3.0",
+  "nucleoMinimo": "1.4.0",
   "descricao": "Espie concorrentes e perfis: anúncios da Meta Ad Library, concorrentes por site ou pela palavra no Google (com leitura das páginas e a síntese do que elas têm em comum) e perfis orgânicos do Instagram, TikTok, Facebook e YouTube, com leitura por IA, atualização automática e padrões do que funciona.",
   "base": true,
   "chaves": [
@@ -15,7 +15,8 @@
     "Novo pedido",
     "Anúncios",
     "Concorrentes",
-    "Orgânico"
+    "Orgânico",
+    "Pessoas e negócios"
   ],
   "preenche": [
     "cabecalho",
@@ -32,7 +33,8 @@
         "New request",
         "Ads",
         "Competitors",
-        "Organic"
+        "Organic",
+        "People and businesses"
       ]
     },
     "es": {
@@ -41,7 +43,8 @@
         "Nuevo pedido",
         "Anuncios",
         "Competidores",
-        "Orgánico"
+        "Orgánico",
+        "Personas y negocios"
       ]
     }
   }

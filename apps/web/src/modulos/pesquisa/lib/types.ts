@@ -87,6 +87,38 @@ export type PerfilResumo = Omit<Perfil, "publicacoes"> & {
   mix: { formato: Formato; pct: number }[]
 }
 
+/** Uma etiqueta é uma pessoa ou um negócio. Nasce sozinha dos nomes que o app já guarda. */
+export type TipoDeEtiqueta = "pessoa" | "negocio"
+
+/** A etiqueta como aparece num cartão. */
+export interface EtiquetaResumo {
+  id: string
+  nome: string
+  /** Em branco enquanto o app ainda não decidiu (ou sem chave do OpenRouter). */
+  tipo: TipoDeEtiqueta | null
+}
+
+/** Quantos itens da etiqueta há em cada tela. */
+export interface ContagensDeEtiqueta {
+  organico: number
+  anuncios: number
+  concorrentes: number
+  buscas: number
+  paginas: number
+  criativos: number
+}
+
+export interface Etiqueta extends EtiquetaResumo {
+  oculta: boolean
+  contagens: ContagensDeEtiqueta
+}
+
+/** O que cada item das listas de pedidos, buscas, acompanhados e criativos traz: até 6 etiquetas e quantas ficaram de fora. */
+export interface ComEtiquetas {
+  etiquetas: EtiquetaResumo[]
+  etiquetasMais: number
+}
+
 export type TipoPedido = "palavra" | "site"
 
 export type StatusPedido = "coletando" | "coletado" | "falhou"
@@ -129,7 +161,7 @@ export interface Anuncio extends Publicacao {
   falhou: boolean
 }
 
-export interface PedidoResumo {
+export interface PedidoResumo extends ComEtiquetas {
   id: string
   tipo: TipoPedido
   /** Palavras separadas por vírgula, ou o domínio do concorrente. */
@@ -186,7 +218,7 @@ export interface Anunciante {
 export interface PedidoDetalhe {
   pedido: Omit<
     PedidoResumo,
-    "total" | "lidas" | "falhas" | "ativos" | "anunciantes"
+    "total" | "lidas" | "falhas" | "ativos" | "anunciantes" | "etiquetas" | "etiquetasMais"
   >
   anuncios: Anuncio[]
   progresso: {
@@ -258,8 +290,11 @@ export interface AgendaDoAcompanhado {
   estimativaMensalUsd: number
 }
 
-/** Uma marca ou criador que a pessoa acompanha, com uma conta em cada rede. */
-export interface Acompanhado {
+/**
+ * Uma marca ou criador que a pessoa acompanha, com uma conta em cada rede.
+ * As etiquetas só vêm na lista (o detalhe não as traz), por isso são opcionais aqui.
+ */
+export interface Acompanhado extends Partial<ComEtiquetas> {
   id: string
   nome: string
   fotoUrl: string | null

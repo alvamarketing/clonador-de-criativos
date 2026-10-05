@@ -25,6 +25,10 @@ import {
   useTentarDeNovoSeForaDoAr,
 } from "@/modulos/pesquisa/components/anuncios-util"
 import { PageHeader } from "@/components/page-header"
+import {
+  FiltroEtiquetas,
+  VazioDaEtiqueta,
+} from "@/modulos/pesquisa/components/filtro-etiquetas"
 import { PedidoCard } from "@/modulos/pesquisa/components/pedido-card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -41,6 +45,7 @@ import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
 import { Trans } from "@/components/trans"
 import { fmtUsd } from "@/lib/analise"
 import { t } from "@/lib/i18n"
+import { useFiltroDeEtiqueta } from "@/modulos/pesquisa/lib/filtro-etiqueta"
 import { usePedidos } from "@/modulos/pesquisa/lib/queries"
 
 const QUANTIDADES = ["30", "50", "100"]
@@ -58,7 +63,8 @@ export function ConcorrentesPage() {
   const navegar = useNavigate()
   const cliente = useQueryClient()
 
-  const pedidos = usePedidos("site")
+  const { etiqueta, definir } = useFiltroDeEtiqueta()
+  const pedidos = usePedidos("site", etiqueta)
   useTentarDeNovoSeForaDoAr(pedidos.error, pedidos.refetch)
 
   const estimativa = useQuery({
@@ -290,6 +296,8 @@ export function ConcorrentesPage() {
           </h2>
         </div>
 
+        <FiltroEtiquetas lista="concorrentes" />
+
         {pedidos.error && !pedidos.data ? (
           <ListaComErro erro={pedidos.error} />
         ) : pedidos.isLoading || !pedidos.data ? (
@@ -298,6 +306,8 @@ export function ConcorrentesPage() {
               <Skeleton key={i} className="h-[170px] rounded-xl" />
             ))}
           </div>
+        ) : pedidos.data.length === 0 && etiqueta ? (
+          <VazioDaEtiqueta aoLimpar={() => definir(null)} />
         ) : pedidos.data.length === 0 ? (
           <EmptyState
             icone={<Globe className="size-5" />}
@@ -312,7 +322,7 @@ export function ConcorrentesPage() {
             animate="visivel"
           >
             {pedidos.data.map((p) => (
-              <PedidoCard key={p.id} pedido={p} />
+              <PedidoCard key={p.id} pedido={p} aoEscolherEtiqueta={definir} />
             ))}
           </motion.div>
         )}

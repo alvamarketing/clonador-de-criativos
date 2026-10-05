@@ -9,7 +9,7 @@ import type { Projeto } from "@/lib/types"
 const CHAVES_GLOBAIS = new Set(["projetos", "aparencia", "chaves", "izi-saldo", "ajustes", "geradores", "modulos"])
 
 /** Páginas de lista: ficam onde estão ao trocar de projeto. Qualquer outra (um detalhe, por exemplo) volta para o início. */
-const PAGINAS_DE_LISTA = new Set(["/", "/anuncios", "/concorrentes", "/concorrentes/google", "/organico", "/criativos", "/marcas", "/custos", "/config"])
+const PAGINAS_DE_LISTA = new Set(["/", "/anuncios", "/concorrentes", "/concorrentes/google", "/organico", "/etiquetas", "/criativos", "/marcas", "/custos", "/config"])
 
 interface ValorDoProjeto {
   /** Todos, ativos e arquivados. */
@@ -77,6 +77,14 @@ export function ProjetoProvider({ children }: { children: ReactNode }) {
       definirProjeto(id)
       limparDoProjeto()
       if (!PAGINAS_DE_LISTA.has(window.location.pathname)) navegar("/")
+      else {
+        // A etiqueta escolhida na URL é do projeto que ficou para trás: a lista do novo projeto começa sem filtro.
+        const busca = new URLSearchParams(window.location.search)
+        if (busca.has("etiqueta")) {
+          busca.delete("etiqueta")
+          navegar({ pathname: window.location.pathname, search: busca.toString() }, { replace: true })
+        }
+      }
     },
     [cliente, limparDoProjeto, navegar]
   )

@@ -7,11 +7,16 @@ import {
   useTentarDeNovoSeForaDoAr,
 } from "@/modulos/pesquisa/components/anuncios-util"
 import { PageHeader } from "@/components/page-header"
+import {
+  FiltroEtiquetas,
+  VazioDaEtiqueta,
+} from "@/modulos/pesquisa/components/filtro-etiquetas"
 import { PedidoCard } from "@/modulos/pesquisa/components/pedido-card"
 import { EstadoVazio } from "@/modulos/pesquisa/components/pedido-estado"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { t } from "@/lib/i18n"
+import { useFiltroDeEtiqueta } from "@/modulos/pesquisa/lib/filtro-etiqueta"
 import { usePedidos } from "@/modulos/pesquisa/lib/queries"
 
 const grade = {
@@ -22,7 +27,8 @@ const grade = {
 const NOVO_PEDIDO = "/?tipo=palavra"
 
 export function AnunciosPage() {
-  const { data, isLoading, error, refetch } = usePedidos("palavra")
+  const { etiqueta, definir } = useFiltroDeEtiqueta()
+  const { data, isLoading, error, refetch } = usePedidos("palavra", etiqueta)
   useTentarDeNovoSeForaDoAr(error, refetch)
 
   return (
@@ -41,6 +47,8 @@ export function AnunciosPage() {
         }
       />
 
+      <FiltroEtiquetas lista="anuncios" />
+
       {error && !data ? (
         <ListaComErro erro={error} />
       ) : isLoading || !data ? (
@@ -49,6 +57,8 @@ export function AnunciosPage() {
             <Skeleton key={i} className="h-[190px] rounded-xl" />
           ))}
         </div>
+      ) : data.length === 0 && etiqueta ? (
+        <VazioDaEtiqueta aoLimpar={() => definir(null)} />
       ) : data.length === 0 ? (
         <EstadoVazio
           icone={<Megaphone className="size-5" />}
@@ -71,7 +81,7 @@ export function AnunciosPage() {
           animate="visivel"
         >
           {data.map((p) => (
-            <PedidoCard key={p.id} pedido={p} />
+            <PedidoCard key={p.id} pedido={p} aoEscolherEtiqueta={definir} />
           ))}
         </motion.div>
       )}

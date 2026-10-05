@@ -1,6 +1,6 @@
 {
   "id": "criacao",
-  "versao": "1.1.0",
+  "versao": "1.2.0",
   "arquivos": [
     {
       "caminho": "apps/server/src/modulos/criacao/geracao/geracao.test.ts",
@@ -74,13 +74,13 @@
     },
     {
       "caminho": "apps/server/src/modulos/criacao/index.ts",
-      "sha256": "e8ac16eb147e44e5861144064ab434875984829278b68494f65610d0b3ed978b",
-      "bytes": 1656
+      "sha256": "739b2c1a0bd971580fe422b02faae1bca3f2c51799954d687272d51fd4a7c761",
+      "bytes": 2482
     },
     {
       "caminho": "apps/server/src/modulos/criacao/integracao.test.ts",
-      "sha256": "83c0616bc10cfb1d742307193cf64b862c37cc47caa2e4e8b991943fc93ad89a",
-      "bytes": 16742
+      "sha256": "bb959ce14eea071204dd09501f9573ff1c8fa96dfb01bffd5ff065f83713a675",
+      "bytes": 22513
     },
     {
       "caminho": "apps/server/src/modulos/criacao/jobs/gerar-imagem.ts",
@@ -94,8 +94,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/criacao/routes/clones.ts",
-      "sha256": "ed34d768b3a1bf7cb464a229766c7f31784c74ccca4aae7c897193cc42fa0aa3",
-      "bytes": 21953
+      "sha256": "beaa621cf28ddf9099c366c35d1d37d024c37eaf9a1950aee0f0772dc87a77a9",
+      "bytes": 22454
     },
     {
       "caminho": "apps/server/src/modulos/criacao/routes/marcas.ts",
@@ -124,8 +124,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/criacao/components/criativo-card.tsx",
-      "sha256": "0902c29757da9cf626d83d2625ab4008b89dad3be6944d55834380b17d7421d0",
-      "bytes": 10190
+      "sha256": "0177d93dce432ce788d07a1ec4a7e92366f3f0c35a4bb5d01dc6e0473f112411",
+      "bytes": 10814
     },
     {
       "caminho": "apps/web/src/modulos/criacao/components/marca-card.tsx",
@@ -194,18 +194,18 @@
     },
     {
       "caminho": "apps/web/src/modulos/criacao/lib/api.ts",
-      "sha256": "ca304d6fdd9ec742e2a9e4d771bf659a66881eb5931096f47b419f3b71041308",
-      "bytes": 3001
+      "sha256": "a910ca11fbe8c85099d4906ecd0b10098125492ad94912462db94add156960b3",
+      "bytes": 3187
     },
     {
       "caminho": "apps/web/src/modulos/criacao/lib/queries.ts",
-      "sha256": "b00d74d44f2f13d7a7416d2deead0375756a518dec5e8ada412c7f6403f4b976",
-      "bytes": 473
+      "sha256": "7ab4c656bc9e48dc67c572df54106e0ea562f6007ee4df39bd2c79dad115cccd",
+      "bytes": 682
     },
     {
       "caminho": "apps/web/src/modulos/criacao/lib/types.ts",
-      "sha256": "be67f02718f794bfb7595e6d09aa739e1db9e2300f943896b34846433bf2bb88",
-      "bytes": 3069
+      "sha256": "7b9363b9c3e5a2f53eba3980104a0a3080bf3fa7363b837cd97aad24d1402e58",
+      "bytes": 3104
     },
     {
       "caminho": "apps/web/src/modulos/criacao/pages/clonar/index.tsx",
@@ -239,8 +239,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/criacao/pages/criativos.tsx",
-      "sha256": "d429b9c9a291264560a96ac94d55312089b548f57db2ea9e4caf3c12222a8ef7",
-      "bytes": 7427
+      "sha256": "a3911404b278a05a4b33f657aeb5c84b1cf22e74cc2033ebd0143b94c89b7e61",
+      "bytes": 8207
     },
     {
       "caminho": "apps/web/src/modulos/criacao/pages/marcas.tsx",
@@ -249,22 +249,22 @@
     },
     {
       "caminho": "docs/modulos/criacao/INSTALAR.es.md",
-      "sha256": "33fedbca61d89628593457c06889f29fb960965c59a9bd016aa4be6b537f6296",
+      "sha256": "0c7580640d1095de98067325d2b2e052136e2f0c7e472358c822cf445267ecbd",
       "bytes": 9043
     },
     {
       "caminho": "docs/modulos/criacao/INSTALAR.md",
-      "sha256": "a4ab7d8f6ac20107c0228a355a01a3421c024061ce7ec5208ddee1094dd05028",
+      "sha256": "ac178fb4b4762c3e77fe7b236069bfa7ef7ba3695e9124a70aa7fa2fdc6951c1",
       "bytes": 8736
     },
     {
       "caminho": "docs/modulos/criacao/INSTALL.md",
-      "sha256": "f97f39954d34136e3bb01896823f80420825c15e78455610c61b3d8e1e40959e",
+      "sha256": "dddb3627554840bba909bbdfe75e86638ada635d8461c8ec5efc0331c849f7e7",
       "bytes": 8594
     },
     {
       "caminho": "modulos/criacao.json",
-      "sha256": "f4fdacca41a61c923607a04eae2d8d06153d3eb37e5876c3f21c0f95a52fa0a2",
+      "sha256": "08e5d5cede809930b1e0aa41674819f0a37cf86a1fc0780174972a53bf0b2122",
       "bytes": 979
     }
   ]

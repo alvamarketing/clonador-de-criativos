@@ -4,6 +4,7 @@ import { coletaJaCobrada } from "./custos-coleta"
 import { db } from "../../../db"
 import { custos, tarefas } from "../../../db/schema"
 import { t } from "../../../i18n"
+import { sincronizarSemFalhar } from "../etiquetas"
 import { acompanhados, perfis, publicacoes } from "../schema"
 import { baixarItens, esperarColeta } from "../../../providers/apify"
 import { baixarSeguro, caminhoSeguro } from "../../../midia"
@@ -199,4 +200,6 @@ export async function coletarPerfil(tarefa: Tarefa) {
       await enfileirar("ler_publicacao", { perfilId: perfil.id, publicacaoId: pub!.id })
     }
   }
+  // A conta nova (ou o nome que a coleta trouxe) entra numa etiqueta. Falha aqui nunca derruba a coleta.
+  await sincronizarSemFalhar()
 }

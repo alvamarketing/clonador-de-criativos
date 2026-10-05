@@ -18,18 +18,33 @@ export const chaveDe = (texto: string): string => minusculasSemAcento(texto).rep
 /** Palavras do nome, sem acento e em minúsculas: "Gran Cursos Online - Concursos" dá [gran, cursos, online, concursos]. */
 export const palavrasDe = (texto: string): string[] => minusculasSemAcento(texto).split(/[^a-z0-9]+/).filter(Boolean)
 
+/** Separa o título do resto: "Thiago Nigro | O Primo Rico", "Gran Cursos Online - Concursos", "Nome: algo", "Nome (algo)", "Nome / algo". */
+const SEPARADOR_DE_TITULO = /\s+[|\u2022\u2013\u2014\/-]\s+|:\s+|\s+\(/
+
+/** Palavras que só descrevem o negócio no fim do nome ("Pedro Sobral Oficial", "EnglishCentral Brasil") e não fazem parte do nome dele. */
+const PALAVRAS_DESCRITIVAS = new Set(["oficial", "official", "brasil", "brazil", "br", "online"])
+
+/** Uma chave tirada de pedaço de nome só vale com duas palavras ou mais, ou com nove letras ou mais: "Studio | Maria" não vira "studio". */
+const chaveDerivadaVale = (palavras: string[]) => palavras.length >= 2 || palavras.join("").length >= 9
+
 /**
- * Começos do nome que podem valer como chave: as primeiras palavras coladas. Para não confundir o primeiro nome de uma pessoa com
- * um negócio ("Marcelo Silva" não é marcelo.com.br), uma palavra só precisa de 9 letras ou mais, e duas ou mais palavras, de 6 ou mais.
+ * As chaves de um nome: a do nome inteiro e, quando o nome tem título ou palavra descritiva no fim, a do que sobra.
+ * "Thiago Nigro | O Primo Rico" dá `thiagonigroprimorico` e `thiagonigro`; "Gran Cursos Online - Concursos Públicos" dá a inteira e
+ * `grancursosonline`; "EnglishCentral Brasil" dá `englishcentralbrasil` e `englishcentral`; "Pedro Sobral Oficial" dá `pedrosobral`.
+ * Só chaves iguais ligam duas coisas: não existe "começa igual", porque "João Pedro" começa o nome de muita gente diferente.
  */
-export function prefixosDoNome(nome: string): string[] {
-  const saida: string[] = []
-  let colado = ""
-  palavrasDe(nome).forEach((palavra, i) => {
-    colado += palavra
-    if ((i === 0 && colado.length >= 9) || (i > 0 && colado.length >= 6)) saida.push(colado)
-  })
-  return saida
+export function chavesDoNome(nome: string): string[] {
+  const chaves = [chaveDe(nome)]
+  const titulo = nome.split(SEPARADOR_DE_TITULO)[0] ?? ""
+  if (titulo !== nome) {
+    const palavras = palavrasDe(titulo)
+    if (chaveDerivadaVale(palavras)) chaves.push(palavras.join(""))
+  }
+  const palavras = palavrasDe(nome)
+  let fim = palavras.length
+  while (fim > 1 && PALAVRAS_DESCRITIVAS.has(palavras[fim - 1]!)) fim--
+  if (fim < palavras.length && chaveDerivadaVale(palavras.slice(0, fim))) chaves.push(palavras.slice(0, fim).join(""))
+  return [...new Set(chaves.filter(Boolean))]
 }
 
 /** Domínios que são plataforma, não pessoa nem negócio: ninguém "é" o hotmart.com. Comparados pelo domínio registrável. */
@@ -56,16 +71,76 @@ const PLATAFORMAS = new Set([
   "wordpress.com",
   "bit.ly",
   "canva.com",
+  "sympla.com.br",
+  "cakto.com.br",
+  "lastlink.com",
+  "calendly.com",
+  "beacons.ai",
 ])
 
-/** Construtores de página: o nome do negócio é o subdomínio (meunegocio.vercel.app), não o domínio. */
-const CONSTRUTORES = ["vercel.app", "netlify.app", "lovable.app", "bolt.host", "replit.app", "pages.dev", "framer.website", "webflow.io", "wixsite.com", "carrd.co", "notion.site", "gamma.site", "github.io", "lowify.com.br"]
+/**
+ * Construtores e hospedagens de página: o nome do negócio é o subdomínio (meunegocio.vercel.app), não o domínio. Sem estar aqui, todo
+ * mundo que usa a mesma plataforma viraria a mesma marca.
+ */
+const CONSTRUTORES = [
+  "vercel.app",
+  "netlify.app",
+  "lovable.app",
+  "bolt.host",
+  "replit.app",
+  "pages.dev",
+  "framer.website",
+  "webflow.io",
+  "wixsite.com",
+  "carrd.co",
+  "notion.site",
+  "gamma.site",
+  "github.io",
+  "lowify.com.br",
+  "rds.land",
+  "myshopify.com",
+  "nuvemshop.com.br",
+  "greatpages.com.br",
+  "klickpages.com.br",
+  "lojaintegrada.com.br",
+  "hotmart.host",
+  "web.app",
+  "firebaseapp.com",
+  "herokuapp.com",
+  "onrender.com",
+  "lojavirtualnuvem.com.br",
+  "mitiendanube.com",
+  "my.canva.site",
+  "canva.site",
+  "webnode.com.br",
+  "webnode.page",
+  "systeme.io",
+  "godaddysites.com",
+  "substack.com",
+  "typeform.com",
+  "blogspot.com.br",
+]
 
-/** Segundo nível de domínio nacional (com.br, org.br, co.uk...): o nome fica uma posição antes. */
-const SEGUNDO_NIVEL = new Set(["com", "org", "net", "edu", "gov", "co", "ac", "or", "ne", "mil", "art", "blog"])
+/**
+ * Segundo nível de domínio nacional (com.br, adv.br, vet.br, co.uk...): o nome fica uma posição antes. Ficar de fora daqui faz todo mundo
+ * do mesmo setor virar a mesma marca (silvaadvogados.adv.br e souzaadvocacia.adv.br dariam "adv.br"). Um segundo nível que não está aqui e
+ * tem 3 letras ou menos é tratado como sufixo de categoria desconhecido, e o domínio fica sem marca (veja `marcaDoDominio`).
+ */
+const SEGUNDO_NIVEL = new Set([
+  "com", "org", "net", "edu", "gov", "co", "ac", "or", "ne", "mil", "art", "blog",
+  "adv", "med", "psi", "odo", "eng", "arq", "ind", "inf", "tur", "gob", "jus", "leg", "mp", "nom",
+  "vet", "imb", "cnt", "pro", "ong", "far", "eti", "agr", "mus", "jor",
+  "coop", "gouv", "wiki",
+])
 
 /** Governo: não é concorrente, nem negócio. */
-const GOVERNO = /(^|\.)(gov|jus|leg|mp|mil)\.[a-z]{2}$|\.gov$/
+const GOVERNO = /(^|\.)(gov|gob|gouv|govt|gub|jus|leg|mp|mil)\.[a-z]{2}$|\.gov$/
+
+/**
+ * Rede de segurança: sufixo ou plataforma nunca é o nome de um negócio. Se uma lista acima não previu um domínio e a "marca" calculada
+ * sai uma destas palavras, é melhor não criar etiqueta do que juntar todo mundo numa só.
+ */
+const NAO_E_MARCA = new Set(["adv", "med", "psi", "odo", "eng", "arq", "gob", "gov", "edu", "com", "org", "net", "land", "app", "host", "site", "web", "online", "store", "shop", "page", "pages", "link", "dev", "io", "tech", "cloud"])
 
 export interface MarcaDoDominio {
   /** Chave de comparação do nome do domínio (`vivadehof`). */
@@ -81,22 +156,30 @@ export function marcaDoDominio(dominio: string): MarcaDoDominio | null {
   if (CONSTRUTORES.includes(host)) return null
   const rotulos = host.split(".")
 
-  const construtor = CONSTRUTORES.find((c) => host.endsWith(`.${c}`))
+  // O construtor mais específico vence: `x.my.canva.site` é de `my.canva.site`, e não de `canva.site`.
+  const construtor = CONSTRUTORES.filter((c) => host.endsWith(`.${c}`)).sort((a, b) => b.split(".").length - a.split(".").length)[0]
   if (construtor) {
     const nome = rotulos[rotulos.length - construtor.split(".").length - 1]
     // `paginas.lowify.com.br`: o rótulo antes do construtor é uma pasta da plataforma, não do negócio.
     if (!nome || nome === "paginas" || nome === "www") return null
     const chave = chaveDe(nome)
-    return chave.length >= TAMANHO_MINIMO_DA_CHAVE ? { chave, nome } : null
+    return chave.length >= TAMANHO_MINIMO_DA_CHAVE && !NAO_E_MARCA.has(chave) ? { chave, nome } : null
   }
 
   const n = rotulos.length
-  const ultimo = rotulos[n - 1]!
-  const nacional = n >= 3 && ultimo.length === 2 && SEGUNDO_NIVEL.has(rotulos[n - 2]!)
-  const registravel = rotulos.slice(nacional ? n - 3 : n - 2).join(".")
+  // Onde está o nome do negócio. Com 2 rótulos (`cna.br`, `esri.com`) é o primeiro. Com domínio de país (2 letras) e 3 rótulos ou mais, é o
+  // anterior ao segundo nível conhecido (`silva.adv.br`); um segundo nível que não conhecemos e tem 3 letras ou menos é provável sufixo de
+  // categoria (`x.vet.br`, `x.foo.br`): sem marca, em vez de arriscar juntar um setor inteiro.
+  let posicao = n - 2
+  if (n >= 3 && rotulos[n - 1]!.length === 2) {
+    const segundo = rotulos[n - 2]!
+    if (SEGUNDO_NIVEL.has(segundo)) posicao = n - 3
+    else if (segundo.length <= 3) return null
+  }
+  const registravel = rotulos.slice(posicao).join(".")
   if (PLATAFORMAS.has(registravel)) return null
-  const chave = chaveDe(rotulos[nacional ? n - 3 : n - 2]!)
-  return chave.length >= TAMANHO_MINIMO_DA_CHAVE ? { chave, nome: registravel } : null
+  const chave = chaveDe(rotulos[posicao]!)
+  return chave.length >= TAMANHO_MINIMO_DA_CHAVE && !NAO_E_MARCA.has(chave) ? { chave, nome: registravel } : null
 }
 
 /** Pedaços de endereço de rede social que não são conta de ninguém. */
@@ -125,33 +208,22 @@ export function identificadorDeRede(endereco: string): string | null {
 }
 
 export interface CandidatoDeEtiqueta {
-  /** Nome legível, se houver (de uma pessoa, de uma página). Entra nos testes de começo do nome. */
-  nome?: string
-  /** Chaves que identificam o candidato, da mais confiável para a menos. */
+  /** Chaves que identificam o candidato: a do nome (e as derivadas dele), a do usuário de uma conta, a do domínio, a do endereço de rede. */
   chaves: string[]
 }
 
 export interface EtiquetaConhecida {
   id: string
-  nome: string
   chaves: string[]
 }
 
 /**
- * Qual etiqueta já existente é este candidato? Primeiro chave igual; depois o começo do nome de um lado igual à chave do outro
- * ("grancursosonline" é o começo de "Gran Cursos Online - Concursos Públicos"). Em empate vale a primeira da lista (a mais antiga).
+ * Qual etiqueta já existente é este candidato? Só chave IGUAL liga: nada de "começa igual" ou "parece com". Em empate vale a primeira da
+ * lista (a mais antiga). Prefere-se duas etiquetas da mesma pessoa (a pessoa junta à mão) a duas pessoas numa etiqueta só (não há como separar).
  */
 export function acharEtiqueta(candidato: CandidatoDeEtiqueta, etiquetas: EtiquetaConhecida[]): string | null {
   const chaves = candidato.chaves.filter((c) => c.length >= TAMANHO_MINIMO_DA_CHAVE)
   if (chaves.length === 0) return null
-
   for (const e of etiquetas) if (chaves.some((c) => e.chaves.includes(c))) return e.id
-
-  const prefixosDoCandidato = candidato.nome ? prefixosDoNome(candidato.nome) : []
-  for (const e of etiquetas) {
-    const prefixosDaEtiqueta = prefixosDoNome(e.nome)
-    if (chaves.some((c) => prefixosDaEtiqueta.includes(c))) return e.id
-    if (prefixosDoCandidato.some((p) => e.chaves.includes(p))) return e.id
-  }
   return null
 }

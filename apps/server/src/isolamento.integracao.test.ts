@@ -37,6 +37,7 @@ const DO_A = {
   imagem: id(10),
   tarefa: id(11),
   custo: id(12),
+  etiqueta: id(13),
 }
 const TODOS_OS_IDS_DO_A = Object.values(DO_A)
 
@@ -51,6 +52,7 @@ const ENTIDADE_DA_ROTA: Record<string, keyof typeof DO_A> = {
   publicacoes: "publicacao",
   acompanhados: "acompanhado",
   "buscas-google": "busca",
+  etiquetas: "etiqueta",
   marcas: "marca",
   materiais: "material",
   clones: "clone",
@@ -86,13 +88,18 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
       union all select 'agendas', count(*)::int from agendas
       union all select 'tarefas', count(*)::int from tarefas where espaco_id = ${A}
       union all select 'custos', count(*)::int from custos where espaco_id = ${A}
+      union all select 'etiquetas', count(*)::int from etiquetas where espaco_id = ${A}
+      union all select 'etiqueta_chaves', count(*)::int from etiqueta_chaves where espaco_id = ${A}
+      union all select 'vinculos_de_etiqueta', (
+        (select count(*) from acompanhados where etiqueta_id is not null) + (select count(*) from perfis where etiqueta_id is not null)
+        + (select count(*) from paginas_google where etiqueta_id is not null) + (select count(*) from pedidos where etiqueta_id is not null))::int
       ${criacao}
       order by 1`)
     return Object.fromEntries((linhas as unknown as { t: string; n: number }[]).map((l) => [l.t, l.n]))
   }
 
   const limpar = async () => {
-    await limparTabelas([...(temCriacao ? ["clone_imagens", "clones", "materiais", "marcas"] : []), "paginas_google", "buscas_google", "pedido_anuncios", "pedidos", "agendas", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"])
+    await limparTabelas(["etiquetas", ...(temCriacao ? ["clone_imagens", "clones", "materiais", "marcas"] : []), "paginas_google", "buscas_google", "pedido_anuncios", "pedidos", "agendas", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"])
     await db.execute(sql`delete from espacos where id in (${A}, ${B})`)
   }
 
@@ -129,6 +136,13 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
     await db.execute(sql`insert into paginas_google (id, busca_id, posicao, url, dominio) values (${DO_A.pagina}, ${DO_A.busca}, 1, 'https://secreto-do-a.com/', 'secreto-do-a.com')`)
     await db.execute(sql`insert into tarefas (id, espaco_id, tipo, carga, status, erro) values (${DO_A.tarefa}, ${A}, 'tarefa_do_a', '{}'::jsonb, 'falhou', 'erro secreto do A')`)
     await db.execute(sql`insert into custos (id, espaco_id, provedor, operacao, usd) values (${DO_A.custo}, ${A}, 'apify', 'operacao_secreta_do_a', 7.77)`)
+    // A etiqueta do A, ligada a um item de cada tabela que tem a coluna etiqueta_id.
+    await db.execute(sql`insert into etiquetas (id, espaco_id, nome) values (${DO_A.etiqueta}, ${A}, 'etiqueta secreta do A')`)
+    await db.execute(sql`insert into etiqueta_chaves (espaco_id, chave, etiqueta_id) values (${A}, 'chavesecretadoa', ${DO_A.etiqueta})`)
+    await db.execute(sql`update acompanhados set etiqueta_id = ${DO_A.etiqueta} where id = ${DO_A.acompanhado}`)
+    await db.execute(sql`update perfis set etiqueta_id = ${DO_A.etiqueta} where id = ${DO_A.perfil}`)
+    await db.execute(sql`update pedidos set etiqueta_id = ${DO_A.etiqueta} where id = ${DO_A.pedido}`)
+    await db.execute(sql`update paginas_google set etiqueta_id = ${DO_A.etiqueta} where id = ${DO_A.pagina}`)
     if (temCriacao) {
       await db.execute(sql`insert into marcas (id, espaco_id, nome) values (${DO_A.marca}, ${A}, 'Marca Secreta do A')`)
       await db.execute(sql`insert into materiais (id, espaco_id, marca_id, nome, caminho, mime, bytes) values (${DO_A.material}, ${A}, ${DO_A.marca}, 'material do A', 'marcas/x/y.png', 'image/png', 10)`)
@@ -142,9 +156,12 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   const rotas = () => api.routes.filter((r) => r.method !== "ALL" && r.path !== "*")
 
   it("a semente do projeto A existe, e o A enxerga o que é dele", async () => {
-    expect(await contagens()).toMatchObject({ perfis: 1, pedidos: 1, buscas_google: 1, custos: 1, tarefas: 1, ...(temCriacao ? { marcas: 1, clones: 1 } : {}) })
-    const pedidos = await json<{ id: string }[]>(await comoA("/pedidos"))
+    expect(await contagens()).toMatchObject({ perfis: 1, pedidos: 1, buscas_google: 1, custos: 1, tarefas: 1, etiquetas: 1, etiqueta_chaves: 1, vinculos_de_etiqueta: 4, ...(temCriacao ? { marcas: 1, clones: 1 } : {}) })
+    const pedidos = await json<{ id: string; etiquetas: { id: string }[] }[]>(await comoA("/pedidos"))
     expect(pedidos.map((p) => p.id)).toContain(DO_A.pedido)
+    // o A enxerga a etiqueta dele, no pedido (como selo) e na lista de etiquetas
+    expect(pedidos.find((p) => p.id === DO_A.pedido)!.etiquetas.map((e) => e.id)).toEqual([DO_A.etiqueta])
+    expect((await json<{ id: string }[]>(await comoA("/etiquetas"))).map((e) => e.id)).toContain(DO_A.etiqueta)
     if (temCriacao) {
       const marcas = await json<{ id: string }[]>(await comoA("/marcas"))
       expect(marcas.map((m) => m.id)).toContain(DO_A.marca)
@@ -173,7 +190,7 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   })
 
   describe.each([
-    { area: "Pesquisa", prefixos: ["/pedidos", "/perfis", "/publicacoes", "/acompanhados", "/buscas-google", "/analises"] },
+    { area: "Pesquisa", prefixos: ["/pedidos", "/perfis", "/publicacoes", "/acompanhados", "/buscas-google", "/analises", "/etiquetas"] },
     { area: "Criação", prefixos: ["/marcas", "/materiais", "/clones"] },
   ])("$area", ({ area, prefixos }) => {
     const dela = (caminho: string) => prefixos.some((p) => caminho === p || caminho.startsWith(`${p}/`))
@@ -208,6 +225,44 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
         else expect(resposta.status, `${r.method} ${r.path}`).toBeGreaterThanOrEqual(400)
         expect(resposta.status, `${r.method} ${r.path}`).toBeLessThan(500)
       }
+      expect(await contagens()).toEqual(antes)
+    })
+  })
+
+  describe("etiquetas", () => {
+    const etiquetaDoA = async () => (await db.execute(sql`select nome, tipo, oculta, nome_manual, tipo_manual from etiquetas where id = ${DO_A.etiqueta}`)) as unknown as Record<string, unknown>[]
+
+    it("a etiqueta do A é inexistente para o B: ler, editar, ocultar e juntar respondem 404 e nada muda", async () => {
+      const antes = JSON.stringify(await etiquetaDoA())
+      const vinculosAntes = (await contagens()).vinculos_de_etiqueta
+      expect((await comoB(`/etiquetas/${DO_A.etiqueta}`)).status).toBe(404)
+      expect((await comoB(`/etiquetas/${DO_A.etiqueta}`, { method: "PATCH", body: JSON.stringify({ nome: "Invadida", tipo: "pessoa", oculta: true }) })).status).toBe(404)
+
+      // uma etiqueta do B para juntar, nos dois sentidos
+      const minha = await json<{ id: string }[]>(await comoB("/etiquetas?ocultas=1"))
+      expect(minha).toEqual([])
+      const [doB] = (await db.execute(sql`insert into etiquetas (espaco_id, nome) values (${B}, 'etiqueta do B') returning id`)) as unknown as { id: string }[]
+      for (const [de, com] of [[DO_A.etiqueta, doB!.id], [doB!.id, DO_A.etiqueta], [DO_A.etiqueta, DO_A.etiqueta]] as const) {
+        const r = await comoB(`/etiquetas/${de}/juntar`, { method: "POST", body: JSON.stringify({ comId: com }) })
+        expect(r.status, `juntar ${de} com ${com}`).toBe(404)
+      }
+      expect(JSON.stringify(await etiquetaDoA())).toBe(antes)
+      expect((await contagens()).vinculos_de_etiqueta).toBe(vinculosAntes)
+      expect((await db.execute(sql`select count(*)::int as n from etiquetas where id = ${doB!.id}`) as unknown as { n: number }[])[0]!.n).toBe(1)
+      await db.execute(sql`delete from etiquetas where id = ${doB!.id}`)
+    })
+
+    it("o B filtrando pelo id da etiqueta do A recebe listas vazias (e nenhum selo do A)", async () => {
+      for (const caminho of ["/pedidos", "/buscas-google", "/acompanhados", ...(temCriacao ? ["/clones"] : [])]) {
+        const r = await comoB(`${caminho}?etiqueta=${DO_A.etiqueta}`)
+        expect(r.status, caminho).toBe(200)
+        expect(await json(r), caminho).toEqual([])
+      }
+    })
+
+    it("a sincronização do B não toca em nada do A", async () => {
+      const antes = await contagens()
+      expect((await comoB("/etiquetas")).status).toBe(200)
       expect(await contagens()).toEqual(antes)
     })
   })

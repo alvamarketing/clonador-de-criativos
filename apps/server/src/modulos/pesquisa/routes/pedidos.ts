@@ -10,19 +10,18 @@ import {
   textosMaisUsados,
   type AnuncioParaAnalise,
 } from "../anuncios-analise"
-import { diasNoAr, estimarPedidoUsd, limparDominio, paisDoPedido, palavrasDoPedido } from "../anuncios"
-import { ehPaisBusca } from "../google"
+import { diasNoAr, estimarPedidoUsd, paisDoPedido } from "../anuncios"
+import { chavesConfiguradas } from "../acoes-comum"
+import { criarPedidoDeAnuncios } from "../acoes-pedidos"
 import { pedidoDaEtiqueta, SEM_SELOS, selosDePedidos } from "../etiquetas"
 import { orcamentoUsdDia } from "../../../ajustes"
 import { config } from "../../../config"
 import { db } from "../../../db"
 import { t } from "../../../i18n"
-import { doProjeto, projetoAtual } from "../../../projeto-atual"
+import { doProjeto } from "../../../projeto-atual"
 import { servico } from "../../../servicos"
 import { pedidoAnuncios, pedidos, perfis, publicacoes } from "../schema"
 import { gastoDoDia } from "../../../custos"
-import { enfileirar } from "../../../queue"
-import { statusSegredos } from "../../../segredos"
 
 const idParam = z.object({ id: z.string().uuid() })
 const tipoPedido = z.enum(["palavra", "site"])
@@ -37,6 +36,8 @@ const corpoPedido = z.object({
   /** País da busca na Ad Library, entre os da busca no Google (em qualquer caixa; vale a minúscula). Sem ele, Brasil. */
   pais: z.string().trim().toLowerCase().optional(),
   marcaId: z.string().uuid().optional(),
+  /** Só guarda o que a Meta devolve: não baixa a mídia nem lê cada anúncio por IA (e não exige a chave do OpenRouter). */
+  semLeitura: z.boolean().optional(),
 })
 
 export const rotasPedidos = new Hono()
@@ -50,10 +51,6 @@ export async function nomesDeMarcas(ids: (string | null)[]): Promise<Record<stri
 
 async function nomeDaMarca(id: string | null): Promise<string | null> {
   return id ? ((await nomesDeMarcas([id]))[id] ?? null) : null
-}
-
-async function chavesConfiguradas() {
-  return Object.fromEntries((await statusSegredos()).map((s) => [s.provedor, s.configurada])) as Record<string, boolean>
 }
 
 rotasPedidos.get(
@@ -83,67 +80,9 @@ rotasPedidos.post(
     r.success ? undefined : c.json({ erro: t("pesquisa.pedidos.corpoInvalido") }, 400),
   ),
   async (c) => {
-    const dados = c.req.valid("json")
-    let termo: string
-    if (dados.tipo === "site") {
-      const dominio = limparDominio(dados.termo)
-      if (!dominio) return c.json({ erro: t("pesquisa.pedidos.siteInvalido") }, 400)
-      termo = dominio
-    } else {
-      const palavras = palavrasDoPedido(dados.termo)
-      if (palavras.length === 0) return c.json({ erro: t("pesquisa.pedidos.semPalavra") }, 400)
-      termo = palavras.join(", ")
-    }
-
-    if (dados.pais !== undefined && !ehPaisBusca(dados.pais)) return c.json({ erro: t("pesquisa.google.paisInvalido") }, 400)
-
-    const chaves = await chavesConfiguradas()
-    if (!chaves.apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
-    if (!chaves.openrouter) return c.json({ erro: t("pesquisa.pedidos.faltaOpenrouter") }, 409)
-    if (dados.marcaId) {
-      // A marca é do módulo Criação. Sem ele instalado, o pedido não guarda marca.
-      const existe = servico("marcas.existe")
-      if (!existe) return c.json({ erro: t("pesquisa.pedidos.marcaPrecisaCriacao") }, 409)
-      if (!(await existe(dados.marcaId))) return c.json({ erro: t("pesquisa.pedidos.marcaNaoEncontrada") }, 404)
-    }
-
-    const estimativa = estimarPedidoUsd(dados.tipo, dados.limite, dados.incluirVideos)
-    const hoje = await gastoDoDia()
-    const limiteDoDia = await orcamentoUsdDia()
-    if (hoje + estimativa.totalUsd > limiteDoDia) {
-      return c.json(
-        {
-          erro: t("pesquisa.pedidos.limiteDoDia", {
-            limite: limiteDoDia.toFixed(2),
-            hoje: hoje.toFixed(2),
-            custo: estimativa.totalUsd.toFixed(2),
-          }),
-        },
-        409,
-      )
-    }
-
-    const [pedido] = await db
-      .insert(pedidos)
-      .values({
-        espacoId: projetoAtual(),
-        tipo: dados.tipo,
-        termo,
-        limite: dados.limite,
-        incluirVideos: dados.incluirVideos,
-        apenasAtivos: dados.apenasAtivos,
-        // Sem país, fica nulo (vale Brasil): o pedido de antes do país existir e o de agora ficam iguais.
-        pais: dados.pais ?? null,
-        marcaId: dados.marcaId ?? null,
-        estimativaUsd: estimativa.totalUsd.toFixed(4),
-      })
-      .returning()
-    // O Apify para sozinho neste valor, mesmo que a busca tente gastar mais.
-    await enfileirar("coletar_anuncios", {
-      pedidoId: pedido!.id,
-      tetoUsd: Math.max(0.05, Math.round(estimativa.coletaUsd * 1.5 * 1000) / 1000),
-    })
-    return c.json({ id: pedido!.id }, 202)
+    const r = await criarPedidoDeAnuncios(c.req.valid("json"))
+    if (!r.ok) return c.json({ erro: r.erro }, r.status)
+    return c.json({ id: r.id }, 202)
   },
 )
 

@@ -79,6 +79,7 @@ function montarInstalarDoModulo(m: ManifestoDoModulo, arquivos: ArquivoDoModulo[
   l()
   l(`- ${t("cli.doc.modulo.baseInstalada")}`)
   if (m.depende.length > 0) l(`- ${t("cli.doc.modulo.precisaDe", { precisa: juntar(m.depende.map((d) => `**${dependenciasNomes[d] ?? d}**`)) })}`)
+  for (const [dep, versao] of Object.entries(m.dependeVersoes ?? {})) l(`- ${t("cli.doc.modulo.precisaDeVersao", { nome: dependenciasNomes[dep] ?? dep, versao })}`)
   if (m.nucleoMinimo) l(`- ${t("cli.doc.modulo.precisaDoNucleo", { versao: m.nucleoMinimo })}`)
   else l(`- ${t("cli.doc.modulo.naoPrecisa")}`)
   if (m.chaves && m.chaves.length > 0) l(`- ${t("cli.doc.modulo.chaves", { chaves: m.chaves.join(", ") })}`)

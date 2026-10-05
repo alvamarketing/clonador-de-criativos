@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { versaoDoNucleo } from "../../versao"
+import { dependenciasAbaixoDoMinimo, versaoDoNucleo } from "../../versao"
 import {
   caminhosDoInstalar,
   compararVersoes,
@@ -34,7 +34,16 @@ function lerListaDoZip(entradas: EntradaZip[], id: string): ListaDeArquivos {
   return JSON.parse(e.dados.toString("utf8")) as ListaDeArquivos
 }
 
-/** Confere um módulo já instalado: manifesto, dependências, arquivos (por impressão digital), migrações e pastas. */
+/** A versão de um módulo instalado nesta raiz, ou nulo se ele não está instalado ou o manifesto dele está ilegível (quem chama já avisa isso por outro caminho). */
+function versaoInstalada(raiz: string, id: string): string | null {
+  try {
+    return lerManifesto(raiz, id).versao
+  } catch {
+    return null
+  }
+}
+
+/** Confere um módulo já instalado: manifesto, dependências (e a versão mínima delas), arquivos (por impressão digital), migrações e pastas. */
 export function conferirModulo(raiz: string, id: string): Conferencia {
   const linhas: string[] = []
   const faltando: string[] = []
@@ -59,6 +68,13 @@ export function conferirModulo(raiz: string, id: string): Conferencia {
   for (const d of manifesto.depende) {
     if (instalados.has(d)) bom(t("cli.conferir.dependeOk", { dep: d }))
     else ruim(t("cli.conferir.dependeFalta", { dep: d }))
+  }
+  // Versão mínima de cada dependência. Dependência que nem está instalada já saiu como ✗ acima, então não ganha uma segunda linha.
+  const abaixo = new Map(dependenciasAbaixoDoMinimo(manifesto.dependeVersoes, (d) => versaoInstalada(raiz, d)).map((a) => [a.dep, a]))
+  for (const [dep, minimo] of Object.entries(manifesto.dependeVersoes ?? {})) {
+    const a = abaixo.get(dep)
+    if (!a) bom(t("cli.conferir.dependeVersaoOk", { dep, minimo }))
+    else if (a.instalada !== null) ruim(t("cli.conferir.dependeVersaoAntiga", { dep, minimo, instalada: a.instalada }))
   }
   if (manifesto.nucleoMinimo) {
     const nucleo = versaoDoNucleo(raiz)
@@ -118,17 +134,22 @@ export function planejarInstalacao(raiz: string, zip: Buffer): PlanoDeInstalacao
   if (ids.length === 0) throw new ErroDeInstalacao(t("cli.instalar.semModulo"))
 
   const doZip = new Map(entradas.map((e) => [e.nome, e.dados]))
+  // Os manifestos do zip são lidos todos antes de qualquer outra conferência: um módulo do pedido pode ser a dependência de outro.
+  const manifestosDoZip = new Map(ids.map((id) => [id, interpretarManifesto(doZip.get(`modulos/${id}.json`)!.toString("utf8"), id)]))
   const jaInstalados = new Set(modulosInstalados(raiz))
   const plano: PlanoDeInstalacao = { ids, gravar: [], iguais: [], atualizar: [], conflitos: [], apagar: [], manter: [] }
   const esperados = new Set<string>()
 
   for (const id of ids) {
-    const manifesto = interpretarManifesto(doZip.get(`modulos/${id}.json`)!.toString("utf8"), id)
+    const manifesto = manifestosDoZip.get(id)!
     for (const d of manifesto.depende) {
       if (!jaInstalados.has(d) && !ids.includes(d)) {
         throw new ErroDeInstalacao(t("cli.instalar.precisaDe", { id, dep: d }))
       }
     }
+    // O módulo usa o que a dependência só passou a ter numa versão mais nova: ligar assim derrubaria o servidor. Vale a versão que vem no mesmo pedido, se houver, e senão a já instalada.
+    const abaixo = dependenciasAbaixoDoMinimo(manifesto.dependeVersoes, (d) => manifestosDoZip.get(d)?.versao ?? lerManifesto(raiz, d).versao)[0]
+    if (abaixo) throw new ErroDeInstalacao(t("cli.instalar.dependeVersaoAntiga", { id, dep: abaixo.dep, minimo: abaixo.minimo, instalada: abaixo.instalada ?? "?" }))
     // O módulo usa funções do núcleo que só existem a partir de certa versão: núcleo mais velho quebraria ao ligar.
     const nucleo = versaoDoNucleo(raiz)
     if (manifesto.nucleoMinimo && nucleo && compararVersoes(nucleo, manifesto.nucleoMinimo) < 0) {

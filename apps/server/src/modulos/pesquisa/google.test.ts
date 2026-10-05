@@ -6,6 +6,7 @@ import {
   consultaParaOGoogle,
   contarPadroes,
   dominioDe,
+  ehHostDeCheckout,
   ehRedeSocial,
   escolhaInicial,
   estimarBuscaGoogle,
@@ -850,3 +851,37 @@ describe("paginasAReler", () => {
     expect(paginasAReler(todas, [])).toEqual([])
   })
 })
+
+describe("ehHostDeCheckout", () => {
+  it("reconhece o host de qualquer plataforma de pagamento da lista de checkouts, com ou sem subdomínio e com ou sem www", () => {
+    for (const host of [
+      "pay.hotmart.com",
+      "payfast.greenn.com.br",
+      "pay.hub.la",
+      "pay.kiwify.app",
+      "pay.kiwify.com.br",
+      "checkout.ticto.app",
+      "seguro.yampi.com.br",
+      "checkout.yampi.io",
+      "checkout.stripe.com",
+      "link.mercadopago.com.br",
+      "www.mercadopago.com",
+      "mpago.la",
+      "sun.eduzz.com",
+      "pay.cakto.com.br",
+      "pagar.me",
+      "PAY.Hotmart.com",
+    ]) {
+      expect(ehHostDeCheckout(host), host).toBe(true)
+    }
+  })
+
+  it("olha só o host: o site de um negócio, uma rede social e um domínio parecido não são checkout", () => {
+    for (const host of ["cursohof.com.br", "lp.cursohof.com.br", "instagram.com", "pay.google.com.evil.com", "hotmart.com.br.exemplo.com", "exemplohotmart.com", "meustripe.com.br", ""]) {
+      expect(ehHostDeCheckout(host), host).toBe(false)
+    }
+    // o host da plataforma de pagamento do Google está na lista (a Pay), e o de um site que só a cita não
+    expect(ehHostDeCheckout("pay.google.com")).toBe(true)
+  })
+})
+

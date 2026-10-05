@@ -267,10 +267,11 @@ export const MAX_BUSCADOS = 200
 export const anunciosBuscados = (tipo: TipoPedido, limite: number) =>
   tipo === "site" ? Math.min(limite * FATOR_BUSCA_POR_SITE, MAX_BUSCADOS) : limite
 
-export function estimarPedidoUsd(tipo: TipoPedido, limite: number, incluirVideos: boolean) {
+/** `semLeitura`: o pedido só guarda o que a Meta devolve, sem baixar a mídia nem ler cada anúncio por IA, então a leitura não custa nada. */
+export function estimarPedidoUsd(tipo: TipoPedido, limite: number, incluirVideos: boolean, semLeitura = false) {
   const arredonda = (n: number) => Math.round(n * 10_000) / 10_000
   const coletaUsd = arredonda(anunciosBuscados(tipo, limite) * USD_POR_ANUNCIO)
   const fracao = incluirVideos ? FRACAO_DE_VIDEOS : 0
-  const leituraUsd = arredonda(limite * (fracao * USD_LEITURA_POR_VIDEO + (1 - fracao) * USD_LEITURA_POR_IMAGEM))
+  const leituraUsd = semLeitura ? 0 : arredonda(limite * (fracao * USD_LEITURA_POR_VIDEO + (1 - fracao) * USD_LEITURA_POR_IMAGEM))
   return { coletaUsd, leituraUsd, totalUsd: arredonda(coletaUsd + leituraUsd) }
 }

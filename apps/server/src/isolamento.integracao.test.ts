@@ -10,8 +10,8 @@
  * Exceções declaradas (rotas de arquivo, que o navegador pede por <img> sem cabeçalho e que buscam só pelo id uuid): ARQUIVOS.
  * Quem criar uma rota por id que devolve arquivo acrescenta o padrão dela ali; qualquer outra rota nova precisa filtrar por projeto.
  *
- * Este arquivo mora no núcleo e por isso NÃO importa código de módulo: a semente usa SQL puro, e as partes da Criação só rodam se o
- * módulo estiver instalado (o pacote base vem só com a Pesquisa).
+ * Este arquivo mora no núcleo e por isso NÃO importa código de módulo: a semente usa SQL puro, e as partes da Criação e do Funil só
+ * rodam se o módulo estiver instalado (o pacote base vem só com a Pesquisa).
  *
  * Como rodar: veja testes/ajuda-integracao.ts.
  */
@@ -40,6 +40,11 @@ const DO_A = {
   tarefa: id(11),
   custo: id(12),
   etiqueta: id(13),
+  /** O funil que falhou (o "Continuar" dele funcionaria, se fosse do projeto certo). */
+  funil: id(14),
+  concorrente: id(15),
+  /** O funil em andamento (o "Cancelar" dele funcionaria). */
+  funilEmAndamento: id(16),
 }
 const TODOS_OS_IDS_DO_A = Object.values(DO_A)
 
@@ -58,6 +63,7 @@ const ENTIDADE_DA_ROTA: Record<string, keyof typeof DO_A> = {
   marcas: "marca",
   materiais: "material",
   clones: "clone",
+  funis: "funil",
 }
 
 describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () => {
@@ -65,6 +71,7 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   let db: Awaited<ReturnType<typeof iniciarApp>>["db"]
   let sql: typeof import("drizzle-orm").sql
   let temCriacao = false
+  let temFunil = false
   let comoB: (caminho: string, init?: RequestInit) => Promise<Response>
   let comoA: (caminho: string, init?: RequestInit) => Promise<Response>
 
@@ -78,6 +85,11 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
       union all select 'materiais', count(*)::int from materiais where espaco_id = ${A}
       union all select 'clones', count(*)::int from clones where espaco_id = ${A}
       union all select 'clone_imagens', count(*)::int from clone_imagens where espaco_id = ${A}`
+      : sql``
+    const funil = temFunil
+      ? sql`
+      union all select 'funis', count(*)::int from funis where espaco_id = ${A}
+      union all select 'funil_concorrentes', count(*)::int from funil_concorrentes`
       : sql``
     const linhas = await db.execute(sql`
       select 'perfis' t, count(*)::int n from perfis where espaco_id = ${A}
@@ -96,19 +108,21 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
         (select count(*) from acompanhados where etiqueta_id is not null) + (select count(*) from perfis where etiqueta_id is not null)
         + (select count(*) from paginas_google where etiqueta_id is not null) + (select count(*) from pedidos where etiqueta_id is not null))::int
       ${criacao}
+      ${funil}
       order by 1`)
     return Object.fromEntries((linhas as unknown as { t: string; n: number }[]).map((l) => [l.t, l.n]))
   }
 
   const limpar = async () => {
-    await limparTabelas(["etiquetas", ...(temCriacao ? ["clone_imagens", "clones", "materiais", "marcas"] : []), "paginas_google", "buscas_google", "pedido_anuncios", "pedidos", "agendas", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"])
+    await limparTabelas(["etiquetas", ...(temCriacao ? ["clone_imagens", "clones", "materiais", "marcas"] : []), ...(temFunil ? ["funis"] : []), "paginas_google", "buscas_google", "pedido_anuncios", "pedidos", "agendas", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"])
     await db.execute(sql`delete from espacos where id in (${A}, ${B})`)
   }
 
   beforeAll(async () => {
-    const app = await iniciarApp(["pesquisa", "criacao"])
+    const app = await iniciarApp(["pesquisa", "criacao", "funil"])
     db = app.db
     temCriacao = app.modulos.some((m) => m.id === "criacao")
+    temFunil = app.modulos.some((m) => m.id === "funil")
     ;({ sql } = await import("drizzle-orm"))
     ;({ api } = await import("./routes/api"))
     const segredos = await import("./segredos")
@@ -145,6 +159,13 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
     await db.execute(sql`update perfis set etiqueta_id = ${DO_A.etiqueta} where id = ${DO_A.perfil}`)
     await db.execute(sql`update pedidos set etiqueta_id = ${DO_A.etiqueta} where id = ${DO_A.pedido}`)
     await db.execute(sql`update paginas_google set etiqueta_id = ${DO_A.etiqueta} where id = ${DO_A.pagina}`)
+    if (temFunil) {
+      // O funil do A mora na busca do A, com um concorrente que aponta para a página do A, e nada é guardado em tabela do núcleo além da fila.
+      const opcoes = '{"concorrentes":3,"anuncios":true,"anunciosPorConcorrente":15,"lerPaginas":true,"sintese":true}'
+      await db.execute(sql`insert into funis (id, espaco_id, termo, pais, opcoes, estado, etapa, erro, busca_id, estimativa_usd) values (${DO_A.funil}, ${A}, 'funil secreto do A', 'br', ${opcoes}::jsonb, 'falhou', 'criado', 'erro de funil secreto do A', ${DO_A.busca}, 0.5)`)
+      await db.execute(sql`insert into funis (id, espaco_id, termo, pais, opcoes, estado, etapa, busca_id, estimativa_usd) values (${DO_A.funilEmAndamento}, ${A}, 'funil em andamento secreto do A', 'br', ${opcoes}::jsonb, 'buscando', 'buscando', ${DO_A.busca}, 0.5)`)
+      await db.execute(sql`insert into funil_concorrentes (id, funil_id, dominio, posicao, pagina_id, ordem) values (${DO_A.concorrente}, ${DO_A.funil}, 'concorrente-secreto-do-a.com', 1, ${DO_A.pagina}, 0)`)
+    }
     if (temCriacao) {
       await db.execute(sql`insert into marcas (id, espaco_id, nome) values (${DO_A.marca}, ${A}, 'Marca Secreta do A')`)
       await db.execute(sql`insert into materiais (id, espaco_id, marca_id, nome, caminho, mime, bytes) values (${DO_A.material}, ${A}, ${DO_A.marca}, 'material do A', 'marcas/x/y.png', 'image/png', 10)`)
@@ -194,13 +215,15 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   describe.each([
     { area: "Pesquisa", prefixos: ["/pedidos", "/perfis", "/publicacoes", "/acompanhados", "/buscas-google", "/analises", "/etiquetas"] },
     { area: "Criação", prefixos: ["/marcas", "/materiais", "/clones"] },
+    { area: "Funil", prefixos: ["/funis"] },
   ])("$area", ({ area, prefixos }) => {
     const dela = (caminho: string) => prefixos.some((p) => caminho === p || caminho.startsWith(`${p}/`))
+    /** Área de módulo que não está instalado (o pacote base vem só com a Pesquisa): não há o que provar. */
+    const ausente = () => (area === "Criação" && !temCriacao) || (area === "Funil" && !temFunil)
 
     it("nenhuma listagem do projeto B mostra algo do projeto A", async (ctx) => {
       const listagens = rotas().filter((r) => r.method === "GET" && !r.path.includes(":") && dela(r.path) && !GLOBAIS.some((g) => g.test(r.path)))
-      // Área de módulo que não está instalado (o pacote base vem só com a Pesquisa): não há o que provar.
-      if (listagens.length === 0 && area === "Criação" && !temCriacao) return ctx.skip()
+      if (listagens.length === 0 && ausente()) return ctx.skip()
       expect(listagens.length).toBeGreaterThan(0)
       for (const r of listagens) {
         const resposta = await comoB(r.path)
@@ -215,7 +238,7 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
     it("toda rota com :id, chamada no B com um id do A, é recusada e o A continua intacto", async (ctx) => {
       const antes = await contagens()
       const porId = rotas().filter((r) => r.path.includes(":id") && dela(r.path) && !ARQUIVOS.some((a) => a.test(r.path)) && !GLOBAIS.some((g) => g.test(r.path)))
-      if (porId.length === 0 && area === "Criação" && !temCriacao) return ctx.skip()
+      if (porId.length === 0 && ausente()) return ctx.skip()
       expect(porId.length).toBeGreaterThan(0)
       for (const r of porId) {
         const entidade = ENTIDADE_DA_ROTA[r.path.split("/")[1] ?? ""]
@@ -266,6 +289,68 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
       const antes = await contagens()
       expect((await comoB("/etiquetas")).status).toBe(200)
       expect(await contagens()).toEqual(antes)
+    })
+  })
+
+  describe("funil", () => {
+    const estadoDosFunisDoA = async () =>
+      (await db.execute(sql`select id, estado, etapa, erro, busca_id, concluido_em from funis where espaco_id = ${A} order by id`)) as unknown as Record<string, unknown>[]
+    const tarefasDeFunil = async () => (await db.execute(sql`select espaco_id, carga from tarefas where tipo = 'funil_avancar'`)) as unknown as { espaco_id: string; carga: { funilId: string } }[]
+
+    it("o B não vê, não continua, não cancela e não apaga os funis do A (404, e nada muda nem é enfileirado)", async (ctx) => {
+      if (!temFunil) return ctx.skip()
+      const antes = JSON.stringify(await estadoDosFunisDoA())
+      const contagensAntes = await contagens()
+      for (const funil of [DO_A.funil, DO_A.funilEmAndamento]) {
+        expect((await comoB(`/funis/${funil}`)).status, `GET ${funil}`).toBe(404)
+        expect((await comoB(`/funis/${funil}/continuar`, { method: "POST" })).status, `continuar ${funil}`).toBe(404)
+        expect((await comoB(`/funis/${funil}/cancelar`, { method: "POST" })).status, `cancelar ${funil}`).toBe(404)
+        expect((await comoB(`/funis/${funil}`, { method: "DELETE" })).status, `DELETE ${funil}`).toBe(404)
+      }
+      expect(await tarefasDeFunil()).toEqual([])
+      expect(JSON.stringify(await estadoDosFunisDoA())).toBe(antes)
+      expect(await contagens()).toEqual(contagensAntes)
+    })
+
+    it("o B enxerga só os próprios funis: a lista dele não traz os do A, e a estimativa não depende de projeto", async (ctx) => {
+      if (!temFunil) return ctx.skip()
+      expect(await json(await comoB("/funis"))).toEqual([])
+      const criado = await comoB("/funis", { method: "POST", body: JSON.stringify({ termo: "funil do B", pais: "br" }) })
+      expect(criado.status).toBe(202)
+      const { id: idDoB } = await json<{ id: string }>(criado)
+      try {
+        const doB = await json<{ id: string }[]>(await comoB("/funis"))
+        expect(doB.map((f) => f.id)).toEqual([idDoB])
+        expect((await json<{ id: string }[]>(await comoA("/funis"))).map((f) => f.id).sort()).toEqual([DO_A.funil, DO_A.funilEmAndamento].sort())
+        // a tarefa do funil do B nasce no projeto B, com o id do B
+        expect(await tarefasDeFunil()).toEqual([{ espaco_id: B, carga: { funilId: idDoB } }])
+        expect((await comoA(`/funis/${idDoB}`)).status).toBe(404)
+        expect((await comoB("/funis/estimativa")).status).toBe(200)
+      } finally {
+        await db.execute(sql`delete from tarefas where tipo = 'funil_avancar'`)
+        await db.execute(sql`delete from funis where espaco_id = ${B}`)
+      }
+    })
+
+    it("o dono, sim, cancela o que anda e continua o que falhou (as mesmas chamadas que o B levou 404); com outro funil em andamento, o Continuar é 409", async (ctx) => {
+      if (!temFunil) return ctx.skip()
+      try {
+        // só um funil anda por projeto: com o outro em andamento, o do A que falhou não volta
+        const preso = await comoA(`/funis/${DO_A.funil}/continuar`, { method: "POST" })
+        expect(preso.status).toBe(409)
+        expect(await tarefasDeFunil()).toEqual([])
+        const cancelado = await comoA(`/funis/${DO_A.funilEmAndamento}/cancelar`, { method: "POST" })
+        expect(cancelado.status).toBe(200)
+        const continuado = await comoA(`/funis/${DO_A.funil}/continuar`, { method: "POST" })
+        expect(continuado.status).toBe(202)
+        expect(await tarefasDeFunil()).toEqual([{ espaco_id: A, carga: { funilId: DO_A.funil } }])
+        const estados = (await estadoDosFunisDoA()).map((f) => [f.id, f.estado])
+        expect(estados).toEqual([[DO_A.funil, "criado"], [DO_A.funilEmAndamento, "cancelado"]])
+      } finally {
+        await db.execute(sql`delete from tarefas where tipo = 'funil_avancar'`)
+        await db.execute(sql`update funis set estado = 'falhou', etapa = 'criado', erro = 'erro de funil secreto do A', concluido_em = null, gasto_fora_usd = 0 where id = ${DO_A.funil}`)
+        await db.execute(sql`update funis set estado = 'buscando', etapa = 'buscando', concluido_em = null where id = ${DO_A.funilEmAndamento}`)
+      }
     })
   })
 

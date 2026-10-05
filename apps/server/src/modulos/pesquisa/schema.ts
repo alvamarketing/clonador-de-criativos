@@ -220,6 +220,8 @@ export const pedidos = pgTable(
     /** Para qual marca é o pedido (o "cliente"). Só serve para já escolher a marca ao clonar. */
     // Sem chave estrangeira de propósito: a marca pertence ao módulo Criação, que pode não estar instalado.
     marcaId: uuid("marca_id"),
+    /** Só guarda o que a Meta devolve: a coleta pula a baixa da mídia e a leitura por IA de cada anúncio. Quem pede assim é o módulo Funil. */
+    semLeitura: boolean("sem_leitura").notNull().default(false),
     status: text("status").$type<StatusPedido>().notNull().default("coletando"),
     erro: text("erro"),
     estimativaUsd: numeric("estimativa_usd", { precision: 10, scale: 4 }),

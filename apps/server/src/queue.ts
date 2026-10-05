@@ -61,14 +61,36 @@ export async function reivindicar(): Promise<Tarefa | null> {
   })
 }
 
-/** Tarefas que ficaram "rodando" porque o servidor caiu voltam para a fila. */
-export async function recuperarTravadas() {
+/** Há quanto tempo (em minutos) uma tarefa `rodando` sem sinal de vida é dada como travada, na subida do servidor. */
+export const LIMITE_DE_TRAVADA_MIN = 15
+/** Na recuperação periódica, com o servidor de pé, o limite é maior: dá tempo a uma tarefa longa de ainda estar viva. */
+export const LIMITE_DA_RECUPERACAO_PERIODICA_MIN = 20
+/** De quanto em quanto tempo a recuperação periódica olha a fila. */
+export const INTERVALO_DA_RECUPERACAO_MS = 5 * 60_000
+
+/** Tarefas que ficaram "rodando" porque o servidor caiu voltam para a fila. `limiteMin` é a idade, em minutos, a partir da qual valem como travadas. */
+export async function recuperarTravadas(limiteMin = LIMITE_DE_TRAVADA_MIN) {
   const voltaram = await db
     .update(tarefas)
     .set({ status: "pendente", atualizadoEm: sql`now()` })
-    .where(and(eq(tarefas.status, "rodando"), lte(tarefas.atualizadoEm, sql`now() - interval '15 minutes'`)))
+    .where(and(eq(tarefas.status, "rodando"), lte(tarefas.atualizadoEm, sql`now() - make_interval(mins => ${limiteMin})`)))
     .returning({ id: tarefas.id })
   return voltaram.length
+}
+
+/**
+ * Recupera as tarefas travadas também com o servidor de pé: uma tarefa que ficou `rodando` por causa de uma queda de uma parte do
+ * trabalho (e não do servidor inteiro) voltaria só no próximo reinício. O relógio não segura o processo ligado (`unref`). Devolve a
+ * função que o desliga.
+ */
+export function iniciarRecuperacaoPeriodica(opcoes: { intervaloMs?: number; limiteMin?: number } = {}): () => void {
+  const relogio = setInterval(() => {
+    void recuperarTravadas(opcoes.limiteMin ?? LIMITE_DA_RECUPERACAO_PERIODICA_MIN)
+      .then((n) => n > 0 && console.log(`[fila] ${n} tarefa(s) travada(s) voltaram para a fila`))
+      .catch((e) => console.error("[fila] erro ao recuperar tarefas travadas:", e instanceof Error ? e.message : e))
+  }, opcoes.intervaloMs ?? INTERVALO_DA_RECUPERACAO_MS)
+  relogio.unref()
+  return () => clearInterval(relogio)
 }
 
 async function executar(tarefa: Tarefa, handlers: Record<string, Handler>) {
@@ -118,6 +140,7 @@ const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms))
 /** Liga `quantidade` operários. Devolve uma função que os desliga esperando o trabalho atual acabar. */
 export function iniciarOperarios(handlers: Record<string, Handler>, quantidade: number) {
   let ativo = true
+  const pararRecuperacao = iniciarRecuperacaoPeriodica()
   const lacos = Array.from({ length: quantidade }, async () => {
     while (ativo) {
       let tarefa: Tarefa | null = null
@@ -135,6 +158,7 @@ export function iniciarOperarios(handlers: Record<string, Handler>, quantidade: 
   })
   return async () => {
     ativo = false
+    pararRecuperacao()
     await Promise.all(lacos)
   }
 }

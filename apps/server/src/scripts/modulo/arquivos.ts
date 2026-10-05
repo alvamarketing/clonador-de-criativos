@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { IDIOMAS, type Idioma } from "../../i18n"
-import { compararVersoes } from "../../versao"
+import { compararVersoes, conferirDependeVersoes, ehVersaoValida } from "../../versao"
 import { t } from "./mensagens"
 
 export { compararVersoes }
@@ -17,6 +17,8 @@ export interface ManifestoDoModulo {
   nome: string
   versao: string
   depende: string[]
+  /** Versão mínima de cada módulo de `depende` em que este módulo funciona (id do módulo: "1.10.0"). Sem a linha de um módulo, vale qualquer versão dele. */
+  dependeVersoes?: Record<string, string>
   descricao: string
   /** Entra no pacote base (o app que já vem com este módulo). */
   base?: boolean
@@ -140,9 +142,14 @@ export function interpretarManifesto(texto: string, idEsperado: string): Manifes
   if (m.id !== idEsperado || !m.nome || !m.versao) {
     throw new Error(t("cli.manifesto.incompleto", { id: idEsperado }))
   }
-  if (!/^\d+\.\d+\.\d+$/.test(m.versao)) throw new Error(t("cli.manifesto.versao", { versao: m.versao, id: idEsperado }))
-  if (m.nucleoMinimo !== undefined && !/^\d+\.\d+\.\d+$/.test(m.nucleoMinimo)) throw new Error(t("cli.manifesto.nucleoMinimo", { versao: String(m.nucleoMinimo), id: idEsperado }))
-  return { ...m, id: idEsperado, nome: m.nome, versao: m.versao, depende: m.depende ?? [], descricao: m.descricao ?? "" }
+  if (!ehVersaoValida(m.versao)) throw new Error(t("cli.manifesto.versao", { versao: String(m.versao), id: idEsperado }))
+  if (m.nucleoMinimo !== undefined && !ehVersaoValida(m.nucleoMinimo)) throw new Error(t("cli.manifesto.nucleoMinimo", { versao: String(m.nucleoMinimo), id: idEsperado }))
+  const depende = m.depende ?? []
+  const problema = conferirDependeVersoes(m.dependeVersoes, depende)
+  if (problema?.tipo === "formato") throw new Error(t("cli.manifesto.dependeVersoes", { id: idEsperado }))
+  if (problema?.tipo === "semDepende") throw new Error(t("cli.manifesto.dependeVersoesSemDepende", { dep: problema.dep, id: idEsperado }))
+  if (problema?.tipo === "versao") throw new Error(t("cli.manifesto.dependeVersoesVersao", { versao: problema.versao, dep: problema.dep, id: idEsperado }))
+  return { ...m, id: idEsperado, nome: m.nome, versao: m.versao, depende, descricao: m.descricao ?? "" }
 }
 
 /** Arquivos que pertencem a um módulo hoje, lidos do disco (sem a lista de arquivos e sem os três INSTALAR, que são gerados depois). */

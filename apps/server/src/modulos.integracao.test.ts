@@ -4,6 +4,7 @@
  */
 import { existsSync } from "node:fs"
 import { describe, expect, it } from "vitest"
+import { compararVersoes } from "./versao"
 import { bancoLigado, exigirBancoDeTeste, iniciarApp, limparTabelas } from "./testes/ajuda-integracao"
 
 exigirBancoDeTeste()
@@ -34,6 +35,17 @@ describe.skipIf(!bancoLigado)("módulos instalados", () => {
     expect(modulos.map((m) => m.id)).toEqual(["pesquisa", "criacao"])
     expect((await pedir("/marcas")).status).toBe(200)
     expect((await pedir("/clones")).status).toBe(200)
+  })
+
+  it("o servidor liga com todos os módulos instalados, e cada um tem a versão mínima que os outros pedem (dependeVersoes)", async () => {
+    const { modulos } = await iniciarApp()
+    const versoes = new Map(modulos.map((m) => [m.id, m.versao]))
+    for (const m of modulos) {
+      for (const [dep, minimo] of Object.entries(m.dependeVersoes ?? {})) {
+        expect(m.depende, `${m.id}: ${dep} está em depende`).toContain(dep)
+        expect(compararVersoes(versoes.get(dep) ?? "0.0.0", minimo), `${m.id} pede ${dep} ${minimo} ou mais nova, e está ${versoes.get(dep)}`).toBeGreaterThanOrEqual(0)
+      }
+    }
   })
 
   it("as migrações de cada módulo ficam registradas, por módulo", async () => {

@@ -137,7 +137,8 @@ async function executarColeta(tarefa: Tarefa) {
         legenda: a.legenda,
         slides: a.slides,
         anuncio: a.dados,
-        statusLeitura: "pendente",
+        // Pedido sem leitura: o anúncio fica só com o que a Meta devolveu, e a tela não o conta como "em leitura".
+        statusLeitura: pedido.semLeitura ? "sem_leitor" : "pendente",
       })
       .onConflictDoUpdate({
         target: [publicacoes.perfilId, publicacoes.externoId],
@@ -146,6 +147,10 @@ async function executarColeta(tarefa: Tarefa) {
       })
       .returning()
     await db.insert(pedidoAnuncios).values({ pedidoId: pedido.id, publicacaoId: pub!.id, posicao }).onConflictDoNothing()
+
+    // Pedido sem leitura (o do Funil): nem a mídia nem a leitura por IA entram na fila. Só a quantidade, o tempo no ar, o formato e o
+    // destino do anúncio interessam, e ler cada um custaria de US$ 0,0055 a 0,011.
+    if (pedido.semLeitura) continue
 
     const falta =
       !pub!.capaCaminho ||

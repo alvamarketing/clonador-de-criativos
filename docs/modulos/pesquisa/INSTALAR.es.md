@@ -1,4 +1,4 @@
-# Instalar el módulo Pesquisa (versión 1.9.0)
+# Instalar el módulo Pesquisa (versión 1.10.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
@@ -9,7 +9,7 @@ Espía a competidores y perfiles en un solo pedido: anuncios de la Meta Ad Libra
 - El Clonador base ya está instalado y se abre en el navegador en http://localhost:5310.
 - Este módulo necesita el núcleo **1.6.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: OpenRouter, Apify, Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.9.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-pesquisa-1.10.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -18,7 +18,7 @@ Espía a competidores y perfiles en un solo pedido: anuncios de la Meta Ad Libra
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.9.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.10.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -31,13 +31,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-pesquisa-1.9.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-pesquisa-1.10.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.9.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.10.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -58,7 +58,7 @@ No se edita ningún archivo del núcleo de Clonador. El módulo solo agrega arch
 
 ## Qué cambia en la base de datos
 
-El servidor aplica por su cuenta, en orden, estas migraciones (cada una solo una vez): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`, `0006_varredura.sql`, `0007_pais_do_pedido.sql`, `0008_favoritas.sql`, `0009_modelo_de_pagina.sql`, `0010_captura_da_pagina.sql`. Solo crean tablas nuevas del módulo. Los datos que ya tienes no se borran.
+El servidor aplica por su cuenta, en orden, estas migraciones (cada una solo una vez): `0001_pesquisa.sql`, `0002_sem_chave_cruzada.sql`, `0003_redes_e_agenda.sql`, `0004_buscas_google.sql`, `0005_etiquetas.sql`, `0006_varredura.sql`, `0007_pais_do_pedido.sql`, `0008_favoritas.sql`, `0009_modelo_de_pagina.sql`, `0010_captura_da_pagina.sql`, `0011_pedidos_sem_leitura.sql`. Solo crean tablas nuevas del módulo. Los datos que ya tienes no se borran.
 
 ## Dónde va cada archivo
 
@@ -66,6 +66,10 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 **`apps/server/src/modulos/pesquisa/`**: Servidor: el punto de entrada del módulo y lo que hace sin pantalla.
 
+- `apps/server/src/modulos/pesquisa/acoes-comum.ts`
+- `apps/server/src/modulos/pesquisa/acoes-google.ts`
+- `apps/server/src/modulos/pesquisa/acoes-pedidos.ts`
+- `apps/server/src/modulos/pesquisa/acoes.integracao.test.ts`
 - `apps/server/src/modulos/pesquisa/acompanhados.integracao.test.ts`
 - `apps/server/src/modulos/pesquisa/agenda.ts`
 - `apps/server/src/modulos/pesquisa/anuncios-analise.ts`
@@ -146,6 +150,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/pesquisa/migracoes/0008_favoritas.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0009_modelo_de_pagina.sql`
 - `apps/server/src/modulos/pesquisa/migracoes/0010_captura_da_pagina.sql`
+- `apps/server/src/modulos/pesquisa/migracoes/0011_pedidos_sem_leitura.sql`
 
 **`apps/server/src/modulos/pesquisa/providers/`**: Servidor: habla con servicios externos (OpenRouter, Apify y similares).
 
@@ -318,7 +323,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 194 archivos.
+Total: 199 archivos.
 
 ## Si algo sale mal
 

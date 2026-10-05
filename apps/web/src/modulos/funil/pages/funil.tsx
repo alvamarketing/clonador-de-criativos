@@ -1,0 +1,327 @@
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Link, useParams } from "react-router"
+import {
+  ArrowLeft,
+  Ban,
+  CircleAlert,
+  LoaderCircle,
+  RotateCcw,
+  SearchX,
+  Search,
+  ServerOff,
+  Square,
+} from "lucide-react"
+import { Aviso } from "@/components/aviso"
+import { EmptyState } from "@/components/empty-state"
+import { PageHeader } from "@/components/page-header"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ErroApi } from "@/lib/api"
+import { fmtData, fmtUsd } from "@/lib/analise"
+import { localeAtual, t } from "@/lib/i18n"
+import {
+  mensagemDeErro,
+  useTentarDeNovoSeForaDoAr,
+} from "@/modulos/pesquisa/components/anuncios-util"
+import { nomeDoPais } from "@/modulos/pesquisa/lib/google"
+import { destinoDoGoogle } from "@/modulos/pesquisa/lib/novo-pedido"
+import { ColunaDoConcorrente } from "../components/funil-concorrente"
+import { CopiarMapa } from "../components/funil-copiar"
+import { FunilAndamento } from "../components/funil-andamento"
+import { FunilSintese } from "../components/funil-sintese"
+import { SeloDoFunil } from "../components/funil-selo"
+import { emAndamento, podeCancelar, podeContinuar } from "../lib/andamento"
+import { tetoDoFunil } from "../lib/estimativa"
+import { useCancelarFunil, useContinuarFunil, useFunil } from "../lib/queries"
+import { idDaColuna } from "../lib/sintese"
+import type { FunilDetalhe } from "../lib/types"
+
+/** Funil que não abriu: servidor desligado, funil que não existe neste projeto ou outro motivo. */
+function FunilErro({ erro, voltar }: { erro: unknown; voltar: ReactNode }) {
+  const { fora, texto } = mensagemDeErro(erro)
+  const naoAchou = erro instanceof ErroApi && erro.status === 404
+  return (
+    <div className="space-y-6">
+      {voltar}
+      <EmptyState
+        icone={
+          fora ? (
+            <ServerOff className="size-5" />
+          ) : (
+            <SearchX className="size-5" />
+          )
+        }
+        titulo={
+          fora
+            ? t("funil.erro.servidorFora")
+            : naoAchou
+              ? t("funil.erro.naoEncontrado")
+              : t("funil.erro.naoAbriu")
+        }
+        texto={naoAchou ? t("funil.erro.naoExiste") : texto}
+      />
+    </div>
+  )
+}
+
+/**
+ * Continuar (depois de uma falha, ou num funil que anda mas travou: o servidor decide e, quando não pode, diz o motivo) e Cancelar
+ * (só enquanto anda). O clique mostra o estado na hora, e a recusa do servidor aparece escrita.
+ */
+function AcoesDoFunil({ detalhe }: { detalhe: FunilDetalhe }) {
+  const { id, estado } = detalhe.funil
+  const continuar = useContinuarFunil(id)
+  const cancelar = useCancelarFunil(id)
+  const ocupado = continuar.isPending || cancelar.isPending
+  const erro = continuar.error ?? cancelar.error
+  const mostraCancelar = podeCancelar(estado)
+  const mostraContinuar = podeContinuar(estado)
+  // Num funil que anda, o pedido aceito não muda nada na tela: um aviso curto diz que saiu.
+  const { isSuccess: continuou, reset: limparContinuar } = continuar
+  useEffect(() => {
+    if (!continuou) return
+    const espera = setTimeout(limparContinuar, 6000)
+    return () => clearTimeout(espera)
+  }, [continuou, limparContinuar])
+  if (!mostraCancelar && !mostraContinuar) return null
+  const falhou = estado === "falhou"
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {mostraContinuar && (
+          <Button
+            type="button"
+            variant={falhou ? "default" : "outline"}
+            disabled={ocupado}
+            onClick={() => {
+              cancelar.reset()
+              continuar.mutate()
+            }}
+            title={falhou ? undefined : t("funil.acao.continuarDica")}
+            className="gap-2"
+          >
+            {continuar.isPending ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <RotateCcw className="size-4" aria-hidden />
+            )}
+            {continuar.isPending
+              ? t("funil.acao.continuando")
+              : t("funil.acao.continuar")}
+          </Button>
+        )}
+        {mostraCancelar && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={ocupado}
+            onClick={() => {
+              continuar.reset()
+              cancelar.mutate()
+            }}
+            title={t("funil.acao.cancelarDica")}
+            className="gap-2"
+          >
+            {cancelar.isPending ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <Square className="size-4" aria-hidden />
+            )}
+            {cancelar.isPending
+              ? t("funil.acao.cancelando")
+              : t("funil.acao.cancelar")}
+          </Button>
+        )}
+      </div>
+      {erro && (
+        <p role="alert" className="text-sm text-destructive">
+          {erro.message}
+        </p>
+      )}
+      {continuou && !falhou && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("funil.acao.continuouAviso")}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Em que pé o funil está, o gasto até agora e o aviso do motivo quando falhou ou foi cancelado. */
+function FaixaDoEstado({ detalhe }: { detalhe: FunilDetalhe }) {
+  const { funil } = detalhe
+  const gasto = fmtUsd(funil.gastoUsd)
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <SeloDoFunil estado={funil.estado} />
+        <p className="text-sm tabular-nums">
+          {funil.estimativaUsd !== null
+            ? t("funil.gasto.comEstimativa", {
+                gasto,
+                estimativa: fmtUsd(funil.estimativaUsd),
+              })
+            : t("funil.gasto.semEstimativa", { gasto })}
+        </p>
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        {t("funil.gasto.ressalva")}
+        {funil.estimativaUsd !== null &&
+          ` ${t("funil.gasto.teto", { teto: fmtUsd(tetoDoFunil(funil.estimativaUsd)) })}`}
+      </p>
+      {funil.estado === "falhou" && (
+        <div role="alert">
+          <Aviso tom="perigo" icone={<CircleAlert className="size-4" />}>
+            <p className="font-medium">{t("funil.falhou.titulo")}</p>
+            <p>{funil.erro ?? t("funil.falhou.semMotivo")}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("funil.falhou.continuarNota")}
+            </p>
+          </Aviso>
+        </div>
+      )}
+      {funil.estado === "cancelado" && (
+        <Aviso icone={<Ban className="size-4" />}>
+          {t("funil.cancelado.nota")}
+        </Aviso>
+      )}
+    </div>
+  )
+}
+
+function FunilConteudo({ detalhe }: { detalhe: FunilDetalhe }) {
+  const { funil, etapas, concorrentes } = detalhe
+  const [destacada, setDestacada] = useState<number | null>(null)
+  const relogio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(relogio.current), [])
+
+  /** O chip da comparação leva até a coluna do concorrente: rola, foca e marca a coluna por um instante. */
+  function irParaColuna(coluna: number) {
+    const el = document.getElementById(idDaColuna(coluna))
+    if (!el) return
+    const reduzir = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches
+    el.scrollIntoView({
+      behavior: reduzir ? "auto" : "smooth",
+      block: "start",
+      inline: "center",
+    })
+    el.focus({ preventScroll: true })
+    setDestacada(coluna)
+    clearTimeout(relogio.current)
+    relogio.current = setTimeout(() => setDestacada(null), 1800)
+  }
+
+  const contexto = { opcoes: funil.opcoes, estado: funil.estado }
+
+  return (
+    <>
+      <FaixaDoEstado detalhe={detalhe} />
+      <FunilAndamento etapas={etapas} estado={funil.estado} />
+      <FunilSintese detalhe={detalhe} aoIrParaColuna={irParaColuna} />
+
+      <section
+        aria-labelledby="funil-concorrentes-titulo"
+        className="space-y-4"
+      >
+        <div className="space-y-3">
+          <div>
+            <h2 id="funil-concorrentes-titulo" className="text-lg font-medium">
+              {t("funil.concorrentes.titulo")}
+            </h2>
+            <p className="max-w-2xl text-sm text-muted-foreground">
+              {t("funil.concorrentes.texto")}
+            </p>
+          </div>
+          {concorrentes.length > 0 && <CopiarMapa detalhe={detalhe} />}
+        </div>
+
+        {concorrentes.length === 0 ? (
+          <p className="surface px-4 py-6 text-center text-sm text-muted-foreground">
+            {emAndamento(funil.estado)
+              ? t("funil.concorrentes.aguardando")
+              : t("funil.concorrentes.nenhum")}
+          </p>
+        ) : (
+          // A faixa rola para os lados e o teclado também rola: sem o foco, quem não usa o mouse não alcançaria as últimas colunas.
+          // O contain tira a largura das colunas da conta de largura mínima da página: sem ele, a página inteira passaria da tela.
+          <div
+            role="region"
+            aria-label={t("funil.concorrentes.titulo")}
+            tabIndex={0}
+            className="-mx-4 overflow-x-auto rounded-xl px-4 pb-3 [contain:inline-size] outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mx-0 sm:px-0"
+          >
+            <ul className="flex snap-x snap-proximity items-start gap-4">
+              {concorrentes.map((c) => (
+                <ColunaDoConcorrente
+                  key={c.id}
+                  concorrente={c}
+                  contexto={contexto}
+                  destacada={destacada === c.indice}
+                />
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+    </>
+  )
+}
+
+/** A página de um funil: o andamento por etapa, a comparação no topo e uma coluna por concorrente. Atualiza sozinha enquanto o funil anda. */
+export function FunilPage() {
+  const { id = "" } = useParams()
+  const { data, error, isError, refetch } = useFunil(id)
+  useTentarDeNovoSeForaDoAr(error, refetch)
+
+  const voltar = (
+    <Link
+      to="/funil"
+      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      {t("funil.voltar")}
+    </Link>
+  )
+
+  if (!data)
+    return isError ? (
+      <FunilErro erro={error} voltar={voltar} />
+    ) : (
+      <div className="space-y-6">
+        <Skeleton className="h-5 w-44" />
+        <Skeleton className="h-16 w-full max-w-md" />
+        <Skeleton className="h-40 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+      </div>
+    )
+
+  const { funil } = data
+  const meta = [
+    nomeDoPais(funil.pais, localeAtual()),
+    fmtData(funil.criadoEm),
+  ].join(" · ")
+
+  return (
+    <div className="space-y-6">
+      {voltar}
+      <PageHeader
+        eyebrow={t("funil.eyebrow")}
+        titulo={funil.termo}
+        descricao={meta}
+        acao={<AcoesDoFunil detalhe={data} />}
+      />
+      {funil.buscaId && (
+        <Link
+          to={destinoDoGoogle(funil.buscaId)}
+          className="inline-flex items-center gap-1.5 text-sm text-brand-soft underline underline-offset-4"
+        >
+          <Search className="size-4" aria-hidden />
+          {t("funil.verBusca")}
+        </Link>
+      )}
+      <FunilConteudo detalhe={data} />
+    </div>
+  )
+}

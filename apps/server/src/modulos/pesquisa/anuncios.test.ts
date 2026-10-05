@@ -256,6 +256,14 @@ describe("busca e estimativa", () => {
     expect(estimarPedidoUsd("site", 150, true).coletaUsd).toBeCloseTo(200 * 0.0058, 4)
     expect(estimarPedidoUsd("palavra", 50, true).leituraUsd).toBeGreaterThan(palavra.leituraUsd)
   })
+
+  it("sem leitura, o pedido só paga a coleta: a leitura de cada anúncio custa zero", () => {
+    const site = estimarPedidoUsd("site", 15, true, true)
+    expect(site).toEqual({ coletaUsd: expect.closeTo(15 * 2 * 0.0058, 4), leituraUsd: 0, totalUsd: site.coletaUsd })
+    // o padrão continua sendo ler (as chamadas de antes não passam o quarto argumento)
+    expect(estimarPedidoUsd("site", 15, true).leituraUsd).toBeGreaterThan(0)
+    expect(estimarPedidoUsd("site", 15, true, false)).toEqual(estimarPedidoUsd("site", 15, true))
+  })
 })
 
 function anuncio(id: string, resto: Partial<AnuncioParaAnalise["dados"]> = {}, formato: AnuncioParaAnalise["formato"] = "imagem"): AnuncioParaAnalise {

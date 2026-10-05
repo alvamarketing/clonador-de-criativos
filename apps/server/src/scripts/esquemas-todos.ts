@@ -4,7 +4,8 @@
  */
 import * as nucleo from "../db/schema"
 import * as criacao from "../modulos/criacao/schema"
+import * as funil from "../modulos/funil/schema"
 import * as pesquisa from "../modulos/pesquisa/schema"
 
-export const esquemasTodos = { ...nucleo, ...pesquisa, ...criacao }
+export const esquemasTodos = { ...nucleo, ...pesquisa, ...criacao, ...funil }
 export type EsquemasTodos = typeof esquemasTodos

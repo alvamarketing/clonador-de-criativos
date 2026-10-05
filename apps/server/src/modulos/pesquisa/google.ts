@@ -546,8 +546,19 @@ const CHECKOUTS: [RegExp, string][] = [
   [/(^|\.)stripe\.com$/, "Stripe"],
   [/(^|\.)pagar\.me$/, "Pagar.me"],
   [/(^|\.)mercadopago\.com(\.br)?$/, "Mercado Pago"],
+  [/(^|\.)mpago\.la$/, "Mercado Pago"],
   [/(^|\.)pay\.google\.com$/, "Google Pay"],
 ]
+
+/**
+ * O host é de uma plataforma de pagamento da lista acima (`pay.hotmart.com`, `payfast.greenn.com.br`, `checkout.stripe.com`)? Olha só o
+ * host, nunca o caminho: serve a quem precisa recusar a página inteira (o Funil nunca escolhe nem abre uma página de checkout), e não
+ * a quem decide se um link de uma página de venda é checkout (isso é `extrairLinks`, que também olha o caminho).
+ */
+export function ehHostDeCheckout(host: string): boolean {
+  const limpo = host.toLowerCase().trim().replace(/^www\./, "")
+  return CHECKOUTS.some(([padrao]) => padrao.test(limpo))
+}
 
 // Só conta como checkout quando o endereço é de pagamento, e não a página institucional da plataforma.
 const CAMINHO_DE_CHECKOUT = /(checkout|pay|payment|buy|compra|comprar|order|cart|carrinho|pagamento|oferta|offer|go\/|ev\/|\/p\/)/i

@@ -32,6 +32,8 @@ interface CargaLeitura {
   paginaIds: string[]
   tetoUsd: number
   runId?: string
+  /** O fim da leitura não dispara a síntese da busca (o Funil faz a própria). Vai também para a tarefa que descreve cada página. */
+  semSintese?: boolean
 }
 
 /** `quando` limita a troca às páginas que ainda estão neste estado: quem já seguiu adiante não volta a falhar. */
@@ -102,7 +104,7 @@ export async function lerPaginasGoogle(tarefa: Tarefa) {
   } catch (e) {
     if (!(e instanceof ErroTemporario)) {
       await marcarFalha(carga.paginaIds, e instanceof Error ? e.message : t("pesquisa.google.leituraFalhou"), "na_fila")
-      await verificarFimDaLeitura(carga.buscaId)
+      await verificarFimDaLeitura(carga.buscaId, { sintetizar: !carga.semSintese })
     }
     throw e
   }
@@ -117,7 +119,7 @@ async function executarLeitura(tarefa: Tarefa, carga: CargaLeitura) {
   const abertas = paginas.filter((p) => p.texto)
   for (const p of abertas) {
     await db.update(paginasGoogle).set({ statusLeitura: "lendo", erro: null }).where(eq(paginasGoogle.id, p.id))
-    await enfileirar("descrever_pagina_google", { paginaId: p.id })
+    await enfileirar("descrever_pagina_google", { paginaId: p.id, ...(carga.semSintese ? { semSintese: true } : {}) })
   }
 
   const aAbrir = paginas.filter((p) => !p.texto)
@@ -132,10 +134,10 @@ async function executarLeitura(tarefa: Tarefa, carga: CargaLeitura) {
       await db.update(paginasGoogle).set({ ...lidoDoTexto(conteudo), statusLeitura: "lendo", erro: null }).where(eq(paginasGoogle.id, p.id))
       // O print fica guardado antes de a descrição entrar na fila: com dois operários, ela podia começar antes dele e ler só o texto.
       await guardarCaptura(p, coleta.capturaDe(p.url))
-      await enfileirar("descrever_pagina_google", { paginaId: p.id })
+      await enfileirar("descrever_pagina_google", { paginaId: p.id, ...(carga.semSintese ? { semSintese: true } : {}) })
     }
   }
-  await verificarFimDaLeitura(carga.buscaId)
+  await verificarFimDaLeitura(carga.buscaId, { sintetizar: !carga.semSintese })
 }
 
 /**
@@ -181,6 +183,8 @@ interface CargaDescricao {
   paginaId?: string
   reler?: boolean
   leituraAnterior?: DescricaoPagina | null
+  /** O fim da leitura não dispara a síntese da busca (quem pediu a leitura, o Funil, faz a própria). */
+  semSintese?: boolean
 }
 
 /**
@@ -201,6 +205,8 @@ export async function descreverPaginaGoogle(tarefa: Tarefa) {
   if (!pagina.texto) throw new Error(t("pesquisa.google.paginaSemTexto"))
 
   const releitura = carga.reler === true
+  // A releitura nunca sintetiza; a leitura pedida sem síntese também não.
+  const sintetizar = !releitura && !carga.semSintese
   let novaLeituraGravada = false
   try {
     // O markdown guardado traz os endereços inteiros: ao modelo e ao Jev vai a versão enxuta (o banco guarda a inteira).
@@ -257,19 +263,20 @@ export async function descreverPaginaGoogle(tarefa: Tarefa) {
       } else {
         await marcarFalha([pagina.id], motivo)
       }
-      await verificarFimDaLeitura(pagina.buscaId, { sintetizar: !releitura })
+      await verificarFimDaLeitura(pagina.buscaId, { sintetizar })
     }
     throw e
   }
 
   await db.update(paginasGoogle).set({ statusLeitura: "lida", erro: null }).where(eq(paginasGoogle.id, pagina.id))
-  await verificarFimDaLeitura(pagina.buscaId, { sintetizar: !releitura })
+  await verificarFimDaLeitura(pagina.buscaId, { sintetizar })
 }
 
 /**
  * Quando nenhuma página está mais esperando nem sendo lida, a síntese começa (uma vez só).
  * A síntese precisa de ao menos duas páginas lidas: com uma só, não há o que comparar.
- * `sintetizar: false` é o fim de uma releitura: reler não é pedir uma síntese nova, e quem quiser a refaz pelo botão.
+ * `sintetizar: false` é o fim de uma releitura (reler não é pedir uma síntese nova, e quem quiser a refaz pelo botão) ou de uma leitura
+ * pedida sem síntese (o Funil faz a própria).
  */
 export async function verificarFimDaLeitura(buscaId: string, { sintetizar = true }: { sintetizar?: boolean } = {}) {
   if (!sintetizar) return

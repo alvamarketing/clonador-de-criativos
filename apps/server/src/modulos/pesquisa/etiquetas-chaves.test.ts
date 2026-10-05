@@ -328,3 +328,16 @@ describe("acharEtiqueta: só chave igual liga", () => {
     expect(acharEtiqueta({ chaves: chavesDoNome("Studio | João") }, studioMaria)).toBeNull()
   })
 })
+
+describe("marcaDoDominio: plataformas de pagamento não são negócio", () => {
+  it("nenhuma plataforma de checkout vira marca (e etiqueta), com ou sem subdomínio", () => {
+    for (const host of ["greenn.com.br", "payfast.greenn.com.br", "kiwify.app", "pay.kiwify.app", "ticto.app", "checkout.ticto.app", "yampi.io", "checkout.yampi.io", "yampi.com.br", "seguro.yampi.com.br", "hub.la", "pay.hub.la", "stripe.com", "checkout.stripe.com", "pagar.me", "mercadopago.com", "mercadopago.com.br", "link.mercadopago.com.br", "mpago.la", "hotmart.com", "pay.hotmart.com", "kiwify.com.br", "pay.kiwify.com.br"]) {
+      expect(marcaDoDominio(host), host).toBeNull()
+    }
+  })
+
+  it("e um negócio de verdade, ao lado delas, continua sendo marca", () => {
+    expect(marcaDoDominio("cursohof.com.br")).toEqual({ chave: "cursohof", nome: "cursohof.com.br" })
+  })
+})
+

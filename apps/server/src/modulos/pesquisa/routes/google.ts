@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator"
-import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm"
 import { readFile } from "node:fs/promises"
 import { Hono } from "hono"
 import { z } from "zod"
@@ -9,21 +9,19 @@ import { db } from "../../../db"
 import { tarefas } from "../../../db/schema"
 import { t } from "../../../i18n"
 import { caminhoSeguro } from "../../../midia"
-import { doProjeto, projetoAtual } from "../../../projeto-atual"
+import { doProjeto } from "../../../projeto-atual"
 import { enfileirar } from "../../../queue"
-import { statusSegredos } from "../../../segredos"
-import { servico } from "../../../servicos"
+import { buscaDoProjeto, chavesConfiguradas, conferirLimite, jaAberta, STATUS_QUE_ACEITAM_ESCOLHA, STATUS_QUE_SE_LEEM, tetoDaBusca, temTexto } from "../acoes-comum"
+import { conferirBuscaPronta, criarBuscaGoogle, iniciarLeitura, iniciarVarredura } from "../acoes-google"
 import {
   aplicaTiraRuido,
   contarPadroes,
-  ehPaisBusca,
   estimarBuscaGoogle,
   estimarLeituraDePaginas,
   estimarModelo,
   estimarReleitura,
   estimarVarredura,
   idiomaDoPais,
-  limparTermo,
   paginasAReler,
   paginasAVarrer,
   PAGINAS_MINIMAS_DO_MODELO,
@@ -31,7 +29,6 @@ import {
   PAISES_BUSCA,
   RESULTADOS_MAX,
   RESULTADOS_MIN,
-  STATUS_QUE_SE_VARREM,
   USD,
   type ClassificacaoDaPagina,
 } from "../google"
@@ -55,29 +52,8 @@ const corpoBusca = z.object({
 
 export const rotasGoogle = new Hono()
 
-/** "Esta busca, se for do projeto atual." De outro projeto a busca não aparece: as rotas respondem "não encontrada", nunca "proibido". */
-const buscaDoProjeto = (id: string) => and(eq(buscasGoogle.id, id), doProjeto(buscasGoogle.espacoId))
-
-/** A leitura funda aceita página ainda não lida, que falhou ou que a varredura já abriu. */
-const STATUS_QUE_SE_LEEM = ["nao_lida", "falhou", "varrida"] as const
-/** Páginas cuja marca de leitura pode mudar: as que a leitura funda aceita e as que a varredura está abrindo agora (a marca antiga não deve ir para dentro do "Ler N"). */
-const STATUS_QUE_ACEITAM_ESCOLHA = [...STATUS_QUE_SE_LEEM, "varrendo"] as const
-/** O texto da página já está guardado (a varredura ou a leitura anterior a abriu): a leitura funda não paga a coleta de novo. */
-const jaAberta = sql<boolean>`(${paginasGoogle.texto} is not null)`
-/** Só o indicador: o texto (até 60 KB por página) nunca sai nas listas. */
-const temTexto = sql<boolean>`(${paginasGoogle.texto} is not null)`
 /** Só o indicador: o caminho do print mora em `storage/` e nunca sai pela API (a imagem sai pela rota `/captura`). */
 const temCaptura = sql<boolean>`(${paginasGoogle.capturaCaminho} is not null)`
-
-async function chavesConfiguradas() {
-  return Object.fromEntries((await statusSegredos()).map((s) => [s.provedor, s.configurada])) as Record<string, boolean>
-}
-
-async function conferirLimite(custoUsd: number): Promise<{ limite: number; hoje: number } | null> {
-  const hoje = await gastoDoDia()
-  const limite = await orcamentoUsdDia()
-  return hoje + custoUsd > limite ? { limite, hoje } : null
-}
 
 rotasGoogle.get(
   "/buscas-google/estimativa",
@@ -98,50 +74,11 @@ rotasGoogle.post(
   "/buscas-google",
   zValidator("json", corpoBusca, (r, c) => (r.success ? undefined : c.json({ erro: t("pesquisa.google.corpoInvalido") }, 400))),
   async (c) => {
-    const dados = c.req.valid("json")
-    const termo = limparTermo(dados.termo)
-    if (!termo) return c.json({ erro: t("pesquisa.google.termoInvalido") }, 400)
-    if (!ehPaisBusca(dados.pais)) return c.json({ erro: t("pesquisa.google.paisInvalido") }, 400)
-
-    const chaves = await chavesConfiguradas()
-    if (!chaves.apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
-    if (!chaves.openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
-    if (dados.marcaId) {
-      // A marca é do módulo Criação. Sem ele instalado, a busca não guarda marca.
-      const existe = servico("marcas.existe")
-      if (!existe) return c.json({ erro: t("pesquisa.pedidos.marcaPrecisaCriacao") }, 409)
-      if (!(await existe(dados.marcaId))) return c.json({ erro: t("pesquisa.pedidos.marcaNaoEncontrada") }, 404)
-    }
-
-    const estimativa = estimarBuscaGoogle(dados.resultados, dados.comAnuncios)
-    const passou = await conferirLimite(estimativa.totalUsd)
-    if (passou) {
-      return c.json({ erro: t("pesquisa.google.limiteDoDia", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: estimativa.totalUsd.toFixed(2) }) }, 409)
-    }
-
-    const [busca] = await db
-      .insert(buscasGoogle)
-      .values({
-        espacoId: projetoAtual(),
-        termo,
-        pais: dados.pais,
-        idioma: idiomaDoPais(dados.pais),
-        resultados: dados.resultados,
-        comAnuncios: dados.comAnuncios,
-        // O valor efetivo: só é verdadeiro se a consulta de fato ganha os `-site:` (país, opção e limite de palavras).
-        tiraRuido: aplicaTiraRuido(termo, dados.pais, dados.tiraRuido ?? true),
-        marcaId: dados.marcaId ?? null,
-        estimativaUsd: estimativa.totalUsd.toFixed(4),
-      })
-      .returning()
-    // O Apify para sozinho neste valor, mesmo que a busca tente gastar mais.
-    await enfileirar("buscar_google", { buscaId: busca!.id, tetoUsd: tetoDaBusca(estimativa.totalUsd) })
-    return c.json({ id: busca!.id }, 202)
+    const r = await criarBuscaGoogle(c.req.valid("json"))
+    if (!r.ok) return c.json({ erro: r.erro }, r.status)
+    return c.json({ id: r.id }, 202)
   },
 )
-
-/** Teto de gasto da busca: uma vez e meia a estimativa. O provider ainda sobe para o mínimo que o Apify aceita. */
-const tetoDaBusca = (estimativaUsd: number) => Math.max(0.05, Math.round(estimativaUsd * 1.5 * 1000) / 1000)
 
 /** Tenta de novo uma busca que falhou (sem crédito no Apify, chave recusada, instabilidade). Só vale para busca falhada. */
 rotasGoogle.post("/buscas-google/:id/repetir", zValidator("param", idParam), async (c) => {
@@ -357,47 +294,9 @@ rotasGoogle.get("/buscas-google/:id/estimativa-leitura", zValidator("param", idP
 /** Manda ler as páginas marcadas. É aqui que o gasto maior acontece, por isso a pessoa vê a estimativa antes. */
 rotasGoogle.post("/buscas-google/:id/ler", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [busca] = await db.select().from(buscasGoogle).where(buscaDoProjeto(id))
-  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
-  if (busca.status !== "buscado") return c.json({ erro: t("pesquisa.google.buscaNaoPronta") }, 409)
-
-  const chaves = await chavesConfiguradas()
-  if (!chaves.apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
-  if (!chaves.openrouter) return c.json({ erro: t("pesquisa.google.faltaOpenrouter") }, 409)
-
-  const todas = await db
-    .select({ id: paginasGoogle.id, escolhida: paginasGoogle.escolhida, statusLeitura: paginasGoogle.statusLeitura, aberta: jaAberta })
-    .from(paginasGoogle)
-    .where(eq(paginasGoogle.buscaId, id))
-    .orderBy(paginasGoogle.posicao)
-  const aLer = todas.filter((p) => p.escolhida && (STATUS_QUE_SE_LEEM as readonly string[]).includes(p.statusLeitura))
-  if (aLer.length === 0) return c.json({ erro: t("pesquisa.google.nenhumaEscolhida") }, 400)
-  if (aLer.length > PAGINAS_POR_LEITURA_MAX) return c.json({ erro: t("pesquisa.google.muitasPaginas", { max: PAGINAS_POR_LEITURA_MAX }) }, 400)
-
-  const lidasAntes = todas.filter((p) => p.statusLeitura === "lida").length
-  const comSintese = (busca.sinteseStatus === "nenhuma" || busca.sinteseStatus === "falhou") && lidasAntes + aLer.length >= 2
-  const estimativa = estimarLeituraDePaginas(aLer.length, comSintese, aLer.filter((p) => p.aberta).length)
-  const passou = await conferirLimite(estimativa.totalUsd)
-  if (passou) {
-    return c.json({ erro: t("pesquisa.google.limiteDoDiaLeitura", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: estimativa.totalUsd.toFixed(2) }) }, 409)
-  }
-
-  // Reserva as páginas no próprio UPDATE: dois cliques seguidos não enfileiram nem cobram a mesma página duas vezes.
-  const reservadas = new Set(
-    (
-      await db
-        .update(paginasGoogle)
-        .set({ statusLeitura: "na_fila", erro: null })
-        .where(and(inArray(paginasGoogle.id, aLer.map((p) => p.id)), inArray(paginasGoogle.statusLeitura, STATUS_QUE_SE_LEEM)))
-        .returning({ id: paginasGoogle.id })
-    ).map((p) => p.id),
-  )
-  if (reservadas.size === 0) return c.json({ erro: t("pesquisa.google.nenhumaEscolhida") }, 400)
-  const doLote = aLer.filter((p) => reservadas.has(p.id))
-  // O Apify para sozinho neste valor, mesmo que a leitura tente gastar mais. Só as páginas ainda fechadas entram na conta da coleta.
-  const coletaUsd = estimarLeituraDePaginas(doLote.length, false, doLote.filter((p) => p.aberta).length).coletaUsd
-  await enfileirar("ler_paginas_google", { buscaId: id, paginaIds: doLote.map((p) => p.id), tetoUsd: Math.max(0.1, Math.round(coletaUsd * 2 * 1000) / 1000) })
-  return c.json({ ok: true, paginas: doLote.length }, 202)
+  const r = await iniciarLeitura(id)
+  if (!r.ok) return c.json({ erro: r.erro }, r.status)
+  return c.json({ ok: true, paginas: r.paginas }, 202)
 })
 
 /** O custo de varrer as páginas relevantes que ainda não foram abertas. Varrida, lida ou em andamento não entram. */
@@ -421,38 +320,16 @@ const corpoVarredura = z.object({ paginaIds: z.array(z.string().uuid()).max(RESU
 /** Abre as páginas relevantes só pelo Apify (sem modelo, sem Jev, sem síntese) para achar checkout, WhatsApp e preço antes da leitura funda. */
 rotasGoogle.post("/buscas-google/:id/varrer", zValidator("param", idParam), async (c) => {
   const { id } = c.req.valid("param")
-  const [busca] = await db.select({ status: buscasGoogle.status }).from(buscasGoogle).where(buscaDoProjeto(id))
-  if (!busca) return c.json({ erro: t("pesquisa.google.naoEncontrada") }, 404)
-  if (busca.status !== "buscado") return c.json({ erro: t("pesquisa.google.buscaNaoPronta") }, 409)
+  // A busca existir e estar pronta vem antes do corpo: é a ordem em que a rota sempre respondeu.
+  const pronta = await conferirBuscaPronta(id)
+  if (!pronta.ok) return c.json({ erro: pronta.erro }, pronta.status)
   // O corpo é opcional: sem ele, varre todas as que valem.
   const corpo = corpoVarredura.safeParse(await c.req.json().catch(() => ({})))
   if (!corpo.success) return c.json({ erro: t("pesquisa.google.corpoInvalido") }, 400)
 
-  if (!(await chavesConfiguradas()).apify) return c.json({ erro: t("pesquisa.chaves.faltaApify") }, 409)
-
-  const todas = await db.select({ id: paginasGoogle.id, tipo: paginasGoogle.tipo, statusLeitura: paginasGoogle.statusLeitura, temTexto }).from(paginasGoogle).where(eq(paginasGoogle.buscaId, id)).orderBy(paginasGoogle.posicao)
-  const candidatas = paginasAVarrer(todas, corpo.data.paginaIds)
-  if (candidatas.length === 0) return c.json({ erro: t("pesquisa.google.nadaParaVarrer") }, 400)
-
-  const custo = estimarVarredura(candidatas.length)
-  const passou = await conferirLimite(custo.totalUsd)
-  if (passou) {
-    return c.json({ erro: t("pesquisa.google.limiteDoDiaVarredura", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: custo.totalUsd.toFixed(2) }) }, 409)
-  }
-
-  // Reivindica as páginas no próprio UPDATE: dois cliques seguidos não varrem (nem cobram) a mesma página duas vezes, e página que
-  // já tem texto guardado nunca é aberta de novo.
-  const reivindicadas = await db
-    .update(paginasGoogle)
-    .set({ statusLeitura: "varrendo", erro: null })
-    .where(and(inArray(paginasGoogle.id, candidatas), inArray(paginasGoogle.statusLeitura, [...STATUS_QUE_SE_VARREM]), isNull(paginasGoogle.texto)))
-    .returning({ id: paginasGoogle.id })
-  if (reivindicadas.length === 0) return c.json({ erro: t("pesquisa.google.nadaParaVarrer") }, 400)
-
-  // O Apify para sozinho neste valor, mesmo que a coleta tente gastar mais.
-  const tetoUsd = Math.max(0.1, Math.round(estimarVarredura(reivindicadas.length).coletaUsd * 2 * 1000) / 1000)
-  await enfileirar("varrer_paginas_google", { buscaId: id, paginaIds: reivindicadas.map((p) => p.id), tetoUsd })
-  return c.json({ paginas: reivindicadas.length, tetoUsd }, 202)
+  const r = await iniciarVarredura(id, corpo.data.paginaIds)
+  if (!r.ok) return c.json({ erro: r.erro }, r.status)
+  return c.json({ paginas: r.paginas, tetoUsd: r.tetoUsd }, 202)
 })
 
 /** A releitura parte do texto guardado: só vale página lida que ainda o tem. Só o indicador de texto sai, nunca o texto. */

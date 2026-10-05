@@ -9,7 +9,7 @@ import { gerarSintese } from "../../../providers/openrouter"
 import { ErroTemporario, type Tarefa } from "../../../queue"
 import { chavesConfiguradas, type FalhaDeAcao } from "../../pesquisa/acoes-comum"
 import { criarBuscaGoogle, iniciarLeitura, iniciarVarredura } from "../../pesquisa/acoes-google"
-import { ehHostDeCheckout } from "../../pesquisa/google"
+import { ehHostDeCheckout, PAGINAS_POR_LEITURA_MAX } from "../../pesquisa/google"
 import { criarPedidoDeAnuncios } from "../../pesquisa/acoes-pedidos"
 import { conferirOrcamento, registrarCusto } from "../../pesquisa/jobs/google-comum"
 import { buscasGoogle, paginasGoogle, pedidos } from "../../pesquisa/schema"
@@ -22,7 +22,7 @@ import {
   custoDaVarredura,
   custoDosAnuncios,
   gastoDoFunil,
-  RESULTADOS_DA_BUSCA,
+  resultadosDaBusca,
   tetoDoFunil,
 } from "../estimativa"
 import { carregarDadosDoFunil } from "../mapa"
@@ -177,7 +177,8 @@ async function avancarPara(funil: Funil, de: EstadoDoFunil): Promise<Resultado> 
  */
 async function iniciarBusca(funil: Funil): Promise<Resultado> {
   await conferirTeto(funil)
-  await conferirOrcamento(custoDaBusca())
+  const resultados = resultadosDaBusca(funil.opcoes.concorrentes)
+  await conferirOrcamento(custoDaBusca(resultados))
   const buscaId = randomUUID()
   try {
     const ganhou = await db.transaction(async (tx) => {
@@ -189,7 +190,7 @@ async function iniciarBusca(funil: Funil): Promise<Resultado> {
       if (reservado.length === 0) return false
       // Sem leitura nem síntese, o funil não usa o OpenRouter: a busca não o exige.
       const r = await criarBuscaGoogle(
-        { id: buscaId, termo: funil.termo, pais: funil.pais, resultados: RESULTADOS_DA_BUSCA, comAnuncios: true },
+        { id: buscaId, termo: funil.termo, pais: funil.pais, resultados, comAnuncios: true },
         { tx, exigirOpenrouter: funil.opcoes.lerPaginas || funil.opcoes.sintese },
       )
       if (!r.ok) throw new RecusaDaAcao(r)
@@ -269,6 +270,7 @@ async function paginasDosConcorrentes(funil: Funil) {
     .select({ id: paginasGoogle.id, url: paginasGoogle.url, status: paginasGoogle.statusLeitura, temTexto: sql<boolean>`(${paginasGoogle.texto} is not null)` })
     .from(paginasGoogle)
     .where(and(inArray(paginasGoogle.id, ids), eq(paginasGoogle.buscaId, funil.buscaId)))
+    .orderBy(paginasGoogle.posicao)
   return { buscaId: funil.buscaId, paginas }
 }
 
@@ -312,6 +314,13 @@ async function passoVarrendo(funil: Funil): Promise<Resultado> {
   return avancarPara(funil, "varrendo")
 }
 
+/** Divide a lista em lotes de no máximo `tamanho`, mantendo a ordem. */
+export function emLotes<T>(lista: T[], tamanho: number): T[][] {
+  const lotes: T[][] = []
+  for (let i = 0; i < lista.length; i += tamanho) lotes.push(lista.slice(i, i + tamanho))
+  return lotes
+}
+
 async function passoLendo(funil: Funil): Promise<Resultado> {
   const { buscaId, paginas } = await paginasDosConcorrentes(funil)
   // Só se lê página que a varredura abriu: o texto já está guardado, então a leitura não paga a coleta de novo.
@@ -319,9 +328,14 @@ async function passoLendo(funil: Funil): Promise<Resultado> {
   if (aLer.length > 0) {
     await conferirTeto(funil)
     await conferirOrcamento(custoDaLeitura(aLer.length))
+    // A Pesquisa lê no máximo 15 páginas por chamada: com mais concorrentes, a leitura vai em lotes (15 e depois o resto), todos na MESMA
+    // etapa. Cada lote é reivindicado no próprio UPDATE das páginas dele, então nenhuma página é lida duas vezes, mesmo que duas
+    // tarefas calculem os lotes ao mesmo tempo ou que uma queda interrompa entre um lote e outro (o que sobrou volta na próxima olhada).
     // Sem a síntese da busca: o funil faz a própria, e a estimativa dele não mostrou a da Pesquisa.
-    const r = await iniciarLeitura(buscaId, aLer, { semSintese: true })
-    if (!r.ok && r.codigo !== "nenhuma_escolhida") recusar(r)
+    for (const lote of emLotes(aLer, PAGINAS_POR_LEITURA_MAX)) {
+      const r = await iniciarLeitura(buscaId, lote, { semSintese: true })
+      if (!r.ok && r.codigo !== "nenhuma_escolhida") recusar(r)
+    }
     return esperar(t("funil.aguardando.leitura"))
   }
   const naFila = paginas.filter((p) => p.status === "na_fila")
@@ -398,7 +412,7 @@ async function passoSintese(funil: Funil): Promise<Resultado> {
   }
   if (!(await chavesConfiguradas()).openrouter) throw new FalhaDoFunil(t("pesquisa.google.faltaOpenrouter"))
   await conferirTeto(funil)
-  await conferirOrcamento(custoDaSintese())
+  await conferirOrcamento(custoDaSintese(comDados.length))
 
   // A reivindicação: só quem muda `nenhuma` para `gerando` paga a chamada. Duas tarefas ao mesmo tempo, ou uma repetição, param aqui.
   const reivindicada = await db
@@ -413,7 +427,7 @@ async function passoSintese(funil: Funil): Promise<Resultado> {
   let motivo = t("funil.sinteseFalhou")
   for (let tentativa = 1; tentativa <= TENTATIVAS_DA_SINTESE; tentativa++) {
     try {
-      await conferirOrcamento(custoDaSintese())
+      await conferirOrcamento(custoDaSintese(comDados.length))
       const r = await gerarSintese(prompt)
       // O custo já foi gasto, então entra a cada tentativa paga, mesmo quando a resposta vem torta.
       await registrarCusto({ provedor: "openrouter", modelo: r.modelo, operacao: "sintese_funil", usd: r.usd, tokensEntrada: r.tokensEntrada, tokensSaida: r.tokensSaida })

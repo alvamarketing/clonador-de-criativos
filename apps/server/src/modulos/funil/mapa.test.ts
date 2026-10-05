@@ -108,7 +108,7 @@ describe("etapas do andamento, com o que cada uma já fez", () => {
     }
     const etapas = montarEtapas(dados, { id: "f", buscaId: "b", estado: "anuncios", etapa: "anuncios", sinteseStatus: "nenhuma", opcoes: TUDO })
     expect(etapas.map((e) => [e.id, e.estado])).toEqual([["buscando", "pronta"], ["varrendo", "pronta"], ["lendo", "pronta"], ["anuncios", "andando"], ["sintetizando", "pendente"]])
-    expect(etapas[0]!.detalhe).toBe("3 concorrentes escolhidos.")
+    expect(etapas[0]!.detalhe).toBe("3 concorrentes escolhidos (até 5).")
     expect(etapas[1]!.detalhe).toBe("2 de 3 páginas abertas. (1 não abriram.)")
     expect(etapas[2]!.detalhe).toBe("1 de 2 páginas lidas.")
     expect(etapas[3]!.detalhe).toBe("1 de 3 concorrentes com anúncios na Meta.")

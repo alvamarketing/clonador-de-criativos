@@ -72,6 +72,16 @@ const PAGINAS: Record<string, Record<string, unknown>> = {
 PAGINAS["https://lp.cursohof.com.br/"] = { url: "https://lp.cursohof.com.br/", markdown: `# Curso de HOF\n${FILLER}\nWhatsApp https://wa.me/5511999998888` }
 PAGINAS["https://joao.lowify.com.br/"] = { url: "https://joao.lowify.com.br/", markdown: `# Joao HOF\n${FILLER}\nInstagram https://www.instagram.com/joaohof/` }
 
+/** O negócio gerado para os testes de 20 concorrentes: `concorrente01.com.br` e seguintes. */
+const ehGerado = (host: string) => host.startsWith("concorrente")
+/** A página de um negócio gerado: texto e um WhatsApp próprio, para cada um ter o que mapear. */
+const paginaGerada = (url: string): Record<string, unknown> | null => {
+  const host = new URL(url).hostname
+  return ehGerado(host) ? { url, markdown: `# ${host}\n${FILLER}\nWhatsApp https://wa.me/55119${host.replace(/\D/g, "").padStart(8, "0")}` } : null
+}
+/** Dois anúncios por negócio gerado, levando à página de oferta dele. */
+const anunciosGerados = (site: string): unknown[] => (ehGerado(site) ? [anuncio(`73${site.replace(/\D/g, "").padStart(11, "0")}1`, "301", `https://${site}/oferta`, "IMAGE"), anuncio(`73${site.replace(/\D/g, "").padStart(11, "0")}2`, "301", `https://${site}/oferta`, "VIDEO")] : [])
+
 const segundos = (iso: string) => Math.floor(new Date(iso).getTime() / 1000)
 const anuncio = (id: string, pagina: string, destino: string, formato: "IMAGE" | "VIDEO" | "CAROUSEL" = "IMAGE", inicio = "2026-09-01T10:00:00Z") => ({
   adArchiveID: id,
@@ -283,14 +293,14 @@ describe.skipIf(!bancoLigado)("Funil: a máquina de estados, de ponta a ponta", 
     })
     mocks.iniciarLeituraDePaginas.mockReset().mockImplementation(async ({ urls }: { urls: string[] }) => {
       const id = `run-paginas-${++mocks.sequencia}`
-      mocks.conjuntos[`ds-${id}`] = urls.map((u) => PAGINAS[u] ?? { url: u, markdown: "Acesso negado" })
+      mocks.conjuntos[`ds-${id}`] = urls.map((u) => PAGINAS[u] ?? paginaGerada(u) ?? { url: u, markdown: "Acesso negado" })
       mocks.usos[id] = 0.0066 * urls.length
       return { id, status: "RUNNING", defaultDatasetId: `ds-${id}` }
     })
     mocks.iniciarColetaAnuncios.mockReset().mockImplementation(async ({ urls }: { urls: string[] }) => {
       const site = new URL(urls[0]!).searchParams.get("q")!
       const id = `run-anuncios-${site}-${++mocks.sequencia}`
-      mocks.conjuntos[`ds-${id}`] = ANUNCIOS[site] ?? []
+      mocks.conjuntos[`ds-${id}`] = ANUNCIOS[site] ?? anunciosGerados(site)
       mocks.usos[id] = 0.0174
       return { id, status: "RUNNING", defaultDatasetId: `ds-${id}` }
     })
@@ -300,7 +310,7 @@ describe.skipIf(!bancoLigado)("Funil: a máquina de estados, de ponta a ponta", 
     })
     mocks.baixarItens.mockReset().mockImplementation(async (dataset: string) => mocks.conjuntos[dataset] ?? [])
     mocks.chamarJev.mockReset().mockImplementation(async (estado: Record<string, unknown>, perguntas: Record<string, { type: string }>) => {
-      if ("tipo" in perguntas) return { answers: { tipo: { type: "choice", choice: TIPO_POR_DOMINIO[String(estado.dominio)] ?? "institucional", confidence: 0.9 } }, usage: { input_tokens: 120 }, model: "jev-teste" }
+      if ("tipo" in perguntas) return { answers: { tipo: { type: "choice", choice: TIPO_POR_DOMINIO[String(estado.dominio)] ?? (ehGerado(String(estado.dominio)) ? "venda_direta" : "institucional"), confidence: 0.9 } }, usage: { input_tokens: 120 }, model: "jev-teste" }
       const answers = Object.fromEntries(Object.entries(perguntas).map(([k, p]) => [k, p.type === "noul" ? { type: "noul", noul: false, confidence: 0.9 } : { type: "choice", choice: k === "chamada" ? "comprar" : "pagina_longa", confidence: 0.9 }]))
       return { answers, usage: { input_tokens: 4000 }, model: "jev-teste" }
     })
@@ -1490,6 +1500,174 @@ describe.skipIf(!bancoLigado)("Funil: a máquina de estados, de ponta a ponta", 
     await pesquisa()
     // a coleta que já tinha execução retoma a mesma (não inicia outra), e as outras duas nunca chegaram ao Apify
     expect(chamadas().anuncios).toBe(0)
+  })
+
+  // ---- 20 concorrentes: busca maior, leitura em lotes ---------------------------------------------------------------------------
+
+  const GERADOS = Array.from({ length: 24 }, (_, i) => `concorrente${String(i + 1).padStart(2, "0")}.com.br`)
+  /** A busca de 50 resultados: 24 negócios (com ruído no meio: rede social, marketplace e um checkout). */
+  const buscaDeVinte = () =>
+    usarBusca([
+      ["https://www.instagram.com/concorrentes/", "Instagram"],
+      ...GERADOS.slice(0, 10).map((d): [string, string] => [`https://${d}/`, `Curso ${d}`]),
+      ["https://hotmart.com/pt-br/marketplace", "Marketplace"],
+      ["https://pay.hotmart.com/produto-z", "Checkout"],
+      ...GERADOS.slice(10).map((d): [string, string] => [`https://${d}/`, `Curso ${d}`]),
+    ])
+  const VINTE = { concorrentes: 20, anunciosPorConcorrente: 10 }
+
+  /** Três cópias da tarefa do funil rodam juntas, como operários que pegaram a mesma tarefa. */
+  const emTrioDeVinte = async (id: string) => {
+    const [tarefa] = (await tarefasDe("funil_avancar")).filter((t) => (t.carga as { funilId: string }).funilId === id)
+    const { rodarNoProjeto } = await import("../../projeto-atual")
+    const resultados = await Promise.allSettled([1, 2, 3].map(() => rodarNoProjeto(tarefa!.espacoId, () => handlers().funil_avancar!(tarefa!))))
+    for (const r of resultados) if (r.status === "rejected") expect(r.reason).toBeInstanceOf(ErroTemporario)
+  }
+  const tamanhosDosLotes = async () => (await tarefasDe("ler_paginas_google")).map((t) => (t.carga as { paginaIds: string[] }).paginaIds.length).sort((a, b) => a - b)
+
+  it("20 concorrentes: a busca pede 50 resultados, e o funil passa por todas as etapas sem repetir passo pago; a estimativa bate com as chamadas contadas", async () => {
+    buscaDeVinte()
+    const id = await novoFunil(VINTE)
+    expect(await ateOFim(id)).toBe("pronto")
+
+    // a busca é de 50 resultados (5 páginas), e escolhe os 20 primeiros negócios, sem rede social, marketplace nem checkout
+    expect(mocks.iniciarBuscaGoogle.mock.calls[0]![0]).toMatchObject({ paginas: 5, comAnuncios: true })
+    const [busca] = await db.select().from(schema.buscasGoogle)
+    expect(busca).toMatchObject({ resultados: 50, comAnuncios: true, status: "buscado" })
+    const concorrentes = await concorrentesDe(id)
+    expect(concorrentes.map((c) => c.dominio)).toEqual(GERADOS.slice(0, 20))
+
+    // um passo pago de cada, e nada além: uma varredura de 20 páginas, 2 lotes de leitura, 20 pedidos de anúncios, 1 síntese
+    expect(chamadas()).toEqual({ busca: 1, paginas: 1, anuncios: 20, descricoes: 20, sintese: 1 })
+    const urlsVarridas = mocks.iniciarLeituraDePaginas.mock.calls.flatMap((c) => c[0].urls as string[])
+    expect(urlsVarridas).toHaveLength(20)
+    expect(new Set(urlsVarridas).size).toBe(20)
+    expect(await tarefasDe("varrer_paginas_google")).toHaveLength(1)
+    expect(await tamanhosDosLotes()).toEqual([5, 15])
+    expect(await tarefasDe("coletar_anuncios")).toHaveLength(20)
+    expect(await db.select().from(schema.pedidos)).toHaveLength(20)
+    for (const tipo of ["sintetizar_google", "baixar_midia", "ler_publicacao"]) expect(await tarefasDe(tipo), tipo).toHaveLength(0)
+    // cada página foi descrita uma vez só
+    expect(await db.select().from(schema.custos).where(eq(schema.custos.operacao, "ler_pagina_google"))).toHaveLength(20)
+    expect(await db.select().from(schema.custos).where(eq(schema.custos.operacao, "sintese_funil"))).toHaveLength(1)
+
+    // a estimativa é a das chamadas: busca de 50, varredura de 20 páginas, leitura de 20, 20 pedidos de 10 anúncios e a síntese de 20 funis
+    const { custoDaBusca, custoDaLeitura, custoDaSintese, custoDaVarredura, custoDosAnuncios } = await import("./estimativa")
+    const pedidoPorUrl = (mocks.iniciarColetaAnuncios.mock.calls[0]![0] as { limitePorUrl: number }).limitePorUrl / 2
+    const doQueSeContou = custoDaBusca((mocks.iniciarBuscaGoogle.mock.calls[0]![0] as { paginas: number }).paginas * 10) + custoDaVarredura(urlsVarridas.length) + custoDaLeitura(chamadas().descricoes) + custoDosAnuncios(chamadas().anuncios, pedidoPorUrl) + custoDaSintese(20)
+    const funil = await funilDe(id)
+    expect(Number(funil.estimativaUsd)).toBeCloseTo(doQueSeContou, 3)
+    expect(Number(funil.estimativaUsd)).toBeCloseTo(2.7425, 3)
+    // o gasto de verdade (o Apify e o modelo de mentira) fica abaixo da estimativa
+    expect((await detalhe(id)).funil.gastoUsd).toBeLessThan(Number(funil.estimativaUsd))
+
+    const d = await detalhe(id)
+    expect(d.concorrentes).toHaveLength(20)
+    expect(d.etapas.every((e) => e.estado === "pronta")).toBe(true)
+    expect(d.etapas[0]!.detalhe).toBe("20 concorrentes escolhidos (até 20).")
+    expect(d.etapas[2]!.detalhe).toBe("20 de 20 páginas lidas.")
+    expect(d.sintese!.concorrentes).toHaveLength(20)
+    // a síntese leu os 20 funis, em resumo compacto
+    expect((mocks.gerarSintese.mock.calls[0]![0] as string).match(/^\[\d+\] concorrente/gm)).toHaveLength(20)
+  })
+
+  it("com menos negócios que N, o funil segue com os que existem, e as etapas dizem quantos (até N)", async () => {
+    usarBusca([
+      ["https://www.instagram.com/concorrentes/", "Instagram"],
+      ...GERADOS.slice(0, 6).map((d): [string, string] => [`https://${d}/`, `Curso ${d}`]),
+      ["https://hotmart.com/pt-br/marketplace", "Marketplace"],
+    ])
+    const id = await novoFunil(VINTE)
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(await concorrentesDe(id)).toHaveLength(6)
+    const d = await detalhe(id)
+    expect(d.etapas[0]!.detalhe).toBe("6 concorrentes escolhidos (até 20).")
+    expect(d.etapas[2]!.detalhe).toBe("6 de 6 páginas lidas.")
+    expect(d.sintese!.concorrentes).toHaveLength(6)
+    // um lote só: 6 páginas
+    expect(await tamanhosDosLotes()).toEqual([6])
+    expect(chamadas()).toMatchObject({ busca: 1, paginas: 1, anuncios: 6, descricoes: 6, sintese: 1 })
+  })
+
+  it("a leitura de 20 páginas vai em lotes de 15 e 5, na mesma etapa `lendo`: o funil só sai dela quando os dois terminam", async () => {
+    buscaDeVinte()
+    const id = await novoFunil(VINTE)
+    await preparar(id, "varrida")
+    await umPasso(id)
+    expect(await funilDe(id)).toMatchObject({ estado: "lendo" })
+    expect(await tamanhosDosLotes()).toEqual([5, 15])
+    // só o primeiro lote termina: o funil continua em `lendo`, esperando o outro
+    const lotes = await tarefasDe("ler_paginas_google")
+    const grande = lotes.find((t) => (t.carga as { paginaIds: string[] }).paginaIds.length === 15)!
+    await passada((t) => t.id === grande.id)
+    await passada((t) => t.tipo === "descrever_pagina_google")
+    expect(await umPasso(id)).toBeInstanceOf(ErroTemporario)
+    expect(await funilDe(id)).toMatchObject({ estado: "lendo" })
+    expect(await tarefasDe("coletar_anuncios")).toHaveLength(0)
+    // o resto termina: aí sim passa para os anúncios
+    await pesquisa()
+    await umPasso(id)
+    expect(await funilDe(id)).toMatchObject({ estado: "anuncios" })
+    expect(chamadas().descricoes).toBe(20)
+  })
+
+  it("a leitura em lotes não paga duas vezes: três tarefas ao mesmo tempo reivindicam cada lote uma vez só", async () => {
+    buscaDeVinte()
+    const id = await novoFunil(VINTE)
+    await preparar(id, "varrida")
+    await emTrioDeVinte(id)
+    expect(await tamanhosDosLotes()).toEqual([5, 15])
+    expect(await db.select({ s: schema.paginasGoogle.statusLeitura }).from(schema.paginasGoogle).where(eq(schema.paginasGoogle.escolhida, true))).toHaveLength(20)
+    expect((await db.select({ s: schema.paginasGoogle.statusLeitura }).from(schema.paginasGoogle).where(eq(schema.paginasGoogle.escolhida, true))).every((p) => p.s === "na_fila")).toBe(true)
+    await pesquisa()
+    expect(chamadas().descricoes).toBe(20)
+    expect(await tarefasDe("descrever_pagina_google")).toHaveLength(20)
+  })
+
+  it("uma queda entre o primeiro lote e o segundo: o que sobrou é lido na próxima olhada, e nenhuma página é lida duas vezes", async () => {
+    buscaDeVinte()
+    const id = await novoFunil(VINTE)
+    await preparar(id, "varrida")
+    // o primeiro lote foi reivindicado e o servidor caiu antes do segundo
+    const { iniciarLeitura } = await import("../pesquisa/acoes-google")
+    const paginas = await db.select().from(schema.paginasGoogle).where(eq(schema.paginasGoogle.escolhida, true)).orderBy(asc(schema.paginasGoogle.posicao))
+    expect((await noProjeto(() => iniciarLeitura(paginas[0]!.buscaId, paginas.slice(0, 15).map((p) => p.id), { semSintese: true }))).ok).toBe(true)
+    await umPasso(id)
+    expect(await tamanhosDosLotes()).toEqual([5, 15])
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(chamadas().descricoes).toBe(20)
+    expect(await tarefasDe("ler_paginas_google")).toHaveLength(2)
+  })
+
+  it("lotes parados: o Continuar revive cada tarefa parada pelas páginas dela, sem criar leitura nova", async () => {
+    buscaDeVinte()
+    const id = await novoFunil(VINTE)
+    await preparar(id, "varrida")
+    await umPasso(id)
+    const lotes = await tarefasDe("ler_paginas_google")
+    const grande = lotes.find((t) => (t.carga as { paginaIds: string[] }).paginaIds.length === 15)!
+    const pequeno = lotes.find((t) => t.id !== grande.id)!
+    // o primeiro lote termina; o segundo esgota as tentativas
+    await passada((t) => t.id === grande.id)
+    await db.update(schema.tarefas).set({ status: "falhou", erro: "Apify indisponível (503)" }).where(eq(schema.tarefas.id, pequeno.id))
+    await passada((t) => t.tipo === "descrever_pagina_google")
+    expect(await umPasso(id)).toBeNull()
+    expect(await funilDe(id)).toMatchObject({ estado: "falhou", etapa: "lendo" })
+    expect((await pedir(`/funis/${id}/continuar`, { method: "POST" })).status).toBe(202)
+    expect((await tarefasDe("ler_paginas_google")).map((t) => [t.id, t.status]).sort()).toEqual([[grande.id, "concluida"], [pequeno.id, "pendente"]].sort())
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(await tarefasDe("ler_paginas_google")).toHaveLength(2)
+    expect(chamadas().descricoes).toBe(20)
+  })
+
+  it("cancelar com os dois lotes de leitura na fila tira os dois, e as 20 páginas voltam varridas", async () => {
+    buscaDeVinte()
+    const id = await novoFunil(VINTE)
+    await preparar(id, "varrida")
+    await umPasso(id)
+    expect((await pedir(`/funis/${id}/cancelar`, { method: "POST" })).status).toBe(200)
+    expect((await tarefasDe("ler_paginas_google")).map((t) => [t.status, t.erro])).toEqual([["falhou", "Cancelado pelo funil"], ["falhou", "Cancelado pelo funil"]])
+    expect((await db.select({ s: schema.paginasGoogle.statusLeitura }).from(schema.paginasGoogle).where(eq(schema.paginasGoogle.escolhida, true))).every((p) => p.s === "varrida")).toBe(true)
   })
 
   // ---- as regras de segurança ----------------------------------------------------------------------------------------------

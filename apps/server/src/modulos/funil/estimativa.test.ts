@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { carregarModulos } from "../../modulos"
-import { ANUNCIOS_POR_CONCORRENTE_PADRAO, custoDaBusca, custoDaLeitura, custoDaSintese, custoDaVarredura, custoDosAnuncios, estimarFunil, PISO_DA_VARREDURA_USD, tetoDoFunil } from "./estimativa"
+import { ANUNCIOS_POR_CONCORRENTE_PADRAO, CONCORRENTES_MAX, custoDaBusca, custoDaLeitura, custoDaSintese, custoDaVarredura, custoDosAnuncios, estimarFunil, PISO_DA_VARREDURA_USD, resultadosDaBusca, tetoDoFunil } from "./estimativa"
 import type { OpcoesDoFunil } from "./schema"
 
 const TUDO: OpcoesDoFunil = { concorrentes: 5, anuncios: true, anunciosPorConcorrente: ANUNCIOS_POR_CONCORRENTE_PADRAO, lerPaginas: true, sintese: true }
@@ -30,6 +30,49 @@ describe("estimativa do funil", () => {
     const { etapas, totalUsd } = estimarFunil(TUDO)
     expect(etapas.map((e) => e.id)).toEqual(["buscando", "varrendo", "lendo", "anuncios", "sintetizando"])
     expect(totalUsd).toBeCloseTo(etapas.reduce((s, e) => s + e.usd, 0), 4)
+  })
+
+  it("o máximo é 20 concorrentes, e a busca pede resultados de sobra: 30 até 8 concorrentes e 50 (o máximo da Pesquisa) acima disso", () => {
+    expect(CONCORRENTES_MAX).toBe(20)
+    for (const n of [1, 3, 5, 8]) expect(resultadosDaBusca(n), `${n} concorrentes`).toBe(30)
+    for (const n of [9, 12, 20]) expect(resultadosDaBusca(n), `${n} concorrentes`).toBe(50)
+  })
+
+  it("a busca de 50 resultados custa as 5 páginas de resultado e de anúncios pagos mais a classificação proporcional do Jev", () => {
+    // 5 páginas de resultado (US$ 0,001 + 5 x 0,0045), 5 de anúncios pagos (5 x 0,0065) e 50 classificações (50 x 0,00015)
+    expect(custoDaBusca(50)).toBeCloseTo(0.001 + 5 * 0.0045 + 5 * 0.0065 + 50 * 0.00015, 4)
+    expect(custoDaBusca(50)).toBeCloseTo(0.0635, 4)
+    expect(custoDaBusca(30)).toBeCloseTo(0.0385, 4)
+    expect(custoDaBusca()).toBe(custoDaBusca(30))
+  })
+
+  it("a síntese custa US$ 0,06 até 8 funis e cresce US$ 0,003 por funil a mais: 20 funis ficam em US$ 0,096", () => {
+    expect(custoDaSintese()).toBeCloseTo(0.06, 4)
+    for (const n of [2, 5, 8]) expect(custoDaSintese(n), `${n} funis`).toBeCloseTo(0.06, 4)
+    expect(custoDaSintese(9)).toBeCloseTo(0.063, 4)
+    expect(custoDaSintese(12)).toBeCloseTo(0.072, 4)
+    expect(custoDaSintese(20)).toBeCloseTo(0.096, 4)
+  })
+
+  it("20 concorrentes com 10 anúncios cada: busca de 50, varredura de 20 páginas, leitura de 20, anúncios de 20 e a síntese de 20 funis", () => {
+    const { etapas, totalUsd } = estimarFunil({ ...TUDO, concorrentes: 20 })
+    expect(etapas.map((e) => [e.id, e.usd])).toEqual([
+      ["buscando", 0.0635],
+      // 20 páginas a US$ 0,008 passam do piso de US$ 0,05
+      ["varrendo", 0.16],
+      ["lendo", 0.103],
+      ["anuncios", 2.32],
+      ["sintetizando", 0.096],
+    ])
+    expect(totalUsd).toBeCloseTo(2.7425, 4)
+    // a escolha é "até N": a tela mostra o máximo que o funil pode custar, e as etapas dizem "até"
+    expect(etapas[0]!.detalhe).toBe("Busca de 50 resultados, com os anúncios pagos do Google, para até 20 concorrentes")
+    expect(etapas[1]!.detalhe).toBe("até 20 páginas: texto, links e print")
+    expect(etapas[2]!.detalhe).toBe("até 20 páginas, com o print")
+    expect(etapas[3]!.detalhe).toBe("até 20 concorrentes, até 10 anúncios cada, sem a leitura de cada anúncio")
+    expect(etapas[4]!.detalhe).toBe("Uma chamada ao modelo forte, para comparar até 20 funis")
+    // o teto do funil de 20 é 1,5 vez a estimativa
+    expect(tetoDoFunil(totalUsd)).toBeCloseTo(totalUsd * 1.5, 4)
   })
 
   it("a varredura tem um piso: o Apify cobra o navegador por execução, quase sem depender do número de páginas", () => {

@@ -55,37 +55,56 @@ export async function motivoDaTarefaParada(tipo: TipoDeEspera, campo: CampoDaCar
   return falhada ? (falhada.erro ?? "") : null
 }
 
-export interface TarefaParada {
+export interface TarefaDaFila {
   id: string
   /** O valor da carga a que ela se refere (o id da busca, da página ou do pedido). */
   valor: string
   carga: Record<string, unknown>
+  criadoEm: Date
+  /** Na fila, ou rodando há menos de 15 minutos. */
+  viva: boolean
+  /** Falhou, ou ficou `rodando` há mais de 15 minutos (um zumbi). */
+  parada: boolean
   /** A execução do Apify desta tarefa, quando ela já chegou a iniciar uma (e a pagar). */
   runId: string | null
 }
 
-/**
- * As tarefas paradas de um tipo, uma por valor: as que `falhou` ou ficaram `rodando` há mais de 15 minutos, quando NENHUMA outra do
- * mesmo valor anda (na fila, ou rodando há menos de 15 minutos). Dessas, a mais recente de cada valor.
- */
-export async function tarefasParadas(tipo: TipoDeEspera, campo: CampoDaCarga, valores: string[], ex: Leitor = db): Promise<TarefaParada[]> {
+/** Cada tarefa de um tipo (na fila, rodando ou falhada) para estes valores, já dita viva ou parada. */
+export async function tarefasDoTipo(tipo: TipoDeEspera, campo: CampoDaCarga, valores: string[], ex: Leitor = db): Promise<TarefaDaFila[]> {
   if (valores.length === 0) return []
   const linhas = await ex
     .select({ id: tarefas.id, status: tarefas.status, carga: tarefas.carga, valor: daCarga(campo), criadoEm: tarefas.criadoEm, atualizadoEm: tarefas.atualizadoEm })
     .from(tarefas)
     .where(tarefasDe(tipo, campo, valores, ["pendente", "rodando", "falhou"]))
   const limite = Date.now() - ZUMBI_APOS_MIN * 60_000
-  const porValor = new Map<string, typeof linhas>()
-  for (const l of linhas) porValor.set(l.valor, [...(porValor.get(l.valor) ?? []), l])
+  return linhas.map((l) => {
+    const zumbi = l.status === "rodando" && l.atualizadoEm.getTime() <= limite
+    return {
+      id: l.id,
+      valor: l.valor,
+      carga: l.carga,
+      criadoEm: l.criadoEm,
+      viva: l.status === "pendente" || (l.status === "rodando" && !zumbi),
+      parada: l.status === "falhou" || zumbi,
+      runId: typeof l.carga.runId === "string" && l.carga.runId ? l.carga.runId : null,
+    }
+  })
+}
+
+export type TarefaParada = TarefaDaFila
+
+/**
+ * As tarefas paradas de um tipo, uma por valor: as que `falhou` ou ficaram `rodando` há mais de 15 minutos, quando NENHUMA outra do
+ * mesmo valor anda (na fila, ou rodando há menos de 15 minutos). Dessas, a mais recente de cada valor.
+ */
+export async function tarefasParadas(tipo: TipoDeEspera, campo: CampoDaCarga, valores: string[], ex: Leitor = db): Promise<TarefaParada[]> {
+  const porValor = new Map<string, TarefaDaFila[]>()
+  for (const l of await tarefasDoTipo(tipo, campo, valores, ex)) porValor.set(l.valor, [...(porValor.get(l.valor) ?? []), l])
   const saida: TarefaParada[] = []
-  for (const [valor, grupo] of porValor) {
-    const zumbi = (l: (typeof linhas)[number]) => l.status === "rodando" && l.atualizadoEm.getTime() <= limite
-    if (grupo.some((l) => l.status === "pendente" || (l.status === "rodando" && !zumbi(l)))) continue
-    const paradas = grupo.filter((l) => l.status === "falhou" || zumbi(l)).sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())
-    const mais = paradas[0]
-    if (!mais) continue
-    const runId = typeof mais.carga.runId === "string" && mais.carga.runId ? mais.carga.runId : null
-    saida.push({ id: mais.id, valor, carga: mais.carga, runId })
+  for (const grupo of porValor.values()) {
+    if (grupo.some((l) => l.viva)) continue
+    const mais = grupo.filter((l) => l.parada).sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())[0]
+    if (mais) saida.push(mais)
   }
   return saida
 }

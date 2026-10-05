@@ -96,6 +96,17 @@ describe("o pedido que vai ao servidor", () => {
     ).toMatchObject({ concorrentes: 5, anunciosPorConcorrente: 10 })
   })
 
+  it("20 concorrentes passa até o servidor, no pedido e na estimativa", () => {
+    expect(corpoDoFunil(rascunho({ concorrentes: 20 }))).toMatchObject({
+      concorrentes: 20,
+    })
+    expect(
+      consultaDaEstimativa(
+        parametrosDaEstimativa(rascunho({ concorrentes: 20 }))
+      )
+    ).toContain("concorrentes=20&")
+  })
+
   it("etapa desligada vai desligada", () => {
     expect(
       corpoDoFunil(

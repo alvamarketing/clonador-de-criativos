@@ -89,6 +89,7 @@ function CapturaDoConcorrente({
         src={url}
         alt={t("pesquisa.google.pagina.captura.alt", { titulo })}
         loading="lazy"
+        decoding="async"
         onError={() => setQuebrada(true)}
         className="h-40 w-full bg-accent/40 object-cover object-top"
       />

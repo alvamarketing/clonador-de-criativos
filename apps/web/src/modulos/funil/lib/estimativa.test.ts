@@ -59,9 +59,10 @@ describe("as escolhas permitidas", () => {
   })
 
   it("número fora das listas volta ao padrão, e o das listas passa", () => {
-    expect(CONCORRENTES.map(concorrentesValidos)).toEqual([3, 5, 8])
-    expect([0, 1, 4, 9, 100, NaN].map(concorrentesValidos)).toEqual([
-      5, 5, 5, 5, 5, 5,
+    expect(CONCORRENTES).toEqual([3, 5, 8, 20])
+    expect(CONCORRENTES.map(concorrentesValidos)).toEqual([3, 5, 8, 20])
+    expect([0, 1, 4, 9, 19, 21, 100, NaN].map(concorrentesValidos)).toEqual([
+      5, 5, 5, 5, 5, 5, 5, 5,
     ])
     expect(ANUNCIOS_POR_CONCORRENTE.map(anunciosPorConcorrenteValidos)).toEqual(
       [5, 10, 15, 30]

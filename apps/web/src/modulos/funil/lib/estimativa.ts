@@ -9,8 +9,8 @@ import type {
  * O servidor confere tudo de novo, mas a tela já avisa.
  */
 
-/** Quantos concorrentes o funil mapeia. */
-export const CONCORRENTES = [3, 5, 8] as const
+/** Até quantos concorrentes o funil mapeia (a busca pode achar menos: o funil segue com os que achar). */
+export const CONCORRENTES = [3, 5, 8, 20] as const
 /** Quantos anúncios da Meta se coletam por concorrente. */
 export const ANUNCIOS_POR_CONCORRENTE = [5, 10, 15, 30] as const
 
@@ -52,8 +52,12 @@ export function etapasComCusto(
 /** As linhas do detalhe de custo (o cifrão): uma por etapa que custa. */
 export function linhasDoCusto(
   e: Pick<EstimativaDoFunil, "etapas">
-): { rotulo: string; usd: number }[] {
-  return etapasComCusto(e.etapas).map((x) => ({ rotulo: x.rotulo, usd: x.usd }))
+): { rotulo: string; usd: number; detalhe?: string }[] {
+  return etapasComCusto(e.etapas).map((x) => ({
+    rotulo: x.rotulo,
+    usd: x.usd,
+    ...(x.detalhe ? { detalhe: x.detalhe } : {}),
+  }))
 }
 
 export interface SituacaoDoFunil {

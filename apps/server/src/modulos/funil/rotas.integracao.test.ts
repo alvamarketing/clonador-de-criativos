@@ -71,6 +71,22 @@ describe.skipIf(!bancoLigado)("Funil: rotas", () => {
       expect(await db.select().from(schema.pedidos)).toHaveLength(0)
     })
 
+    it("aceita de 1 a 20 concorrentes (as opções da tela são 3, 5, 8 e 20), com a busca e a estimativa do tamanho certo", async () => {
+      expect((await pedir("/funis", { method: "POST", body: JSON.stringify({ termo: "curso de hof online", concorrentes: 0 }) })).status).toBe(400)
+      for (const concorrentes of [3, 5, 8, 20]) {
+        await limparTabelas(TABELAS)
+        await ajustes.definirOrcamentoUsdDia(1000)
+        const r = await criar({ concorrentes })
+        expect(r.status, `${concorrentes} concorrentes`).toBe(202)
+        const [funil] = await db.select().from(schema.funis)
+        expect((funil!.opcoes as { concorrentes: number }).concorrentes).toBe(concorrentes)
+        // a estimativa guardada é a de quem escolheu: 20 concorrentes custam bem mais que 3
+        expect(Number(funil!.estimativaUsd)).toBeCloseTo({ 3: 0.51, 5: 0.75, 8: 1.13, 20: 2.74 }[concorrentes]!, 1)
+      }
+      const [vinte] = await db.select().from(schema.funis)
+      expect(Number(vinte!.estimativaUsd)).toBeCloseTo(2.7425, 3)
+    })
+
     it("guarda o que a pessoa escolheu, e o país vale em qualquer caixa", async () => {
       const r = await criar({ termo: "  clínica de estética  ", pais: " US ", concorrentes: 8, anuncios: false, anunciosPorConcorrente: 30, lerPaginas: false, sintese: false })
       expect(r.status).toBe(202)
@@ -83,7 +99,7 @@ describe.skipIf(!bancoLigado)("Funil: rotas", () => {
       ["palavra curta demais", { termo: "a" }],
       ["palavra só de espaços", { termo: "    " }],
       ["zero concorrentes", { concorrentes: 0 }],
-      ["concorrentes demais", { concorrentes: 9 }],
+      ["concorrentes demais", { concorrentes: 21 }],
       ["concorrentes quebrados", { concorrentes: 2.5 }],
       ["poucos anúncios por concorrente", { anunciosPorConcorrente: 4 }],
       ["anúncios demais por concorrente", { anunciosPorConcorrente: 31 }],
@@ -215,6 +231,21 @@ describe.skipIf(!bancoLigado)("Funil: rotas", () => {
       expect(e.avisos).toEqual(["Sem a chave do Jev, as páginas ficam sem tipo e os concorrentes são escolhidos só pela posição no Google."])
     })
 
+    it("com 20 concorrentes: o custo de cada etapa é o da busca de 50 resultados, da varredura, da leitura, dos anúncios e da síntese de 20, e avisa que é o máximo", async () => {
+      const e = await json<Estimativa>(await pedir("/funis/estimativa?concorrentes=20"))
+      expect(e.etapas.map((x) => [x.id, x.usd])).toEqual([["buscando", 0.0635], ["varrendo", 0.16], ["lendo", 0.103], ["anuncios", 2.32], ["sintetizando", 0.096]])
+      expect(e.totalUsd).toBeCloseTo(2.7425, 3)
+      expect(e.etapas[0]!.detalhe).toBe("Busca de 50 resultados, com os anúncios pagos do Google, para até 20 concorrentes")
+      expect(e.avisos).toContain("A busca pode trazer menos de 20 negócios diferentes (resultados repetidos, redes sociais, marketplaces e checkouts não entram): o funil mapeia os que existirem, até 20. O custo mostrado é o máximo.")
+      // até 8 concorrentes a busca de 30 resultados quase sempre basta, e o aviso não aparece
+      const oito = await json<Estimativa>(await pedir("/funis/estimativa?concorrentes=8"))
+      expect(oito.avisos.some((a) => /pode trazer menos de/.test(a))).toBe(false)
+      expect(oito.etapas[0]!.detalhe).toBe("Busca de 30 resultados, com os anúncios pagos do Google, para até 8 concorrentes")
+      // e o limite do dia, que o padrão de US$ 1 não comporta para 20 concorrentes, também avisa
+      await ajustes.definirOrcamentoUsdDia(1)
+      expect((await json<Estimativa>(await pedir("/funis/estimativa?concorrentes=20"))).avisos.some((a) => /limite de gasto do dia \(US\$ 1\.00\)/.test(a))).toBe(true)
+    })
+
     it("avisa, antes do clique, que já há um funil em andamento no projeto (e deixa de avisar quando ele termina)", async () => {
       const id = (await criar()).corpo.id!
       const aviso = "Já há um funil em andamento neste projeto. Cancele ou espere ele terminar."
@@ -251,7 +282,8 @@ describe.skipIf(!bancoLigado)("Funil: rotas", () => {
       // sem leitura nem síntese, o OpenRouter não faz falta
       const so = await json<Estimativa>(await pedir("/funis/estimativa?lerPaginas=false&sintese=false&anuncios=false"))
       expect(so.avisos.some((a) => /OpenRouter/.test(a))).toBe(false)
-      expect((await pedir("/funis/estimativa?concorrentes=9")).status).toBe(400)
+      expect((await pedir("/funis/estimativa?concorrentes=21")).status).toBe(400)
+      expect((await pedir("/funis/estimativa?concorrentes=0")).status).toBe(400)
       expect((await pedir("/funis/estimativa?anunciosPorConcorrente=2")).status).toBe(400)
       expect((await pedir("/funis/estimativa?sintese=talvez")).status).toBe(400)
     })

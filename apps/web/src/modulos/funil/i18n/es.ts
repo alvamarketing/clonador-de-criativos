@@ -54,7 +54,7 @@ export default {
   "funil.novo.paisDica": "Google responde en el idioma de este país.",
   "funil.novo.campoConcorrentes": "Cuántos competidores",
   "funil.novo.dicaConcorrentes":
-    "Un sitio por competidor: primero los que venden, después los mejor ubicados en Google.",
+    "Hasta un sitio por competidor: primero los que venden, después los mejor ubicados en Google. Si la búsqueda encuentra menos negocios, el embudo sigue con los que encuentre.",
   "funil.novo.opcoes": "Qué mapear además de la búsqueda",
   "funil.novo.anuncios": "Anuncios de Meta de cada competidor",
   "funil.novo.anunciosDica":
@@ -78,8 +78,6 @@ export default {
   "funil.novo.andandoTexto":
     "Uno nuevo solo puede empezar cuando ese termine o se cancele.",
 
-  "funil.custo.titulo": "Costo por etapa",
-  "funil.custo.semCusto": "sin costo",
   "funil.custo.explicacao":
     "Apify cobra la búsqueda en Google, el escaneo de las páginas y los anuncios de Meta. La IA cobra la lectura de las páginas y la comparación. Cada etapa respeta el límite de gasto del día.",
   "funil.custo.passaLimite":

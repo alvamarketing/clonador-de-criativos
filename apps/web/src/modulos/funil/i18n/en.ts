@@ -52,7 +52,7 @@ export default {
   "funil.novo.paisDica": "Google answers in the language of this country.",
   "funil.novo.campoConcorrentes": "How many competitors",
   "funil.novo.dicaConcorrentes":
-    "One site per competitor: the ones that sell come first, then the best ranked on Google.",
+    "Up to one site per competitor: the ones that sell come first, then the best ranked on Google. If the search finds fewer businesses, the funnel goes on with the ones it finds.",
   "funil.novo.opcoes": "What to map besides the search",
   "funil.novo.anuncios": "Meta ads from each competitor",
   "funil.novo.anunciosDica":
@@ -76,8 +76,6 @@ export default {
   "funil.novo.andandoTexto":
     "A new one can only start when it finishes or is canceled.",
 
-  "funil.custo.titulo": "Cost per step",
-  "funil.custo.semCusto": "no cost",
   "funil.custo.explicacao":
     "Apify charges for the Google search, the page scan and the Meta ads. The AI charges for reading the pages and for the comparison. Every step respects the daily spending limit.",
   "funil.custo.passaLimite":

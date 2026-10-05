@@ -74,6 +74,17 @@ describe("escolherConcorrentes", () => {
     expect(escolherConcorrentes(BUSCA_DE_HOF, -2)).toEqual([])
   })
 
+  it("escolher é \"até N\": com 20 pedidos e 25 negócios na busca, escolhe 20; com menos negócios que N, segue com os que existem", () => {
+    const negocios = Array.from({ length: 25 }, (_, i) => pagina(i + 1, `negocio${String.fromCharCode(97 + (i % 26))}${i}.com.br`, "venda_direta"))
+    const vinte = escolherConcorrentes(negocios, 20)
+    expect(vinte).toHaveLength(20)
+    expect(new Set(vinte.map((c) => c.dominio)).size).toBe(20)
+    expect(vinte.map((c) => c.posicao)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
+    // só 3 negócios distintos (o resto é repetido, rede social ou marketplace): o funil mapeia os 3
+    const poucos = [pagina(1, "loja-a.com.br", "venda_direta"), pagina(2, "loja-a.com.br", "venda_direta"), pagina(3, "loja-b.com.br", "captura"), pagina(4, "instagram.com", "rede_social"), pagina(5, "loja-c.com.br", "conteudo"), pagina(6, "hotmart.com", "marketplace")]
+    expect(escolherConcorrentes(poucos, 20).map((c) => c.dominio)).toEqual(["loja-a.com.br", "loja-b.com.br", "loja-c.com.br"])
+  })
+
   it("busca sem nenhum candidato devolve lista vazia, e não depende da ordem em que as páginas chegam", () => {
     expect(escolherConcorrentes([pagina(1, "instagram.com", "rede_social"), pagina(2, "hotmart.com", "marketplace")], 5)).toEqual([])
     expect(escolherConcorrentes([], 5)).toEqual([])

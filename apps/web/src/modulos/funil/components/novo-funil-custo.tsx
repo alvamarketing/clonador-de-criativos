@@ -8,13 +8,13 @@ import { Trans } from "@/components/trans"
 import { Skeleton } from "@/components/ui/skeleton"
 import { fmtUsd } from "@/lib/analise"
 import { t } from "@/lib/i18n"
-import { cn } from "@/lib/utils"
 import { linhasDoCusto, situacaoDoFunil } from "../lib/estimativa"
 import type { EstimativaDoFunil, OpcoesDoFunil } from "../lib/types"
 
 /**
- * O custo do funil, sempre à vista antes do clique: uma linha por etapa, o total, o gasto de hoje e os avisos que travam o pedido
- * (chave faltando, limite do dia) ou só informam (os que o servidor manda, o Jev que não está configurado).
+ * O custo do funil, sempre à vista antes do clique, no jeito do app todo: o total pequeno e o cifrão, que abre a janela com uma linha por
+ * etapa e o gasto de hoje. Aqui ficam também os avisos que travam o pedido (chave faltando, limite do dia) ou só informam (os que o
+ * servidor manda, o Jev que não está configurado).
  */
 export function NovoFunilCusto({
   consulta,
@@ -44,43 +44,6 @@ export function NovoFunilCusto({
 
   return (
     <div className="space-y-3">
-      <section aria-labelledby="funil-custo-etapas" className="space-y-2">
-        <h3 id="funil-custo-etapas" className="eyebrow">
-          {t("funil.custo.titulo")}
-        </h3>
-        <ul
-          className={cn(
-            "divide-y rounded-xl border bg-accent/40 transition-opacity",
-            desatualizado && "opacity-60"
-          )}
-          aria-busy={desatualizado}
-        >
-          {e.etapas.map((etapa) => (
-            <li
-              key={etapa.id}
-              className="flex items-start justify-between gap-4 px-3.5 py-2.5 text-sm"
-            >
-              <div className="min-w-0">
-                <p className="font-medium">{etapa.rotulo}</p>
-                {etapa.detalhe && (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {etapa.detalhe}
-                  </p>
-                )}
-              </div>
-              <span
-                className={cn(
-                  "shrink-0 tabular-nums",
-                  etapa.usd > 0 ? "text-foreground" : "text-muted-foreground"
-                )}
-              >
-                {etapa.usd > 0 ? fmtUsd(etapa.usd) : t("funil.custo.semCusto")}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <CustoCompacto
         totalUsd={e.totalUsd}
         linhas={linhasDoCusto(e)}

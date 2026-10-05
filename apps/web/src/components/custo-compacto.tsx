@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils"
 export interface LinhaDeCusto {
   rotulo: string
   usd: number
+  /** O que a linha cobre, em uma frase curta, escrita abaixo do rótulo (por exemplo "8 páginas: texto, links e print"). */
+  detalhe?: string
 }
 
 interface Props {
@@ -61,8 +63,15 @@ export function DetalheDoCusto({
         <div className="space-y-1.5 rounded-lg border bg-accent/40 p-3 text-sm">
           {linhas.map((l) => (
             <div key={l.rotulo} className="flex justify-between gap-3">
-              <span className="text-muted-foreground">{l.rotulo}</span>
-              <span className="tabular-nums">{fmtUsd(l.usd)}</span>
+              <span className="min-w-0 text-muted-foreground">
+                {l.rotulo}
+                {l.detalhe && (
+                  <span className="block text-xs leading-relaxed">
+                    {l.detalhe}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 tabular-nums">{fmtUsd(l.usd)}</span>
             </div>
           ))}
           <div className="flex justify-between gap-3 border-t pt-1.5 font-medium">

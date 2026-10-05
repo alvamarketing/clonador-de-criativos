@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { carregarModulos } from "../../modulos"
-import { interpretarSinteseDoFunil, limparAchadosDoFunil, montarPromptDoFunil, resumoDoConcorrente, temDadosParaComparar } from "./modelo-funil"
+import { FUNIS_COM_RESUMO_COMPLETO, interpretarSinteseDoFunil, limparAchadosDoFunil, montarPromptDoFunil, resumoDoConcorrente, temDadosParaComparar } from "./modelo-funil"
 import type { ConcorrenteDoMapa } from "./mapa"
 
 const SEM_DESTINOS = { checkout: [], whatsapp: [], redes: [] }
@@ -64,6 +64,41 @@ describe("síntese do funil", () => {
     expect(prompt).toContain("[1] site1.com.br")
     expect(prompt).toContain("[2] site2.com.br")
     expect(prompt).not.toMatch(/[—–]/)
+  })
+
+  it("com muitos funis, cada resumo entra compacto: 20 funis cabem em cerca de 26 mil caracteres, e com poucos o resumo é o completo", () => {
+    const longo = "x".repeat(400)
+    const pesado = (indice: number) =>
+      concorrente(indice, {
+        anuncios: { pedidoId: "a", status: "coletado", erro: null, total: 12, ativos: 9, diasDoMaisAntigo: 140, formatos: { video: 7, imagem: 4, carrossel: 1 }, destinoMaisComum: "site.com.br/oferta" },
+        caminho: ["anuncio", "pagina", "checkout", "whatsapp", "formulario", "redes"],
+        pagina: pagina({
+          leitura: {
+            promessa: longo,
+            oferta: longo,
+            preco: longo,
+            secoes: Array.from({ length: 12 }, (_, i) => ({ funcao: "gancho", titulo: `${longo} ${i}` })),
+            chamadas: Array.from({ length: 6 }, (_, i) => ({ texto: `${longo} ${i}`, destino: "compra" })),
+          },
+          precos: Array.from({ length: 8 }, (_, i) => ({ texto: `R$ ${i}9,00`, valorCentavos: 9000, tipo: "preco" as const })),
+        }),
+      })
+    const completo = resumoDoConcorrente(pesado(1))
+    const compacto = resumoDoConcorrente(pesado(1), true)
+    expect(compacto.length).toBeLessThan(completo.length * 0.6)
+    expect(compacto.length).toBeLessThan(1200)
+    // o resumo compacto continua com o essencial: caminho, anúncios, promessa e destinos
+    expect(compacto).toContain("Caminho: anuncio > pagina > checkout > whatsapp > formulario > redes")
+    expect(compacto).toContain("Anúncios na Meta: 12")
+    expect(compacto).toContain("Promessa: ")
+    const prompt20 = montarPromptDoFunil({ termo: "curso de hof online", pais: "br", concorrentes: Array.from({ length: 20 }, (_, i) => pesado(i + 1)) })
+    expect(prompt20.length).toBeLessThan(27_000)
+    // com até 8 funis, o prompt usa o resumo completo
+    expect(FUNIS_COM_RESUMO_COMPLETO).toBe(8)
+    const prompt8 = montarPromptDoFunil({ termo: "curso de hof online", pais: "br", concorrentes: Array.from({ length: 8 }, (_, i) => pesado(i + 1)) })
+    expect(prompt8).toContain(resumoDoConcorrente(pesado(1)))
+    expect(prompt20).toContain(resumoDoConcorrente(pesado(1), true))
+    expect(prompt20).not.toContain(resumoDoConcorrente(pesado(1)))
   })
 
   it("um concorrente tem o que comparar quando a página abriu ou quando há anúncios dele", () => {

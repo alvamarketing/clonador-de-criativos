@@ -4,13 +4,21 @@ import { custos } from "../../db/schema"
 import { t } from "../../i18n"
 import { doProjeto } from "../../projeto-atual"
 import { estimarPedidoUsd } from "../pesquisa/anuncios"
-import { estimarBuscaGoogle, estimarLeituraDePaginas, estimarVarredura, USD } from "../pesquisa/google"
+import { estimarBuscaGoogle, estimarLeituraDePaginas, estimarVarredura, RESULTADOS_MAX, USD } from "../pesquisa/google"
 import type { EtapaDoFunil, OpcoesDoFunil } from "./schema"
 
-/** Quantos resultados a busca no Google pede (3 páginas de 10): o mesmo padrão da Pesquisa, e dá domínios de sobra para até 8 concorrentes. */
-export const RESULTADOS_DA_BUSCA = 30
+/** Até este número de concorrentes, a busca pede 30 resultados (3 páginas de 10), o mesmo padrão da Pesquisa, e dá domínios de sobra. */
+export const CONCORRENTES_COM_BUSCA_PADRAO = 8
+export const RESULTADOS_DA_BUSCA_PADRAO = 30
 export const CONCORRENTES_MIN = 1
-export const CONCORRENTES_MAX = 8
+export const CONCORRENTES_MAX = 20
+
+/**
+ * Quantos resultados a busca no Google pede para mapear até `concorrentes`: 30 até 8 concorrentes e 50 (o máximo da Pesquisa) acima disso.
+ * A escolha é "até N": a busca traz vários resultados por negócio (e redes sociais, marketplaces e checkouts, que não entram), então
+ * pode haver menos de N negócios distintos, e o funil segue com os que existirem.
+ */
+export const resultadosDaBusca = (concorrentes: number) => (concorrentes <= CONCORRENTES_COM_BUSCA_PADRAO ? RESULTADOS_DA_BUSCA_PADRAO : RESULTADOS_MAX)
 export const CONCORRENTES_PADRAO = 5
 export const ANUNCIOS_POR_CONCORRENTE_MIN = 5
 export const ANUNCIOS_POR_CONCORRENTE_MAX = 30
@@ -40,7 +48,7 @@ const arredonda = (n: number) => Math.round(n * 10_000) / 10_000
  * A busca no Google, com os anúncios pagos que o Google mostra (a mesma busca da Pesquisa), mais a classificação do tipo de cada
  * resultado pelo Jev (30 resultados dão cerca de US$ 0,0045), que a rota da Pesquisa não soma mas o funil paga junto.
  */
-export const custoDaBusca = () => arredonda(estimarBuscaGoogle(RESULTADOS_DA_BUSCA, true).totalUsd + RESULTADOS_DA_BUSCA * USD.classificacaoDePagina)
+export const custoDaBusca = (resultados: number = RESULTADOS_DA_BUSCA_PADRAO) => arredonda(estimarBuscaGoogle(resultados, true).totalUsd + resultados * USD.classificacaoDePagina)
 /** Abrir as páginas só pelo Apify: texto, links e print. Nunca menos que o piso da execução. */
 export const custoDaVarredura = (paginas: number) => Math.max(PISO_DA_VARREDURA_USD, estimarVarredura(paginas).totalUsd)
 /** A leitura funda de páginas que a varredura já abriu: só o modelo, sem coleta e sem a síntese da Pesquisa. */
@@ -48,8 +56,16 @@ export const custoDaLeitura = (paginas: number) => estimarLeituraDePaginas(pagin
 /** Um pedido de anúncios por site, sem a leitura por IA de cada anúncio. */
 export const custoDosAnuncios = (concorrentes: number, anunciosPorConcorrente: number) =>
   arredonda(concorrentes * estimarPedidoUsd("site", anunciosPorConcorrente, true, true).totalUsd)
-/** Uma chamada ao modelo forte, de preço fixo (o mesmo da síntese e do Modelo de página da Pesquisa). */
-export const custoDaSintese = () => USD.modelo
+/** Acima de tantos concorrentes, a comparação lê mais texto e escreve um pouco mais: o custo cresce por concorrente a mais. */
+export const CONCORRENTES_DA_SINTESE_COM_PRECO_FIXO = 8
+export const USD_POR_CONCORRENTE_A_MAIS_NA_SINTESE = 0.003
+
+/**
+ * Uma chamada ao modelo forte. Até 8 concorrentes é o preço fixo da síntese e do Modelo de página da Pesquisa (US$ 0,06). Acima disso o
+ * prompt cresce (cada funil é um resumo de 700 a 2.200 caracteres, compactado a partir de 9 funis: 20 funis ficam em cerca de
+ * 26 mil caracteres, menos de 8 mil tokens) e a resposta também: cada concorrente a mais soma US$ 0,003, e 20 concorrentes ficam em US$ 0,096.
+ */
+export const custoDaSintese = (concorrentes = 0) => arredonda(USD.modelo + Math.max(0, concorrentes - CONCORRENTES_DA_SINTESE_COM_PRECO_FIXO) * USD_POR_CONCORRENTE_A_MAIS_NA_SINTESE)
 
 export interface EtapaEstimada {
   id: EtapaDoFunil
@@ -61,9 +77,10 @@ export interface EtapaEstimada {
 /** O custo de cada etapa e o total, com as opções escolhidas. Etapa desligada custa zero e diz que está desligada. */
 export function estimarFunil(opcoes: OpcoesDoFunil): { etapas: EtapaEstimada[]; totalUsd: number } {
   const n = opcoes.concorrentes
+  const resultados = resultadosDaBusca(n)
   const desligada = t("funil.estimativa.desligada")
   const etapas: EtapaEstimada[] = [
-    { id: "buscando", rotulo: t("funil.etapa.buscando"), usd: custoDaBusca(), detalhe: t("funil.estimativa.buscando", { resultados: RESULTADOS_DA_BUSCA }) },
+    { id: "buscando", rotulo: t("funil.etapa.buscando"), usd: custoDaBusca(resultados), detalhe: t("funil.estimativa.buscando", { resultados, concorrentes: n }) },
     { id: "varrendo", rotulo: t("funil.etapa.varrendo"), usd: custoDaVarredura(n), detalhe: t("funil.estimativa.varrendo", { paginas: n }) },
     {
       id: "lendo",
@@ -80,8 +97,8 @@ export function estimarFunil(opcoes: OpcoesDoFunil): { etapas: EtapaEstimada[]; 
     {
       id: "sintetizando",
       rotulo: t("funil.etapa.sintetizando"),
-      usd: opcoes.sintese ? custoDaSintese() : 0,
-      detalhe: opcoes.sintese ? t("funil.estimativa.sintese") : desligada,
+      usd: opcoes.sintese ? custoDaSintese(n) : 0,
+      detalhe: opcoes.sintese ? t("funil.estimativa.sintese", { concorrentes: n }) : desligada,
     },
   ]
   return { etapas, totalUsd: arredonda(etapas.reduce((soma, e) => soma + e.usd, 0)) }

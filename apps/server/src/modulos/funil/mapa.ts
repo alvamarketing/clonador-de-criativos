@@ -164,7 +164,7 @@ function detalheDasEtapas(dados: DadosDoFunil, funil: FunilParaMapa): Record<Eta
 
   let buscando = ""
   if (dados.busca?.status === "falhou") buscando = dados.busca.erro ?? ""
-  else if (cs.length > 0) buscando = t("funil.detalhe.concorrentesEscolhidos", { n: cs.length })
+  else if (cs.length > 0) buscando = t("funil.detalhe.concorrentesEscolhidos", { n: cs.length, max: funil.opcoes.concorrentes })
   else if (dados.busca?.status === "buscado") buscando = t("funil.detalhe.classificando")
   else if (dados.busca) buscando = t("funil.detalhe.buscando")
 

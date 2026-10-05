@@ -8,8 +8,8 @@ import { chavesConfiguradas, enfileirarEm, type Executor } from "../pesquisa/aco
 import { ehPaisBusca, limparTermo } from "../pesquisa/google"
 import type { StatusLeituraPagina } from "../pesquisa/google-tipos"
 import { buscasGoogle, paginasGoogle, pedidos } from "../pesquisa/schema"
-import { estimarFunil, gastoDesde, gastoDoFunil, tetoDoFunil } from "./estimativa"
-import { cancelarPendentes, reviver, tarefasParadas, temTarefaViva, ZUMBI_APOS_MIN } from "./fila"
+import { CONCORRENTES_COM_BUSCA_PADRAO, estimarFunil, gastoDesde, gastoDoFunil, tetoDoFunil } from "./estimativa"
+import { cancelarPendentes, reviver, tarefasDoTipo, tarefasParadas, temTarefaViva, ZUMBI_APOS_MIN } from "./fila"
 import { EM_ANDAMENTO, MAX_TENTATIVAS_DA_TAREFA } from "./jobs/avancar"
 import { funilConcorrentes, funis, type EstadoDoFunil, type OpcoesDoFunil } from "./schema"
 
@@ -48,6 +48,7 @@ export async function estimativaDoFunil(opcoes: OpcoesDoFunil) {
   if (!chaves.apify) avisos.push(t("pesquisa.chaves.faltaApify"))
   if ((opcoes.lerPaginas || opcoes.sintese) && !chaves.openrouter) avisos.push(t("funil.faltaOpenrouter"))
   if (await haFunilEmAndamento(db)) avisos.push(t("funil.jaHaFunilEmAndamento"))
+  if (opcoes.concorrentes > CONCORRENTES_COM_BUSCA_PADRAO) avisos.push(t("funil.avisoAteN", { n: opcoes.concorrentes }))
   if (hojeUsd + totalUsd > limite) avisos.push(t("funil.limiteDoDia", { limite: limite.toFixed(2), hoje: hojeUsd.toFixed(2), custo: totalUsd.toFixed(2) }))
   if (!chaves.jev) avisos.push(t("funil.semJev"))
   return {
@@ -170,9 +171,18 @@ async function reabrir(tx: Executor, funil: typeof funis.$inferSelect, etapa: Es
         const lendo = idDe(await tx.select({ id: paginasGoogle.id }).from(paginasGoogle).where(and(dosConcorrentes, eq(paginasGoogle.statusLeitura, "lendo"))))
         const voltam: string[] = []
         if (naFila.length > 0) {
-          const paradas = await tarefasParadas("ler_paginas_google", "buscaId", [buscaId], tx)
-          if (paradas.length > 0) await reviveTodas(paradas)
-          else if (!(await temTarefaViva("ler_paginas_google", "buscaId", [buscaId], tx, ZUMBI_APOS_MIN))) voltam.push(...naFila)
+          // A leitura vai em lotes (uma tarefa por lote): cada tarefa parada é revivida pelas páginas dela que ainda esperam, e uma página
+          // nunca fica com duas tarefas (a mais nova vale). As páginas na fila que nenhuma tarefa cobre voltam a `varrida`.
+          const dosLotes = await tarefasDoTipo("ler_paginas_google", "buscaId", [buscaId], tx)
+          const doLote = (t: { carga: Record<string, unknown> }) => (Array.isArray(t.carga.paginaIds) ? (t.carga.paginaIds as string[]) : [])
+          const cobertas = new Set<string>(dosLotes.filter((t) => t.viva).flatMap(doLote))
+          for (const parada of dosLotes.filter((t) => t.parada).sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())) {
+            const dela = doLote(parada).filter((p) => naFila.includes(p) && !cobertas.has(p))
+            if (dela.length === 0) continue
+            await reviveTodas([parada])
+            for (const p of dela) cobertas.add(p)
+          }
+          voltam.push(...naFila.filter((p) => !cobertas.has(p)))
         }
         if (lendo.length > 0) {
           const paradas = await tarefasParadas("descrever_pagina_google", "paginaId", lendo, tx)

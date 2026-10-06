@@ -317,6 +317,22 @@ describe.skipIf(!bancoLigado)("Funil: rotas", () => {
       expect(comFora.find((f) => f.id === segundo)!.gastoUsd).toBeCloseTo(0.023456, 6)
       expect(comFora.find((f) => f.id === primeiro)!.gastoUsd).toBeCloseTo(0.123456, 6)
     })
+
+    it("não conta o gasto de antes de o funil existir e conta os concorrentes dele", async () => {
+      await db.insert(schema.custos).values({ espacoId: ESPACO_PADRAO, provedor: "apify", operacao: "gasto_antes", usd: "0.800000", criadoEm: new Date(Date.now() - 60 * 60 * 1000) })
+      const id = (await criar({ termo: "funil com concorrentes" })).corpo.id!
+      await db.insert(schema.funilConcorrentes).values([
+        { funilId: id, dominio: "loja-a.com.br", posicao: 1, ordem: 0 },
+        { funilId: id, dominio: "loja-b.com.br", posicao: 2, ordem: 1 },
+        { funilId: id, dominio: "loja-c.com.br", posicao: 3, ordem: 2 },
+      ])
+      await db.insert(schema.custos).values({ espacoId: ESPACO_PADRAO, provedor: "apify", operacao: "gasto_durante", usd: "0.176454" })
+      const [funil] = await json<{ gastoUsd: number; concorrentes: number }[]>(await pedir("/funis"))
+      expect(funil!.gastoUsd).toBeCloseTo(0.176454, 6)
+      expect(funil!.concorrentes).toBe(3)
+      const detalhe = await json<{ funil: { gastoUsd: number } }>(await pedir(`/funis/${id}`))
+      expect(detalhe.funil.gastoUsd).toBeCloseTo(funil!.gastoUsd, 6)
+    })
   })
 
   describe("GET /funis/:id", () => {

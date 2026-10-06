@@ -1,9 +1,8 @@
 import { zValidator } from "@hono/zod-validator"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 import { db } from "../../../db"
-import { custos } from "../../../db/schema"
 import { t } from "../../../i18n"
 import { doProjeto } from "../../../projeto-atual"
 import { cancelarFunil, continuarFunil, criarFunil, estimativaDoFunil } from "../acoes"
@@ -65,26 +64,33 @@ rotasFunis.post("/funis", zValidator("json", corpoFunil, corpoInvalido), async (
 })
 
 rotasFunis.get("/funis", async (c) => {
-  // O gasto é o do projeto desde que o funil começou (até onde ele parou, se parou), menos o que o app gastou fora dele enquanto estava
-  // parado. O livro de custos não sabe de funil, então a conta inclui qualquer outro gasto do projeto nesse período.
-  const gasto = sql<string>`greatest(0, (select coalesce(sum(${custos.usd}), 0) from ${custos} where ${custos.espacoId} = ${funis.espacoId} and ${custos.criadoEm} >= ${funis.criadoEm} and ${custos.criadoEm} <= coalesce(${funis.concluidoEm}, now())) - ${funis.gastoForaUsd})`
-  const linhas = await db
-    .select({
-      id: funis.id,
-      termo: funis.termo,
-      pais: funis.pais,
-      estado: funis.estado,
-      etapa: funis.etapa,
-      erro: funis.erro,
-      estimativaUsd: funis.estimativaUsd,
-      criadoEm: funis.criadoEm,
-      concorrentes: sql<number>`(select count(*)::int from ${funilConcorrentes} where ${funilConcorrentes.funilId} = ${funis.id})`,
-      gastoUsd: gasto,
-    })
-    .from(funis)
-    .where(doProjeto(funis.espacoId))
-    .orderBy(desc(funis.criadoEm))
-  return c.json(linhas.map((l) => ({ ...l, estimativaUsd: l.estimativaUsd === null ? null : Number(l.estimativaUsd), gastoUsd: Number(l.gastoUsd) })))
+  const linhas = await db.select().from(funis).where(doProjeto(funis.espacoId)).orderBy(desc(funis.criadoEm))
+  // Sem subconsulta: o Drizzle escreve a coluna da tabela de fora sem o nome da tabela, e ela passa a apontar para a de dentro
+  // (o gasto somava tudo o que veio antes do funil e a contagem de concorrentes dava 0).
+  const contagens = linhas.length
+    ? await db
+        .select({ funilId: funilConcorrentes.funilId, total: sql<number>`count(*)::int` })
+        .from(funilConcorrentes)
+        .where(inArray(funilConcorrentes.funilId, linhas.map((l) => l.id)))
+        .groupBy(funilConcorrentes.funilId)
+    : []
+  const quantos = new Map(contagens.map((x) => [x.funilId, x.total]))
+  return c.json(
+    await Promise.all(
+      linhas.map(async (l) => ({
+        id: l.id,
+        termo: l.termo,
+        pais: l.pais,
+        estado: l.estado,
+        etapa: l.etapa,
+        erro: l.erro,
+        estimativaUsd: l.estimativaUsd === null ? null : Number(l.estimativaUsd),
+        criadoEm: l.criadoEm,
+        concorrentes: quantos.get(l.id) ?? 0,
+        gastoUsd: await gastoDoFunil(l, l.concluidoEm),
+      }))
+    )
+  )
 })
 
 rotasFunis.get("/funis/:id", zValidator("param", idParam), async (c) => {

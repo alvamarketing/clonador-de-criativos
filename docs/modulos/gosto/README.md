@@ -21,6 +21,20 @@ O arquivo do Instagram traz curtidas, salvos, stories curtidos, reels e posts vi
 - Reimportar é seguro: nada duplica, a decisão da pessoa, os seguidores lidos e a classificação ficam, e uma publicação que mudou de dono passa para a conta nova (a conta que ficou sem nenhum item e sem decisão some).
 - Limites de uma importação: 150 MB o `.zip`, 25 MB cada JSON de dentro (100 MB somados), 100.000 interações e 20.000 contas. Passou, o app diz o motivo e pede um período menor.
 
+## Acompanhar
+
+Cada conta da lista tem um botão para ser mandada a **Redes sociais** e a **Pessoas e negócios** (o ícone de pessoa com um mais, ao lado da decisão), e a barra da aba Contas tem **Acompanhar as N de Interesse**, que manda de uma vez todas as contas de Interesse que ainda não são acompanhadas (N vem do resumo do servidor, e a confirmação aparece na própria tela). A conta já acompanhada mostra o selo **Acompanhando**, que leva à etiqueta dela em Pessoas e negócios. Quem acompanha uma conta aqui pode vê-la em Redes sociais e pedir a coleta de lá, com o custo à vista.
+
+- **O que nasce.** Um acompanhado e um perfil do Instagram com o mesmo @, no projeto atual: o que a Pesquisa faz ao adicionar uma conta, mas sem enfileirar a coleta. O acompanhado leva o nome de exibição do Instagram (o nome da conta no Meu gosto) e, se o arquivo não o trouxe, o @. Nome igual ao de uma etiqueta que já existe (um anunciante, por exemplo) junta as duas.
+- **Etiqueta.** Depois de gravar, o módulo pede UMA sincronização das etiquetas da Pesquisa: o acompanhado ganha uma etiqueta favorita em Pessoas e negócios, ou entra na de mesmo nome.
+- **Não coleta nada e quase não gasta.** Nenhuma tarefa de coleta entra na fila e nenhum serviço pago é chamado. Para trazer as publicações de cada um, use Atualizar em Redes sociais, que mostra o custo antes. A única tarefa que nasce é a que a própria Pesquisa cria para cada etiqueta nova: dizer se ela é de uma pessoa ou de um negócio, lendo só o nome, numa consulta ao modelo de texto por lote de até 40 etiquetas (estimativa de cerca de US$ 0,0002 por lote, medida na Pesquisa), e só quando há chave do OpenRouter.
+- **Idempotente.** Quem já é acompanhado conta como `jaAcompanhados` e nada muda. Perfil que já existe em Redes sociais sem acompanhado ganha um acompanhado novo, sem perfil duplicado. O @ se compara sem diferenciar maiúsculas.
+- **Nada novo no banco do módulo.** A ligação é lida da Pesquisa a cada leitura (o perfil do Instagram com o mesmo @, no mesmo projeto, ligado a um acompanhado). Por isso a conta que a pessoa acompanhou por outro caminho também aparece como acompanhada aqui, e apagar os dados do Meu gosto não apaga o que já foi para Redes sociais.
+- **Isolamento.** Toda junção filtra o projeto, nas duas pontas: o mesmo @ acompanhado em outro projeto não conta, e ids de outro projeto são ignorados (sem erro e sem vazar).
+- **Limite.** Até 500 contas por chamada. Passando disso, as de mais pontos vão primeiro e a resposta diz quantas ficaram (`restantes`) para uma nova rodada.
+
+`POST /api/gosto/contas/acompanhar`, com o corpo `{ "ids": ["<id da conta>", ...] }` (de 1 a 500 contas, de qualquer classe) ou `{ "classe": "interesse" }` (as de Interesse que ainda não são acompanhadas, as de mais pontos primeiro, até 500). Responde `{ criados, jaAcompanhados, restantes }`. Corpo inválido é 400 em português. Também vieram à conta (`GET /api/gosto/contas`) os campos `acompanhadoId` e `etiquetaId` (nulos quando a conta não é acompanhada) e ao resumo de `GET /api/gosto/estado` os números `acompanhadas` e `interesseSemAcompanhar`.
+
 ## Chaves e custos
 
 Importar e ordenar as contas é grátis e não precisa de chave. Os dois passos pagos são opcionais, mostram o custo no ícone do cifrão antes e só rodam no clique, respeitando o limite de gasto do dia.
@@ -28,7 +42,9 @@ Importar e ordenar as contas é grátis e não precisa de chave. Os dois passos 
 | Passo | Chave | Custo estimado |
 |---|---|---|
 | Ler seguidores (lotes de até 50 contas) | Apify | US$ 0,0026 por conta: cerca de US$ 0,36 para 139 contas e US$ 1,18 para 453 |
-| Classificar o conteúdo (uma consulta por publicação com legenda) | Jev | cerca de US$ 0,0003 por item: perto de US$ 0,30 para 995 itens |
+| Classificar o conteúdo (uma consulta por publicação com legenda) | Jev | cerca de US$ 0,00015 por item (medido em 7 de outubro de 2026: US$ 0,0943 para 799 itens, ou US$ 0,00012 cada) |
+
+Acompanhar não pede chave e quase não gasta: só os centavos da IA que diz se cada etiqueta nova é de uma pessoa ou de um negócio (veja a seção acima).
 
 Todo valor é estimativa até ser medido ao vivo: o Apify cobra por perfil lido, e o Jev cobra por token, então o custo do Jev muda com o tamanho da legenda. O custo de cada execução fica registrado como `apify` / `coletar:<execução>` e `jev` / `classificar_gosto`; o do Apify nasce junto com a execução (com a estimativa do lote, para não se perder se a espera falhar) e a conferência de custos do núcleo o corrige depois com o total que ele fechou. Um segundo clique logo depois não paga de novo: item com tarefa na fila ou rodando não é pedido outra vez, e duas tarefas do mesmo item nunca chamam o Jev juntas.
 
@@ -50,9 +66,9 @@ A própria conta da pessoa pode aparecer na lista (ela vê o próprio perfil e c
 
 ## Para quem mexe no código
 
-- Servidor: `apps/server/src/modulos/gosto/` (importação em `zip.ts` e `importar.ts`, regras em `pontos.ts`, `sugestao.ts` e `analise.ts`, rotas em `routes/gosto.ts`, tarefas em `jobs/`). O desenho completo está em `docs/superpowers/specs/2026-10-06-meu-gosto-design.md`.
+- Servidor: `apps/server/src/modulos/gosto/` (importação em `zip.ts` e `importar.ts`, regras em `pontos.ts`, `sugestao.ts` e `analise.ts`, a ligação com a Pesquisa em `ligacao.ts` (regras) e `acompanhar.ts` (escrita), rotas em `routes/gosto.ts`, tarefas em `jobs/`). O desenho completo está em `docs/superpowers/specs/2026-10-06-meu-gosto-design.md`.
 - Os testes usam uma exportação inventada (`fixture.ts`) com a acentuação quebrada de propósito, e nunca chamam o Apify nem o Jev. Os de integração pedem um banco só de teste: veja o cabeçalho de `apps/server/src/testes/ajuda-integracao.ts`.
-- O módulo só importa a Pesquisa (`depende`), nunca edita o núcleo, e todo texto que a pessoa lê passa por `t("gosto.chave")` nos dicionários `i18n/{pt,en,es}.ts`.
+- O módulo só importa a Pesquisa (`depende`: as tabelas `acompanhados` e `perfis`, `redeDe` e `sincronizarEtiquetas`), nunca edita o núcleo nem a Pesquisa, e todo texto que a pessoa lê passa por `t("gosto.chave")` nos dicionários `i18n/{pt,en,es}.ts`.
 - As tabelas nascem em `migracoes/NNNN_nome.sql`. Nunca edite uma migração já aplicada: crie a próxima.
 
 ## Passos para entregar

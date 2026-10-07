@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit"
 import { HTTPException } from "hono/http-exception"
 import { z } from "zod"
 import { t } from "../../../i18n"
+import { acompanharContas } from "../acompanhar"
 import { ESCOPOS, estimarClassificacao, estimarSeguidores, pedirClassificacao, pedirSeguidores } from "../acoes"
 import { filtrarContas, FILTROS_DE_CLASSE, ordenarContas, ORDENS } from "../contas"
 import { aceitarSugestoes, analisarGosto, apagarTudo, decidirConta, estadoDoGosto, listarContas } from "../dados"
@@ -24,6 +25,8 @@ rotasGosto.onError((erro, c) => {
 const FOLGA_DO_CORPO_BYTES = 1024 * 1024
 
 const corpoInvalido = (r: { success: boolean }, c: { json: (corpo: unknown, status: 400) => Response }) => (r.success ? undefined : c.json({ erro: t("gosto.corpoInvalido") }, 400))
+/** O mesmo gancho, com a mensagem que diz o que a rota de acompanhar aceita. */
+const corpoDeAcompanharInvalido = (r: { success: boolean }, c: { json: (corpo: unknown, status: 400) => Response }) => (r.success ? undefined : c.json({ erro: t("gosto.acompanhar.corpoInvalido") }, 400))
 
 const idParam = z.object({ id: z.string().uuid() })
 const booleano = (padrao: "true" | "false") => z.enum(["true", "false"]).default(padrao).transform((v) => v === "true")
@@ -101,6 +104,13 @@ rotasGosto.patch("/gosto/contas/:id", zValidator("param", idParam, corpoInvalido
 })
 
 rotasGosto.post("/gosto/contas/decisao", zValidator("json", z.object({ aceitarSugestoes: z.literal(true) }), corpoInvalido), async (c) => c.json({ alteradas: await aceitarSugestoes() }))
+
+// ---- acompanhar (manda para Pessoas e negócios e Redes sociais, sem coleta e sem gasto) ----------------------------------------------
+
+// Ou uma lista de contas, ou todas as de Interesse. As duas ao mesmo tempo, ou nenhuma, é pedido inválido.
+const corpoAcompanhar = z.union([z.strictObject({ ids: z.array(z.string().uuid()).min(1).max(500) }), z.strictObject({ classe: z.literal("interesse") })])
+
+rotasGosto.post("/gosto/contas/acompanhar", zValidator("json", corpoAcompanhar, corpoDeAcompanharInvalido), async (c) => c.json(await acompanharContas(c.req.valid("json"))))
 
 // ---- seguidores (Apify) -----------------------------------------------------------------------------------------------------------
 

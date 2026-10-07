@@ -1,5 +1,6 @@
 /** Mensagens do módulo Meu gosto no servidor, em português (o texto de origem). Chaves começam por "gosto.". */
 export default {
+  "gosto.acompanhar.corpoInvalido": "Diga quais contas acompanhar: de 1 a 500 ids em \"ids\", ou \"classe\": \"interesse\" para todas as contas de Interesse que ainda não são acompanhadas.",
   "gosto.apify.falhou": "O Apify não conseguiu ler os perfis desta vez. Use Ler seguidores para tentar de novo.",
   "gosto.apify.vazio": "O Apify terminou sem devolver nenhum perfil. As contas seguem sem leitura: use Ler seguidores para tentar de novo.",
   "gosto.contaNaoEncontrada": "Conta não encontrada.",

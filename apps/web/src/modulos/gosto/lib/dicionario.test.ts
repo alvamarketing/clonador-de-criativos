@@ -96,6 +96,22 @@ describe("o texto diz a verdade sobre o que fica de fora do retrato", () => {
   })
 })
 
+describe("o que a leitura do histórico diz de si mesma", () => {
+  it("é das legendas e das ações da pessoa, e o vídeo e a transcrição dos reels não entram, nos três idiomas", () => {
+    expect(t("gosto.analise.leitura")).toBe(
+      "A leitura é das legendas e das ações da pessoa (curtir, salvar, comentar). O vídeo e a transcrição dos reels não entram: o arquivo do Instagram não traz o vídeo."
+    )
+    definirIdioma("en")
+    expect(t("gosto.analise.leitura")).toMatch(
+      /captions .* actions .* video .* transcript/
+    )
+    definirIdioma("es")
+    expect(t("gosto.analise.leitura")).toMatch(
+      /pies de foto .* acciones .* video .* transcripción/
+    )
+  })
+})
+
 describe("frases que liam mal", () => {
   it("o botão marcado diz 'Marcado como Relação', sem concordância torta", () => {
     expect(t("gosto.decisao.desmarcar", { classe: "Relação" })).toBe(

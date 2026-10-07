@@ -7,7 +7,9 @@ import type {
   EscopoSeguidores,
   EstadoGosto,
   Estimativa,
+  PedidoDeAcompanhar,
   RespostaDaImportacao,
+  RespostaDeAcompanhar,
   RespostaDasContas,
 } from "./types"
 
@@ -45,6 +47,13 @@ export const apiGosto = {
     servidor<{ alteradas: number }>("/gosto/contas/decisao", {
       method: "POST",
       body: JSON.stringify({ aceitarSugestoes: true }),
+    }),
+
+  /** Manda contas para Redes sociais e Pessoas e negócios. Não coleta nada e não gasta: é só criar o acompanhado. */
+  acompanhar: (pedido: PedidoDeAcompanhar) =>
+    servidor<RespostaDeAcompanhar>("/gosto/contas/acompanhar", {
+      method: "POST",
+      body: JSON.stringify(pedido),
     }),
 
   estimarSeguidores: (escopo: EscopoSeguidores) =>

@@ -48,6 +48,10 @@ export interface ContaGosto {
   decisao: Classe | null
   /** A classe efetiva: a decisão da pessoa, ou a sugestão. */
   classe: Classe | null
+  /** O acompanhado de Redes sociais com o mesmo @ neste projeto, ou nulo se a conta ainda não é acompanhada. Lido da Pesquisa. */
+  acompanhadoId: string | null
+  /** A etiqueta dele em Pessoas e negócios. Nula enquanto a conta não é acompanhada ou a etiqueta ainda não nasceu. */
+  etiquetaId: string | null
 }
 
 /** Mesmo desenho da estimativa do Funil: a tela reaproveita o cifrão. */
@@ -92,6 +96,10 @@ export interface EstadoGosto {
     comSeguidores: number
     semSeguidoresLidos: number
     recorrentesSemSeguidores: number
+    /** Contas que já são acompanhadas em Redes sociais. */
+    acompanhadas: number
+    /** Contas de classe efetiva Interesse que ainda não são acompanhadas. */
+    interesseSemAcompanhar: number
   }
   classificacao: { elegiveis: number; feitos: number }
   trabalhando: { seguidores: boolean; classificacao: boolean }
@@ -104,6 +112,18 @@ export interface RespostaDaImportacao {
   contas: { total: number; novas: number }
   periodo: { inicio: string | null; fim: string | null }
   ignorados: string[]
+}
+
+/** O que mandar para Redes sociais e Pessoas e negócios: contas escolhidas (até 500) ou todas as de Interesse que ainda não estão lá. */
+export type PedidoDeAcompanhar = { ids: string[] } | { classe: "interesse" }
+
+export interface RespostaDeAcompanhar {
+  /** Acompanhados que nasceram agora. */
+  criados: number
+  /** Contas do pedido que já eram acompanhadas. */
+  jaAcompanhados: number
+  /** Contas de Interesse que passaram do limite de 500 por chamada e esperam uma nova rodada. */
+  restantes: number
 }
 
 export interface RespostaDasContas {

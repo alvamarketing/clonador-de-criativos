@@ -35,6 +35,8 @@ function estado(extra: {
       comSeguidores: 0,
       semSeguidoresLidos: 453,
       recorrentesSemSeguidores: 139,
+      acompanhadas: 0,
+      interesseSemAcompanhar: 0,
       ...extra.resumo,
     },
     classificacao: { elegiveis: 800, feitos: 0, ...extra.classificacao },

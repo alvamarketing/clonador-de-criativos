@@ -443,7 +443,7 @@ describe.skipIf(!bancoLigado)("Meu gosto: rotas", () => {
       const e = await json(await comoA("/gosto/estado"))
       expect(e).toEqual({
         arquivo: null,
-        resumo: { contas: 0, interesse: 0, relacao: 0, ignorar: 0, semDecisao: 0, comSugestao: 0, comSeguidores: 0, semSeguidoresLidos: 0, recorrentesSemSeguidores: 0 },
+        resumo: { contas: 0, interesse: 0, relacao: 0, ignorar: 0, semDecisao: 0, comSugestao: 0, comSeguidores: 0, semSeguidoresLidos: 0, recorrentesSemSeguidores: 0, acompanhadas: 0, interesseSemAcompanhar: 0 },
         classificacao: { elegiveis: 0, feitos: 0 },
         trabalhando: { seguidores: false, classificacao: false },
         chaves: { apify: false, jev: false },
@@ -458,7 +458,7 @@ describe.skipIf(!bancoLigado)("Meu gosto: rotas", () => {
       expect(typeof e.arquivo.id).toBe("string")
       expect(typeof e.arquivo.importadoEm).toBe("string")
       // ana.amiga tem sugestão de relação; as outras seis não têm nada
-      expect(e.resumo).toEqual({ contas: 7, interesse: 0, relacao: 1, ignorar: 0, semDecisao: 6, comSugestao: 1, comSeguidores: 0, semSeguidoresLidos: 7, recorrentesSemSeguidores: 5 })
+      expect(e.resumo).toEqual({ contas: 7, interesse: 0, relacao: 1, ignorar: 0, semDecisao: 6, comSugestao: 1, comSeguidores: 0, semSeguidoresLidos: 7, recorrentesSemSeguidores: 5, acompanhadas: 0, interesseSemAcompanhar: 0 })
       // legendas com 15 caracteres ou mais: 10 de 21 itens
       expect(e.classificacao).toEqual({ elegiveis: 10, feitos: 0 })
       expect(e.chaves).toEqual({ apify: true, jev: false })
@@ -476,7 +476,7 @@ describe.skipIf(!bancoLigado)("Meu gosto: rotas", () => {
       await db.update(schema.gostoItens).set({ classificacao: { natureza: "ensina", labels: {}, modelo: "m" }, classificadoEm: new Date() }).where(drizzle.eq(schema.gostoItens.url, "https://www.instagram.com/reel/CCCC333/"))
       const e = await json<{ resumo: Record<string, number>; classificacao: Record<string, number> }>(await comoA("/gosto/estado"))
       // ana: decisão ignorar (vence a sugestão de relação); maria: interesse; as outras cinco sem nada
-      expect(e.resumo).toEqual({ contas: 7, interesse: 1, relacao: 0, ignorar: 1, semDecisao: 5, comSugestao: 0, comSeguidores: 1, semSeguidoresLidos: 5, recorrentesSemSeguidores: 4 })
+      expect(e.resumo).toEqual({ contas: 7, interesse: 1, relacao: 0, ignorar: 1, semDecisao: 5, comSugestao: 0, comSeguidores: 1, semSeguidoresLidos: 5, recorrentesSemSeguidores: 4, acompanhadas: 0, interesseSemAcompanhar: 1 })
       expect(e.classificacao).toEqual({ elegiveis: 10, feitos: 1 })
     })
 
@@ -565,6 +565,8 @@ describe.skipIf(!bancoLigado)("Meu gosto: rotas", () => {
         motivos: [],
         decisao: null,
         classe: null,
+        acompanhadoId: null,
+        etiquetaId: null,
       })
     })
 
@@ -812,13 +814,13 @@ describe.skipIf(!bancoLigado)("Meu gosto: rotas", () => {
     const tarefasDeClassificacao = () => db.select().from(schema.tarefas).where(drizzle.eq(schema.tarefas.tipo, "gosto_classificar_item"))
     const carimbados = async (projeto = A) => (await db.select().from(schema.gostoItens).where(drizzle.and(drizzle.eq(schema.gostoItens.espacoId, projeto), drizzle.isNotNull(schema.gostoItens.classificandoEm)))).length
 
-    it("a estimativa conta os itens com legenda de 15 caracteres ou mais, sem classificação e fora da fila (US$ 0,0003 cada)", async () => {
+    it("a estimativa conta os itens com legenda de 15 caracteres ou mais, sem classificação e fora da fila (US$ 0,00015 cada)", async () => {
       await segredos.guardarSegredo("jev", "chave-do-jev-123")
       await importar()
       const e = await json<Record<string, unknown>>(await comoA("/gosto/classificacao/estimativa"))
       expect(e).toEqual({
-        etapas: [{ id: "classificacao", rotulo: "Classificação do conteúdo (Jev)", usd: 0.003, detalhe: "10 legendas, uma consulta ao Jev por publicação. Só a legenda e o formato vão para o Jev." }],
-        totalUsd: 0.003,
+        etapas: [{ id: "classificacao", rotulo: "Classificação do conteúdo (Jev)", usd: 0.0015, detalhe: "10 legendas, uma consulta ao Jev por publicação. Só a legenda e o formato vão para o Jev." }],
+        totalUsd: 0.0015,
         hojeUsd: 0,
         orcamentoUsdDia: 1000,
         chaves: { apify: false, jev: true },
@@ -1063,7 +1065,7 @@ describe.skipIf(!bancoLigado)("Meu gosto: rotas", () => {
       // o mesmo tratador de apps/server/src/index.ts: o `iniciarApp` dos testes não o monta
       app.onError((_erro, c) => c.json({ erro: "erro interno do núcleo" }, 500))
       try {
-        for (const [metodo, caminho] of [["PATCH", `/gosto/contas/${maria.id}`], ["POST", "/gosto/contas/decisao"], ["POST", "/gosto/seguidores"]] as const) {
+        for (const [metodo, caminho] of [["PATCH", `/gosto/contas/${maria.id}`], ["POST", "/gosto/contas/decisao"], ["POST", "/gosto/contas/acompanhar"], ["POST", "/gosto/seguidores"]] as const) {
           const r = await comoA(caminho, { method: metodo, body: "{ isto não é json" })
           expect(r.status, `${metodo} ${caminho}`).toBe(400)
           expect(await json(r)).toEqual({ erro: "Pedido inválido. Confira os dados enviados." })

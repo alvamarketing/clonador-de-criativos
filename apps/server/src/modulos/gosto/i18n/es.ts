@@ -1,5 +1,6 @@
 /** Mensajes del módulo Meu gosto en el servidor, en español. */
 export default {
+  "gosto.acompanhar.corpoInvalido": "Indica qué cuentas seguir: de 1 a 500 ids en \"ids\", o \"classe\": \"interesse\" para todas las cuentas de Interés que aún no se siguen.",
   "gosto.apify.falhou": "Apify no pudo leer los perfiles esta vez. Usa Leer seguidores para intentarlo de nuevo.",
   "gosto.apify.vazio": "Apify terminó sin devolver ningún perfil. Las cuentas siguen sin leer: usa Leer seguidores para intentarlo de nuevo.",
   "gosto.contaNaoEncontrada": "Cuenta no encontrada.",

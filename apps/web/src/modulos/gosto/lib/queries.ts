@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react"
 import {
   keepPreviousData,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
 import { projetoAtualId } from "@/lib/projeto"
+import { chavesParaInvalidarAoAcompanhar } from "./acompanhar"
 import { apiGosto } from "./api"
 import {
   comDecisaoNaResposta,
@@ -25,7 +27,12 @@ import {
   textoDoLoteGuardado,
   type LoteDeSeguidores,
 } from "./passos"
-import type { Classe, EscopoSeguidores, RespostaDasContas } from "./types"
+import type {
+  Classe,
+  EscopoSeguidores,
+  PedidoDeAcompanhar,
+  RespostaDasContas,
+} from "./types"
 
 /**
  * As consultas do módulo Meu gosto. As chaves (lib/chaves.ts) começam por "gosto", que não está entre as globais do projeto, e levam o id
@@ -205,6 +212,33 @@ export function useAceitarSugestoes() {
         cliente.invalidateQueries({ queryKey: chavesDoGosto.estado() }),
         cliente.invalidateQueries({ queryKey: chavesDoGosto.analise() }),
       ]),
+  })
+}
+
+/**
+ * Manda contas para Redes sociais e Pessoas e negócios (uma linha, ou todas as de Interesse). Não coleta nada e não gasta. Sem atualização
+ * otimista: fica "pendente" até as consultas novas chegarem (as contas, o estado e as telas da Pesquisa), para o botão não voltar entre o
+ * clique e o selo "Acompanhando".
+ */
+export function useAcompanhar() {
+  const cliente = useQueryClient()
+  return useMutation({
+    mutationKey: chavesDoGosto.acompanhar(),
+    mutationFn: (pedido: PedidoDeAcompanhar) => apiGosto.acompanhar(pedido),
+    onSuccess: () =>
+      Promise.all(
+        chavesParaInvalidarAoAcompanhar().map((queryKey) =>
+          cliente.invalidateQueries({ queryKey })
+        )
+      ),
+  })
+}
+
+/** Os pedidos de acompanhar que ainda estão a caminho, de qualquer lugar da tela (podem ser vários: duas linhas clicadas em seguida). */
+export function useAcompanharEmEnvio(): PedidoDeAcompanhar[] {
+  return useMutationState({
+    filters: { mutationKey: chavesDoGosto.acompanhar(), status: "pending" },
+    select: (m) => m.state.variables as PedidoDeAcompanhar,
   })
 }
 

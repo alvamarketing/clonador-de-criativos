@@ -137,8 +137,7 @@ Escopos da estimativa e do pedido: `recorrentes` (contas com 2 ou mais interaç�
 Só itens com legenda de 15 caracteres ou mais e sem classificação. O Jev recebe a legenda (até 1.500 caracteres) e o formato, e responde:
 `natureza` (`relato_pessoal`, `ensina`, `opiniao_ou_noticia`, `entretenimento`, `divulgacao_ou_venda`, `outro`) mais as 8 dimensões que a Pesquisa já usa
 (`tema`, `abertura`, `mecanismo`, `estrutura`, `evidencia`, `emocao`, `especificidade`, `cta`), com as MESMAS chaves de opção da Pesquisa, para reaproveitar
-os rótulos traduzidos. Confiança abaixo de 0,6 vira `incerto`. Custo estimado de US$ 0,0003 por item (cerca de US$ 0,30 as 995; conferir ao vivo, o Jev cobra por
-token). Custo gravado como `jev` / `classificar_gosto`. O Jev nunca recebe @, nome nem número de seguidores.
+os rótulos traduzidos. Confiança abaixo de 0,6 vira `incerto`. Custo estimado de US$ 0,0003 por item no desenho (cerca de US$ 0,30 as 995); medido depois: US$ 0,00012 por item (US$ 0,0943 para 799), então o código usa US$ 0,00015. Custo gravado como `jev` / `classificar_gosto`. O Jev nunca recebe @, nome nem número de seguidores.
 
 ## API (todas sob `/api/gosto`, o projeto vem do cabeçalho `X-Projeto` como no resto do app)
 
@@ -243,5 +242,13 @@ Mesmos padrões do resto do app (cartões, tema claro e escuro, cor de destaque,
 
 ## Fora desta versão
 
-Resumo escrito pelo modelo forte; ler o vídeo ou a imagem dos salvos (coleta por link + leitura por IA, cerca de US$ 1,1 os 107 salvos); botão "Acompanhar em Redes sociais" (cria acompanhado e
-dispara coleta paga, então precisa de integração com a Pesquisa); alimentar o Lead ideal; importar mais de um arquivo por pessoa com mesclagem de contas por pessoa.
+Resumo escrito pelo modelo forte; ler o vídeo ou a imagem dos salvos (coleta por link + leitura por IA, cerca de US$ 1,1 os 107 salvos); alimentar o Lead ideal; importar mais de um arquivo por pessoa
+com mesclagem de contas por pessoa.
+
+## Acompanhar (versão 1.1.0, 7 de outubro de 2026)
+
+Pedido do Tai depois de testar a 1.0.0: ligar as contas à Pessoas e negócios e a Redes sociais. O botão "Acompanhar" (por conta, ou "Acompanhar as N de Interesse") cria o acompanhado e o perfil do Instagram
+na Pesquisa SEM coleta: a etiqueta favorita nasce em Pessoas e negócios (ou junta com a de mesmo nome) e a conta aparece em Redes sociais, onde Atualizar mostra o custo antes de coletar. A ligação é lida
+da Pesquisa a cada leitura (sem coluna nova): `ContaGosto` ganha `acompanhadoId` e `etiquetaId`, e o resumo de `GET /gosto/estado` ganha `acompanhadas` e `interesseSemAcompanhar`. Rota nova:
+`POST /gosto/contas/acompanhar` com `{ ids }` ou `{ classe: "interesse" }` (até 500 por chamada), resposta `{ criados, jaAcompanhados, restantes }`. Só o que a própria Pesquisa já faz ao nascer uma
+etiqueta custa algo: uma consulta de centavos ao modelo de texto para dizer se é pessoa ou negócio.

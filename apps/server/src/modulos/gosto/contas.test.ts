@@ -42,6 +42,8 @@ const conta = (usuario: string, parte: Partial<ContaGosto> = {}): ContaGosto => 
   motivos: [],
   decisao: null,
   classe: null,
+  acompanhadoId: null,
+  etiquetaId: null,
   ...parte,
 })
 
@@ -69,7 +71,16 @@ describe("paraContaGosto", () => {
       motivos: ["poucos_seguidores"],
       decisao: "interesse",
       classe: "interesse",
+      acompanhadoId: null,
+      etiquetaId: null,
     })
+  })
+
+  it("acompanhadoId e etiquetaId vêm da ligação com a Pesquisa, e são nulos sem ela", () => {
+    expect(paraContaGosto(linha(), undefined)).toMatchObject({ acompanhadoId: null, etiquetaId: null })
+    expect(paraContaGosto(linha(), undefined, { acompanhadoId: "a-1", etiquetaId: "e-1" })).toMatchObject({ acompanhadoId: "a-1", etiquetaId: "e-1" })
+    // acompanhada, mas a etiqueta ainda não nasceu
+    expect(paraContaGosto(linha(), undefined, { acompanhadoId: "a-1", etiquetaId: null })).toMatchObject({ acompanhadoId: "a-1", etiquetaId: null })
   })
 
   it("sem item classificado não há porcentagem; com, ela é arredondada de 0 a 100", () => {

@@ -14,6 +14,7 @@ import {
   LoaderCircle,
   Search,
   SearchX,
+  UserPlus,
 } from "lucide-react"
 import { Aviso } from "@/components/aviso"
 import { EmptyState } from "@/components/empty-state"
@@ -30,6 +31,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { destinosDoAcompanhar, emEnvio, linhaEmEnvio } from "../lib/acompanhar"
 import { chavesDoGosto } from "../lib/chaves"
 import {
   ATRASO_DA_BUSCA_MS,
@@ -48,12 +50,20 @@ import { fmtInteiro } from "../lib/formato"
 import { algoRodando } from "../lib/passos"
 import {
   useAceitarSugestoes,
+  useAcompanhar,
+  useAcompanharEmEnvio,
   useContasDoServidor,
   useContasTodas,
   useDecidir,
 } from "../lib/queries"
 import { nomeDaClasse } from "../lib/rotulos"
-import type { Classe, ContaGosto, EstadoGosto } from "../lib/types"
+import type {
+  Classe,
+  ContaGosto,
+  EstadoGosto,
+  RespostaDeAcompanhar,
+} from "../lib/types"
+import { AcompanharInteresse, ResultadoDoAcompanhar } from "./gosto-acompanhar"
 import { ChipsDeEscolha } from "./gosto-chips"
 import { ICONE_DA_CLASSE, LinhaDaConta } from "./gosto-conta-linha"
 
@@ -69,7 +79,7 @@ function useAtraso<T>(valor: T, ms: number): T {
   return atrasado
 }
 
-/** A legenda dos três ícones de decisão, sempre à vista: no celular não há dica de mouse, e assim os botões só de ícone se explicam. */
+/** A legenda dos ícones da linha (os três de decisão e o de acompanhar), sempre à vista: no celular não há dica de mouse, e assim os botões só de ícone se explicam. */
 function Legenda() {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
@@ -91,6 +101,19 @@ function Legenda() {
           </li>
         )
       })}
+      <li className="flex items-start gap-1.5">
+        <UserPlus
+          className="mt-0.5 size-3.5 shrink-0 text-foreground"
+          aria-hidden
+        />
+        <span>
+          <b className="font-medium text-foreground">
+            {t("gosto.acompanhar.nome")}
+          </b>
+          {": "}
+          {t("gosto.acompanhar.explica", destinosDoAcompanhar())}
+        </span>
+      </li>
     </ul>
   )
 }
@@ -212,10 +235,12 @@ export function ContasAba({
 }) {
   const cliente = useQueryClient()
   const decidir = useDecidir()
+  const acompanhar = useAcompanhar()
   const [filtro, setFiltro] = useState<FiltroDeClasse>("todas")
   const [ordem, setOrdem] = useState<OrdemDasContas>(ORDEM_PADRAO)
   const [busca, setBusca] = useState("")
   const [aceitou, setAceitou] = useState<number | null>(null)
+  const [enviou, setEnviou] = useState<RespostaDeAcompanhar | null>(null)
   const buscaAdiada = useDeferredValue(busca)
   const buscaDoServidor = useAtraso(busca.trim(), ATRASO_DA_BUSCA_MS)
 
@@ -250,6 +275,10 @@ export function ContasAba({
           ),
     [modo, servidor.data, contasCarregadas, filtro, buscaAdiada, ordem]
   )
+
+  // O que está a caminho, de qualquer controle da tela: só as linhas envolvidas ficam com o botão desligado (as outras não se redesenham).
+  const pedidosEmEnvio = useAcompanharEmEnvio()
+  const envio = useMemo(() => emEnvio(pedidosEmEnvio), [pedidosEmEnvio])
 
   // Voltar para a aba: a lista pode ter mudado enquanto ela estava escondida.
   const jaEstevaAtiva = useRef(ativa)
@@ -294,10 +323,21 @@ export function ContasAba({
     (conta: ContaGosto, decisao: Classe | null) => {
       limparErro()
       setAceitou(null)
+      setEnviou(null)
       decididaId.current = conta.id
       decidirConta({ id: conta.id, decisao, anterior: conta.decisao })
     },
     [decidirConta, limparErro]
+  )
+
+  const { mutate: acompanharConta, reset: limparErroDeAcompanhar } = acompanhar
+  const aoAcompanhar = useCallback(
+    (conta: ContaGosto) => {
+      limparErroDeAcompanhar()
+      setEnviou(null)
+      acompanharConta({ ids: [conta.id] })
+    },
+    [acompanharConta, limparErroDeAcompanhar]
   )
 
   if (consulta.isLoading || (!resposta && !consulta.isError))
@@ -375,7 +415,21 @@ export function ContasAba({
           </Select>
           <AceitarSugestoes
             aceitaveis={numeros.aceitaveis}
-            aoAceitar={setAceitou}
+            aoAceitar={(n) => {
+              setEnviou(null)
+              setAceitou(n)
+            }}
+          />
+          <AcompanharInteresse
+            pendentes={estado.resumo.interesseSemAcompanhar}
+            aoAbrir={() => {
+              setAceitou(null)
+              setEnviou(null)
+            }}
+            aoEnviar={(r) => {
+              setAceitou(null)
+              setEnviou(r)
+            }}
           />
         </div>
         {aceitou !== null && (
@@ -389,6 +443,7 @@ export function ContasAba({
             {t("gosto.contas.aceitou", { count: aceitou })}
           </p>
         )}
+        {enviou && <ResultadoDoAcompanhar resposta={enviou} />}
         <Legenda />
       </div>
 
@@ -403,6 +458,11 @@ export function ContasAba({
       {decidir.error && (
         <p role="alert" className="text-sm text-destructive">
           {t("gosto.contas.erroDecidir", { motivo: decidir.error.message })}
+        </p>
+      )}
+      {acompanhar.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("gosto.acompanhar.erro", { motivo: acompanhar.error.message })}
         </p>
       )}
 
@@ -425,7 +485,13 @@ export function ContasAba({
             )}
           >
             {visiveis.map((c) => (
-              <LinhaDaConta key={c.id} conta={c} aoDecidir={aoDecidir} />
+              <LinhaDaConta
+                key={c.id}
+                conta={c}
+                aoDecidir={aoDecidir}
+                aoAcompanhar={aoAcompanhar}
+                enviando={linhaEmEnvio(c, envio)}
+              />
             ))}
           </ul>
         </>

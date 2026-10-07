@@ -419,6 +419,9 @@ export function AnaliseAba({
           <p className="text-sm leading-relaxed text-muted-foreground">
             {[frases.fora, frases.semDecisao].filter(Boolean).join(" ")}
           </p>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {t("gosto.analise.leitura")}
+          </p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <Interruptor marcado={incluir} aoMudar={aoMudarIncluir}>

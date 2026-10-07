@@ -30,4 +30,5 @@ export const chavesDoGosto = {
   estimativaClassificacao: () =>
     [...base(), "estimativa", "classificacao"] as const,
   decidir: () => [...base(), "decidir"] as const,
+  acompanhar: () => [...base(), "acompanhar"] as const,
 }

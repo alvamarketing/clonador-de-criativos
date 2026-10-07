@@ -27,6 +27,8 @@ function conta(extra: Partial<ContaGosto> = {}): ContaGosto {
     motivos: [],
     decisao: null,
     classe: null,
+    acompanhadoId: null,
+    etiquetaId: null,
     ...extra,
   }
   return { ...c, classe: c.decisao ?? c.sugestao }

@@ -61,6 +61,10 @@ export interface ContaGosto {
   decisao: Classe | null
   /** Efetiva: a decisão da pessoa, senão a sugestão. */
   classe: Classe | null
+  /** O acompanhado de Redes sociais que tem o perfil deste @ no projeto, ou nulo se a conta ainda não é acompanhada. Lido da Pesquisa, nunca guardado aqui. */
+  acompanhadoId: string | null
+  /** A etiqueta (Pessoas e negócios) desse acompanhado. Nula enquanto a conta não é acompanhada ou a etiqueta ainda não nasceu. */
+  etiquetaId: string | null
 }
 
 /** Mesmo desenho da estimativa do Funil, para a tela reaproveitar o cifrão. Todo valor é estimativa até ser medido. */

@@ -41,6 +41,8 @@ function conta(extra: Partial<ContaGosto> = {}): ContaGosto {
     motivos: [],
     decisao: null,
     classe: null,
+    acompanhadoId: null,
+    etiquetaId: null,
   }
   const c = { ...base, ...extra }
   // A classe efetiva acompanha a decisão e a sugestão, como o servidor a manda.

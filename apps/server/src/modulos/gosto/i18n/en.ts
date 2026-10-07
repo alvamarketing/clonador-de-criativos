@@ -1,5 +1,6 @@
 /** Meu gosto module server messages, in English. */
 export default {
+  "gosto.acompanhar.corpoInvalido": "Say which accounts to follow: 1 to 500 ids in \"ids\", or \"classe\": \"interesse\" for every Interest account not followed yet.",
   "gosto.apify.falhou": "Apify could not read the profiles this time. Use Read followers to try again.",
   "gosto.apify.vazio": "Apify finished without returning any profile. The accounts are still unread: use Read followers to try again.",
   "gosto.contaNaoEncontrada": "Account not found.",

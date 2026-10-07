@@ -129,6 +129,36 @@ export default {
   "gosto.contas.mostrando_one": "{count} cuenta en la lista",
   "gosto.contas.mostrando_other": "{count} cuentas en la lista",
 
+  "gosto.acompanhar.nome": "Seguir",
+  "gosto.acompanhar.explica":
+    "lo envía a {pessoas} y {redes}. No recopila nada (como mucho unos centavos para que la IA distinga persona de negocio)",
+  "gosto.acompanhar.botaoConta": "Seguir a @{usuario}",
+  "gosto.acompanhar.selo": "Siguiendo",
+  "gosto.acompanhar.seloDica": "Abrir {nome} en {pessoas}",
+  "gosto.acompanhar.seloSemEtiqueta": "Ya está en {redes}",
+  "gosto.acompanhar.interesse_one": "Seguir la {count} cuenta de Interés",
+  "gosto.acompanhar.interesse_other": "Seguir las {count} cuentas de Interés",
+  "gosto.acompanhar.titulo": "Seguir las cuentas de Interés",
+  "gosto.acompanhar.confirma_one":
+    "Esto crea {count} perfil seguido en {redes} y en {pessoas}. No recopila nada. Como mucho gasta unos centavos para que la IA distinga si cada uno es persona o negocio. Para recopilar sus publicaciones, usa {atualizar} en {redes}, que muestra el costo antes.",
+  "gosto.acompanhar.confirma_other":
+    "Esto crea {count} perfiles seguidos en {redes} y en {pessoas}. No recopila nada. Como mucho gasta unos centavos para que la IA distinga si cada uno es persona o negocio. Para recopilar las publicaciones de cada uno, usa {atualizar} en {redes}, que muestra el costo antes.",
+  "gosto.acompanhar.confirmaRodadas":
+    "Cada ronda lleva hasta {max} cuentas, las de más puntos primero: las otras {depois} quedan para una nueva ronda.",
+  "gosto.acompanhar.confirmar": "Seguir",
+  "gosto.acompanhar.cancelar": "Cancelar",
+  "gosto.acompanhar.enviadas_one": "{count} cuenta enviada.",
+  "gosto.acompanhar.enviadas_other": "{count} cuentas enviadas.",
+  "gosto.acompanhar.nadaNovo": "Ninguna cuenta nueva: ya estaban en {redes}.",
+  "gosto.acompanhar.jaEstavam_one": "{count} cuenta ya estaba en {redes}.",
+  "gosto.acompanhar.jaEstavam_other": "{count} cuentas ya estaban en {redes}.",
+  "gosto.acompanhar.restantes_one":
+    "Queda {count} cuenta de Interés para una nueva ronda: haz clic en el botón otra vez.",
+  "gosto.acompanhar.restantes_other":
+    "Quedan {count} cuentas de Interés para una nueva ronda: haz clic en el botón otra vez.",
+  "gosto.acompanhar.ver": "Ver en {pessoas}",
+  "gosto.acompanhar.erro": "No pude seguir: {motivo}",
+
   "gosto.filtro.todas": "Todas",
   "gosto.filtro.interesse": "Interés",
   "gosto.filtro.relacao": "Relación",
@@ -227,6 +257,8 @@ export default {
     "{count} cuenta sin decisión queda fuera.",
   "gosto.analise.semDecisaoFora_other":
     "{count} cuentas sin decisión quedan fuera.",
+  "gosto.analise.leitura":
+    "La lectura es de los pies de foto y de las acciones de la persona (me gusta, guardar, comentar). El video y la transcripción de los reels no entran: el archivo de Instagram no trae el video.",
   "gosto.analise.incluir": "Incluir cuentas sin decisión",
   "gosto.analise.vazioTitulo": "Ninguna cuenta entra en la base",
   "gosto.analise.vazioTexto":

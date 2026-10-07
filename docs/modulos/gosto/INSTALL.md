@@ -1,8 +1,8 @@
-# Install the Meu gosto module (version 1.0.0)
+# Install the Meu gosto module (version 1.1.0)
 
 > This guide is also available in other languages: [Português](INSTALAR.md) and [Español](INSTALAR.es.md).
 
-Upload the activity file Instagram itself generates (the JSON zip) and see a portrait of what you consume: formats, topics, openings, hashtags and the accounts that weigh the most, separating the people you know from the ones you want to study. Reading followers and classifying the content are optional, show the cost first and only run on your click.
+Upload the activity file Instagram itself generates (the JSON zip) and see a portrait of what you consume: formats, topics, openings, hashtags and the accounts that weigh the most, separating the people you know from the ones you want to study. Send the accounts of interest to Social media and People and businesses with one click, collecting nothing. Reading followers and classifying the content are optional, show the cost first and only run on your click.
 
 ## Before you start
 
@@ -11,7 +11,7 @@ Upload the activity file Instagram itself generates (the JSON zip) and see a por
 - The **Pesquisa** module must be in version **1.10.0** or newer. If yours is older, install its new zip first.
 - This module needs core **1.7.0** or newer (the version in `package.json`).
 - Keys it uses: Apify (opcional), Jev (opcional). Paste each one in Settings, inside the app.
-- The file you received is called `clonador-modulo-gosto-1.0.0.zip`. Keep it outside the project folder.
+- The file you received is called `clonador-modulo-gosto-1.1.0.zip`. Keep it outside the project folder.
 - The `pnpm modulo` command uses your terminal's language (Portuguese, English or Spanish). To change it, use `--idioma pt`, `--idioma en` or `--idioma es` (for example, `pnpm modulo listar --idioma en`), or set the `CLONADOR_IDIOMA` variable.
 
 ## Install automatically (recommended)
@@ -20,7 +20,7 @@ Upload the activity file Instagram itself generates (the JSON zip) and see a por
 2. Run this (change the path to where you saved the zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-gosto-1.0.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-gosto-1.1.0.zip
 ```
 
 3. The command checks the zip, copies the files to the right places and ends with a checklist. Every line must start with ✓. When everything works, the last line is: "Next step: restart the server (Ctrl+C and pnpm dev:all). The new tables are created automatically."
@@ -33,13 +33,13 @@ The zip has the same folder structure as the project: every file is already in i
 1. Mac or Linux, in the project folder:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-gosto-1.0.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-gosto-1.1.0.zip -d .
 ```
 
    Windows (PowerShell), in the project folder:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-gosto-1.0.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-gosto-1.1.0.zip .
 ```
 
 2. Restart the server (`Ctrl+C` and `pnpm dev:all`).
@@ -68,6 +68,8 @@ Each file is already at its destination path: the zip and the project folder sha
 **`apps/server/src/modulos/gosto/`**: Server: the module's entry point and what it does behind the scenes.
 
 - `apps/server/src/modulos/gosto/acoes.ts`
+- `apps/server/src/modulos/gosto/acompanhar.integracao.test.ts`
+- `apps/server/src/modulos/gosto/acompanhar.ts`
 - `apps/server/src/modulos/gosto/analise.test.ts`
 - `apps/server/src/modulos/gosto/analise.ts`
 - `apps/server/src/modulos/gosto/ceder.ts`
@@ -81,6 +83,8 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/server/src/modulos/gosto/importar.test.ts`
 - `apps/server/src/modulos/gosto/importar.ts`
 - `apps/server/src/modulos/gosto/index.ts`
+- `apps/server/src/modulos/gosto/ligacao.test.ts`
+- `apps/server/src/modulos/gosto/ligacao.ts`
 - `apps/server/src/modulos/gosto/perguntas.test.ts`
 - `apps/server/src/modulos/gosto/perguntas.ts`
 - `apps/server/src/modulos/gosto/pontos.ts`
@@ -123,6 +127,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 **`apps/web/src/modulos/gosto/components/`**: Screen: components used by the module's pages.
 
+- `apps/web/src/modulos/gosto/components/gosto-acompanhar.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-analise.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-barras.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-chips.tsx`
@@ -141,6 +146,8 @@ Each file is already at its destination path: the zip and the project folder sha
 
 **`apps/web/src/modulos/gosto/lib/`**: Screen: the module's server requests, types and calculations.
 
+- `apps/web/src/modulos/gosto/lib/acompanhar.test.ts`
+- `apps/web/src/modulos/gosto/lib/acompanhar.ts`
 - `apps/web/src/modulos/gosto/lib/api.ts`
 - `apps/web/src/modulos/gosto/lib/arquivo.test.ts`
 - `apps/web/src/modulos/gosto/lib/arquivo.ts`
@@ -187,7 +194,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `modulos/arquivos/gosto.json`
 
-Total: 80 files.
+Total: 87 files.
 
 ## If something goes wrong
 

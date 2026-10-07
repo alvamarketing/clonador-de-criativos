@@ -19,6 +19,7 @@ const todas = () => [
   chavesDoGosto.estimativaSeguidores("todas"),
   chavesDoGosto.estimativaClassificacao(),
   chavesDoGosto.decidir(),
+  chavesDoGosto.acompanhar(),
 ]
 
 describe("as chaves de consulta levam o projeto", () => {

@@ -126,6 +126,37 @@ export default {
   "gosto.contas.mostrando_one": "{count} account in the list",
   "gosto.contas.mostrando_other": "{count} accounts in the list",
 
+  "gosto.acompanhar.nome": "Follow",
+  "gosto.acompanhar.explica":
+    "sends it to {pessoas} and {redes}. It collects nothing (at most a few cents for the AI to tell a person from a business)",
+  "gosto.acompanhar.botaoConta": "Follow @{usuario}",
+  "gosto.acompanhar.selo": "Following",
+  "gosto.acompanhar.seloDica": "Open {nome} in {pessoas}",
+  "gosto.acompanhar.seloSemEtiqueta": "Already in {redes}",
+  "gosto.acompanhar.interesse_one": "Follow the {count} Interest account",
+  "gosto.acompanhar.interesse_other": "Follow the {count} Interest accounts",
+  "gosto.acompanhar.titulo": "Follow the Interest accounts",
+  "gosto.acompanhar.confirma_one":
+    "This creates {count} followed profile in {redes} and in {pessoas}. It collects nothing. At most it costs a few cents for the AI to tell whether each one is a person or a business. To collect its posts, use {atualizar} in {redes}, which shows the cost first.",
+  "gosto.acompanhar.confirma_other":
+    "This creates {count} followed profiles in {redes} and in {pessoas}. It collects nothing. At most it costs a few cents for the AI to tell whether each one is a person or a business. To collect the posts of each one, use {atualizar} in {redes}, which shows the cost first.",
+  "gosto.acompanhar.confirmaRodadas":
+    "Each round takes up to {max} accounts, the ones with the most points first: the other {depois} wait for a new round.",
+  "gosto.acompanhar.confirmar": "Follow",
+  "gosto.acompanhar.cancelar": "Cancel",
+  "gosto.acompanhar.enviadas_one": "{count} account sent.",
+  "gosto.acompanhar.enviadas_other": "{count} accounts sent.",
+  "gosto.acompanhar.nadaNovo": "No new accounts: they were already in {redes}.",
+  "gosto.acompanhar.jaEstavam_one": "{count} account was already in {redes}.",
+  "gosto.acompanhar.jaEstavam_other":
+    "{count} accounts were already in {redes}.",
+  "gosto.acompanhar.restantes_one":
+    "{count} Interest account is left for a new round: click the button again.",
+  "gosto.acompanhar.restantes_other":
+    "{count} Interest accounts are left for a new round: click the button again.",
+  "gosto.acompanhar.ver": "See in {pessoas}",
+  "gosto.acompanhar.erro": "I could not follow: {motivo}",
+
   "gosto.filtro.todas": "All",
   "gosto.filtro.interesse": "Interest",
   "gosto.filtro.relacao": "Relationship",
@@ -224,6 +255,8 @@ export default {
     "{count} account with no decision is left out.",
   "gosto.analise.semDecisaoFora_other":
     "{count} accounts with no decision are left out.",
+  "gosto.analise.leitura":
+    "The reading is of the captions and of the person's actions (liking, saving, commenting). The video and the transcript of the reels are not included: the Instagram file does not bring the video.",
   "gosto.analise.incluir": "Include accounts with no decision",
   "gosto.analise.vazioTitulo": "No account is in the base",
   "gosto.analise.vazioTexto":

@@ -11,9 +11,9 @@ describe("estimativas de custo", () => {
     expect(custoDeSeguidores(0)).toBe(0)
   })
 
-  it("classificação: US$ 0,0003 por item, cerca de US$ 0,30 os 995", () => {
-    expect(USD_POR_ITEM_CLASSIFICADO).toBe(0.0003)
-    expect(custoDaClassificacao(995)).toBeCloseTo(0.2985, 4)
+  it("classificação: US$ 0,00015 por item, cerca de US$ 0,15 os 995", () => {
+    expect(USD_POR_ITEM_CLASSIFICADO).toBe(0.00015)
+    expect(custoDaClassificacao(995)).toBeCloseTo(0.1493, 3)
   })
 
   it("o teto de gasto de uma execução é uma vez e meia o preço dos perfis dela, e nunca menos que US$ 0,05", () => {

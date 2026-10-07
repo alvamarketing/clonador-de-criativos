@@ -124,6 +124,37 @@ export default {
   "gosto.contas.mostrando_one": "{count} conta na lista",
   "gosto.contas.mostrando_other": "{count} contas na lista",
 
+  "gosto.acompanhar.nome": "Acompanhar",
+  "gosto.acompanhar.explica":
+    "manda para {pessoas} e {redes}. Não coleta nada (no máximo centavos para a IA ver se é pessoa ou negócio)",
+  "gosto.acompanhar.botaoConta": "Acompanhar @{usuario}",
+  "gosto.acompanhar.selo": "Acompanhando",
+  "gosto.acompanhar.seloDica": "Abrir {nome} em {pessoas}",
+  "gosto.acompanhar.seloSemEtiqueta": "Já está em {redes}",
+  "gosto.acompanhar.interesse_one": "Acompanhar a {count} de Interesse",
+  "gosto.acompanhar.interesse_other": "Acompanhar as {count} de Interesse",
+  "gosto.acompanhar.titulo": "Acompanhar as contas de Interesse",
+  "gosto.acompanhar.confirma_one":
+    "Isto cria {count} acompanhado em {redes} e em {pessoas}. Não coleta nada. No máximo gasta centavos para a IA descobrir se cada um é pessoa ou negócio. Para coletar as publicações dele, use {atualizar} em {redes}, que mostra o custo antes.",
+  "gosto.acompanhar.confirma_other":
+    "Isto cria {count} acompanhados em {redes} e em {pessoas}. Não coleta nada. No máximo gasta centavos para a IA descobrir se cada um é pessoa ou negócio. Para coletar as publicações de cada um, use {atualizar} em {redes}, que mostra o custo antes.",
+  "gosto.acompanhar.confirmaRodadas":
+    "Cada rodada leva até {max} contas, as de mais pontos primeiro: as outras {depois} ficam para uma nova rodada.",
+  "gosto.acompanhar.confirmar": "Acompanhar",
+  "gosto.acompanhar.cancelar": "Cancelar",
+  "gosto.acompanhar.enviadas_one": "{count} conta enviada.",
+  "gosto.acompanhar.enviadas_other": "{count} contas enviadas.",
+  "gosto.acompanhar.nadaNovo":
+    "Nenhuma conta nova: elas já estavam em {redes}.",
+  "gosto.acompanhar.jaEstavam_one": "{count} conta já estava em {redes}.",
+  "gosto.acompanhar.jaEstavam_other": "{count} contas já estavam em {redes}.",
+  "gosto.acompanhar.restantes_one":
+    "Ficou {count} conta de Interesse para uma nova rodada: clique no botão de novo.",
+  "gosto.acompanhar.restantes_other":
+    "Ficaram {count} contas de Interesse para uma nova rodada: clique no botão de novo.",
+  "gosto.acompanhar.ver": "Ver em {pessoas}",
+  "gosto.acompanhar.erro": "Não consegui acompanhar: {motivo}",
+
   "gosto.filtro.todas": "Todas",
   "gosto.filtro.interesse": "Interesse",
   "gosto.filtro.relacao": "Relação",
@@ -220,6 +251,8 @@ export default {
   "gosto.analise.semDecisaoFora_one": "{count} conta sem decisão fica de fora.",
   "gosto.analise.semDecisaoFora_other":
     "{count} contas sem decisão ficam de fora.",
+  "gosto.analise.leitura":
+    "A leitura é das legendas e das ações da pessoa (curtir, salvar, comentar). O vídeo e a transcrição dos reels não entram: o arquivo do Instagram não traz o vídeo.",
   "gosto.analise.incluir": "Incluir contas sem decisão",
   "gosto.analise.vazioTitulo": "Nenhuma conta entra na base",
   "gosto.analise.vazioTexto":

@@ -13,8 +13,8 @@ import type { Estimativa } from "./tipos"
 /** Contas por execução do Apify. */
 export const PERFIS_POR_EXECUCAO = 50
 
-/** Estimado: uma consulta ao Jev com a legenda (até 1.500 caracteres) e as nove perguntas. Cerca de US$ 0,30 para 995 itens. */
-export const USD_POR_ITEM_CLASSIFICADO = 0.0003
+/** Uma consulta ao Jev com a legenda (até 1.500 caracteres) e as nove perguntas. Medido em 7 de outubro de 2026: US$ 0,0943 para 799 itens (US$ 0,00012 cada); a estimativa fica um pouco acima. */
+export const USD_POR_ITEM_CLASSIFICADO = 0.00015
 
 const arredonda = (n: number) => Math.round(n * 10_000) / 10_000
 

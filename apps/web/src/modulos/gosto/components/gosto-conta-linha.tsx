@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { jaAcompanhada } from "../lib/acompanhar"
 import { decisaoDoClique } from "../lib/contas"
 import { fmtSeguidores, iniciais, linkDaConta } from "../lib/formato"
 import {
@@ -20,6 +21,7 @@ import {
   textoDaContagem,
 } from "../lib/rotulos"
 import { TIPOS_DE_INTERACAO, type Classe, type ContaGosto } from "../lib/types"
+import { BotaoDeAcompanhar, SeloAcompanhando } from "./gosto-acompanhar"
 
 /** Os três botões de decisão: o ícone de cada classe. A legenda da lista diz o que cada um quer dizer. */
 export const ICONE_DA_CLASSE: Record<Classe, LucideIcon> = {
@@ -88,10 +90,16 @@ function ControleDeDecisao({
 export const LinhaDaConta = memo(function LinhaDaConta({
   conta,
   aoDecidir,
+  aoAcompanhar,
+  enviando,
 }: {
   conta: ContaGosto
   aoDecidir: (conta: ContaGosto, decisao: Classe | null) => void
+  aoAcompanhar: (conta: ContaGosto) => void
+  /** O pedido de acompanhar desta conta está a caminho: o botão fica desligado. */
+  enviando: boolean
 }) {
+  const acompanhada = jaAcompanhada(conta)
   const naoEncontrada = conta.seguidoresStatus === "nao_encontrada"
   const contagens = TIPOS_DE_INTERACAO.filter(
     (tipo) => (conta.contagens[tipo] ?? 0) > 0
@@ -144,8 +152,10 @@ export const LinhaDaConta = memo(function LinhaDaConta({
                 <ExternalLink className="size-3 shrink-0" aria-hidden />
               </a>
             </div>
-            {(contagens.length > 0 || conta.pessoalPct !== null) && (
-              <ul className="flex flex-wrap gap-1.5">
+            {(contagens.length > 0 ||
+              conta.pessoalPct !== null ||
+              acompanhada) && (
+              <ul className="flex flex-wrap items-center gap-1.5">
                 {contagens.map((tipo) => (
                   <li
                     key={tipo}
@@ -157,6 +167,11 @@ export const LinhaDaConta = memo(function LinhaDaConta({
                 {conta.pessoalPct !== null && (
                   <li className="rounded-full border border-brand-soft/40 px-2 py-0.5 text-xs text-foreground tabular-nums">
                     {t("gosto.conta.pessoal", { pct: conta.pessoalPct })}
+                  </li>
+                )}
+                {acompanhada && (
+                  <li>
+                    <SeloAcompanhando conta={conta} />
                   </li>
                 )}
               </ul>
@@ -204,7 +219,19 @@ export const LinhaDaConta = memo(function LinhaDaConta({
                 : t("gosto.conta.seguidores")}
             </p>
           </div>
-          <ControleDeDecisao conta={conta} aoDecidir={aoDecidir} />
+          <div className="inline-flex shrink-0 items-center gap-3">
+            <ControleDeDecisao conta={conta} aoDecidir={aoDecidir} />
+            {acompanhada ? (
+              // Mesmo tamanho do botão: os botões de decisão ficam alinhados de uma linha para a outra.
+              <span aria-hidden className="size-8 shrink-0 max-sm:size-11" />
+            ) : (
+              <BotaoDeAcompanhar
+                conta={conta}
+                enviando={enviando}
+                aoAcompanhar={aoAcompanhar}
+              />
+            )}
+          </div>
         </div>
       </div>
     </li>

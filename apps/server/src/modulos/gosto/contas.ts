@@ -1,6 +1,7 @@
 import { totalDeInteracoes } from "./pontos"
 import type { gostoContas } from "./schema"
 import { classeEfetiva } from "./sugestao"
+import type { Ligacao } from "./ligacao"
 import type { ContaGosto } from "./tipos"
 
 /** As contas na forma que a tela lê, e como se filtram e se ordenam. Funções puras: o banco fica em dados.ts. */
@@ -15,7 +16,7 @@ export interface AgregadoDeClassificacao {
   incertos: number
 }
 
-export function paraContaGosto(c: LinhaDeConta, agregado: AgregadoDeClassificacao | undefined): ContaGosto {
+export function paraContaGosto(c: LinhaDeConta, agregado: AgregadoDeClassificacao | undefined, ligacao?: Ligacao): ContaGosto {
   const classificados = agregado?.classificados ?? 0
   // A porcentagem é entre os itens com natureza definida: `incerto` não conta nem a favor nem contra.
   const comNatureza = classificados - (agregado?.incertos ?? 0)
@@ -37,6 +38,8 @@ export function paraContaGosto(c: LinhaDeConta, agregado: AgregadoDeClassificaca
     motivos: c.sugestaoMotivos,
     decisao: c.decisao,
     classe: classeEfetiva(c.decisao, c.sugestao),
+    acompanhadoId: ligacao?.acompanhadoId ?? null,
+    etiquetaId: ligacao?.etiquetaId ?? null,
   }
 }
 

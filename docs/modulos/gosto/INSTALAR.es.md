@@ -1,8 +1,8 @@
-# Instalar el módulo Meu gosto (versión 1.0.0)
+# Instalar el módulo Meu gosto (versión 1.1.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
-Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y mira el retrato de lo que consumes: formatos, temas, aperturas, hashtags y las cuentas que más pesan, separando a quien conoces de quien quieres estudiar. Leer seguidores y clasificar el contenido son opcionales, muestran el costo antes y solo se ejecutan al hacer clic.
+Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y mira el retrato de lo que consumes: formatos, temas, aperturas, hashtags y las cuentas que más pesan, separando a quien conoces de quien quieres estudiar. Envía las cuentas de interés a Redes sociales y Personas y negocios con un clic, sin recopilar nada. Leer seguidores y clasificar el contenido son opcionales, muestran el costo antes y solo se ejecutan al hacer clic.
 
 ## Antes de empezar
 
@@ -11,7 +11,7 @@ Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y m
 - El módulo **Pesquisa** debe estar en la versión **1.10.0** o más nueva. Si el tuyo es más antiguo, instala primero su zip nuevo.
 - Este módulo necesita el núcleo **1.7.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: Apify (opcional), Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-gosto-1.0.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-gosto-1.1.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -20,7 +20,7 @@ Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y m
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-gosto-1.0.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-gosto-1.1.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -33,13 +33,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-gosto-1.0.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-gosto-1.1.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-gosto-1.0.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-gosto-1.1.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -68,6 +68,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 **`apps/server/src/modulos/gosto/`**: Servidor: el punto de entrada del módulo y lo que hace sin pantalla.
 
 - `apps/server/src/modulos/gosto/acoes.ts`
+- `apps/server/src/modulos/gosto/acompanhar.integracao.test.ts`
+- `apps/server/src/modulos/gosto/acompanhar.ts`
 - `apps/server/src/modulos/gosto/analise.test.ts`
 - `apps/server/src/modulos/gosto/analise.ts`
 - `apps/server/src/modulos/gosto/ceder.ts`
@@ -81,6 +83,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/gosto/importar.test.ts`
 - `apps/server/src/modulos/gosto/importar.ts`
 - `apps/server/src/modulos/gosto/index.ts`
+- `apps/server/src/modulos/gosto/ligacao.test.ts`
+- `apps/server/src/modulos/gosto/ligacao.ts`
 - `apps/server/src/modulos/gosto/perguntas.test.ts`
 - `apps/server/src/modulos/gosto/perguntas.ts`
 - `apps/server/src/modulos/gosto/pontos.ts`
@@ -123,6 +127,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 **`apps/web/src/modulos/gosto/components/`**: Pantalla: piezas de página usadas por las pantallas del módulo.
 
+- `apps/web/src/modulos/gosto/components/gosto-acompanhar.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-analise.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-barras.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-chips.tsx`
@@ -141,6 +146,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 **`apps/web/src/modulos/gosto/lib/`**: Pantalla: pedidos al servidor, tipos y cálculos del módulo.
 
+- `apps/web/src/modulos/gosto/lib/acompanhar.test.ts`
+- `apps/web/src/modulos/gosto/lib/acompanhar.ts`
 - `apps/web/src/modulos/gosto/lib/api.ts`
 - `apps/web/src/modulos/gosto/lib/arquivo.test.ts`
 - `apps/web/src/modulos/gosto/lib/arquivo.ts`
@@ -187,7 +194,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/gosto.json`
 
-Total: 80 archivos.
+Total: 87 archivos.
 
 ## Si algo sale mal
 

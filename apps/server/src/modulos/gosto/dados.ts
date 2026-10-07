@@ -1,12 +1,14 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { db } from "../../db"
 import { tarefas } from "../../db/schema"
 import { doProjeto, projetoAtual } from "../../projeto-atual"
+import { acompanhados, perfis } from "../pesquisa/schema"
 import { ceder } from "./ceder"
 import { analisar, LEGENDA_MINIMA_PARA_CLASSIFICAR, type ContaParaAnalise, type ItemParaAnalise } from "./analise"
 import { paraContaGosto, type AgregadoDeClassificacao } from "./contas"
 import { chavesDoGosto } from "./estimativa"
 import type { ResultadoDaLeitura } from "./importar"
+import { chaveDoUsuario, contarAcompanhadas, ligacoesPorUsuario, type PerfilDaPesquisa } from "./ligacao"
 import { calcularPontos, totalDeInteracoes } from "./pontos"
 import { gostoArquivos, gostoContas, gostoItens } from "./schema"
 import { classeEfetiva, sugerirClasse } from "./sugestao"
@@ -243,17 +245,38 @@ export async function recalcularSugestoes(contaIds?: string[]): Promise<number> 
 
 // ---- contas ---------------------------------------------------------------------------------------------------------------------
 
+/**
+ * Os perfis do Instagram do projeto na Pesquisa (Redes sociais), os mais antigos primeiro, cada um com o acompanhado e a etiqueta dele.
+ * Sem `usuarios` (@ em minúsculo), todos. A junção é sempre do projeto atual, nas duas pontas: o mesmo @ em outro projeto é outra conta.
+ */
+export async function perfisDoInstagram(ex: Executor, usuarios?: string[]): Promise<PerfilDaPesquisa[]> {
+  const minusculo = sql`lower(${perfis.usuario})`
+  const saida: PerfilDaPesquisa[] = []
+  for (const parte of usuarios ? emPartes(usuarios, 1000) : [undefined]) {
+    const linhas = await ex
+      .select({ id: perfis.id, usuario: perfis.usuario, acompanhadoId: acompanhados.id, etiquetaId: acompanhados.etiquetaId })
+      .from(perfis)
+      .leftJoin(acompanhados, and(eq(acompanhados.id, perfis.acompanhadoId), doProjeto(acompanhados.espacoId)))
+      .where(and(doProjeto(perfis.espacoId), eq(perfis.plataforma, "instagram"), parte && inArray(minusculo, parte)))
+      .orderBy(asc(perfis.criadoEm), asc(perfis.id))
+    saida.push(...linhas)
+  }
+  return saida
+}
+
 export async function listarContas(): Promise<ContaGosto[]> {
   const linhas = await db.select().from(gostoContas).where(doProjeto(gostoContas.espacoId))
   const agregados = await agregadosDeClassificacao(db)
-  return linhas.map((l) => paraContaGosto(l, agregados.get(l.id)))
+  const ligacoes = ligacoesPorUsuario(await perfisDoInstagram(db))
+  return linhas.map((l) => paraContaGosto(l, agregados.get(l.id), ligacoes.get(chaveDoUsuario(l.usuario))))
 }
 
 /** A conta, se for do projeto atual. De outro projeto vale como inexistente. */
 export async function contaDoProjeto(id: string): Promise<ContaGosto | null> {
   const [linha] = await db.select().from(gostoContas).where(and(eq(gostoContas.id, id), doProjeto(gostoContas.espacoId)))
   if (!linha) return null
-  return paraContaGosto(linha, (await agregadosDeClassificacao(db, [id])).get(id))
+  const ligacoes = ligacoesPorUsuario(await perfisDoInstagram(db, [chaveDoUsuario(linha.usuario)]))
+  return paraContaGosto(linha, (await agregadosDeClassificacao(db, [id])).get(id), ligacoes.get(chaveDoUsuario(linha.usuario)))
 }
 
 /** Grava (ou apaga, com null) a decisão da pessoa. Devolve a conta, ou null se ela não for deste projeto. */
@@ -295,6 +318,7 @@ export async function estadoDoGosto() {
   const [arquivo] = await db.select().from(gostoArquivos).where(doProjeto(gostoArquivos.espacoId)).orderBy(desc(gostoArquivos.importadoEm)).limit(1)
   const contas = await db
     .select({
+      usuario: gostoContas.usuario,
       decisao: gostoContas.decisao,
       sugestao: gostoContas.sugestao,
       seguidores: gostoContas.seguidores,
@@ -314,7 +338,7 @@ export async function estadoDoGosto() {
     .from(gostoItens)
     .where(doProjeto(gostoItens.espacoId))
 
-  const resumo = { contas: contas.length, interesse: 0, relacao: 0, ignorar: 0, semDecisao: 0, comSugestao: 0, comSeguidores: 0, semSeguidoresLidos: 0, recorrentesSemSeguidores: 0 }
+  const resumo = { contas: contas.length, interesse: 0, relacao: 0, ignorar: 0, semDecisao: 0, comSugestao: 0, comSeguidores: 0, semSeguidoresLidos: 0, recorrentesSemSeguidores: 0, acompanhadas: 0, interesseSemAcompanhar: 0 }
   for (const c of contas) {
     const classe = classeEfetiva(c.decisao, c.sugestao)
     if (classe === null) resumo.semDecisao += 1
@@ -326,6 +350,10 @@ export async function estadoDoGosto() {
       if (totalDeInteracoes(c.contagens) >= 2) resumo.recorrentesSemSeguidores += 1
     }
   }
+  // Quem já é acompanhado vem da Pesquisa (o mesmo @ em Redes sociais), não de uma marca guardada aqui.
+  const { acompanhadas, interesseSemAcompanhar } = contarAcompanhadas(contas, ligacoesPorUsuario(await perfisDoInstagram(db)))
+  resumo.acompanhadas = acompanhadas
+  resumo.interesseSemAcompanhar = interesseSemAcompanhar
 
   return {
     arquivo: arquivo

@@ -4,6 +4,7 @@ export default {
   "gosto.apify.falhou": "Apify no pudo leer los perfiles esta vez. Usa Leer seguidores para intentarlo de nuevo.",
   "gosto.apify.vazio": "Apify terminó sin devolver ningún perfil. Las cuentas siguen sin leer: usa Leer seguidores para intentarlo de nuevo.",
   "gosto.contaNaoEncontrada": "Cuenta no encontrada.",
+  "gosto.etiquetaNaoEncontrada": "Persona o negocio no encontrado.",
   "gosto.corpoInvalido": "Solicitud inválida. Revisa los datos enviados.",
   "gosto.estimativa.classificacao.detalhe": "{n} descripciones, una consulta a Jev por publicación. Solo la descripción y el formato van a Jev.",
   "gosto.estimativa.classificacao.rotulo": "Clasificación del contenido (Jev)",

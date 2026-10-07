@@ -109,6 +109,15 @@ export function useItensDaConta(contaId: string | null) {
   })
 }
 
+/** O que a pessoa viu de uma pessoa ou negócio da Pesquisa. Sempre de novo ao abrir a página, porque a classificação pode ter chegado. */
+export function useItensDaEtiqueta(etiquetaId: string) {
+  return useQuery({
+    queryKey: chavesDoGosto.itensDaEtiqueta(etiquetaId),
+    queryFn: () => apiGosto.itensDaEtiqueta(etiquetaId),
+    staleTime: 0,
+  })
+}
+
 /** O retrato. Ao ligar ou desligar "incluir contas sem decisão", mantém o anterior na tela até o novo chegar. */
 export function useAnalise(incluirSemDecisao: boolean) {
   return useQuery({

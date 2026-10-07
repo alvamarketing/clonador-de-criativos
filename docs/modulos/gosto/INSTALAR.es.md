@@ -1,4 +1,4 @@
-# Instalar el módulo Meu gosto (versión 1.2.0)
+# Instalar el módulo Meu gosto (versión 1.3.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
@@ -8,10 +8,10 @@ Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y m
 
 - El Clonador base ya está instalado y se abre en el navegador en http://localhost:5310.
 - Este módulo necesita: **Pesquisa**. Para ver qué ya está instalado, ejecuta `pnpm modulo listar`.
-- El módulo **Pesquisa** debe estar en la versión **1.10.0** o más nueva. Si el tuyo es más antiguo, instala primero su zip nuevo.
-- Este módulo necesita el núcleo **1.7.0** o más nuevo (la versión que está en `package.json`).
+- El módulo **Pesquisa** debe estar en la versión **1.14.0** o más nueva. Si el tuyo es más antiguo, instala primero su zip nuevo.
+- Este módulo necesita el núcleo **1.9.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: Apify (opcional), Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-gosto-1.2.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-gosto-1.3.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -20,7 +20,7 @@ Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y m
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-gosto-1.2.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-gosto-1.3.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -33,13 +33,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-gosto-1.2.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-gosto-1.3.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-gosto-1.2.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-gosto-1.3.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -133,6 +133,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/gosto/components/gosto-acompanhar.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-analise.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-barras.tsx`
+- `apps/web/src/modulos/gosto/components/gosto-bloco-pessoa.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-chips.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-conta-linha.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-contas.tsx`
@@ -200,7 +201,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/gosto.json`
 
-Total: 93 archivos.
+Total: 94 archivos.
 
 ## Si algo sale mal
 

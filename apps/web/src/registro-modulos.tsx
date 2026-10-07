@@ -34,6 +34,8 @@ export interface Encaixes {
   "menu-rodape": Record<string, never>
   /** Botão "Clonar este criativo" nos painéis da Pesquisa. A Criação preenche. */
   "pesquisa:clonar": { perfilId: string; publicacaoId: string; motivo: string | null; voltarPara?: string }
+  /** Blocos extras na página de uma pessoa ou negócio (Pessoas e negócios). O Meu gosto preenche com o que a pessoa viu, curtiu e salvou dele. */
+  "pesquisa:etiqueta-blocos": { etiquetaId: string }
   /** Escolha de marca no Novo pedido. A Criação preenche. */
   "pesquisa:novo-pedido-marca": { valor: string | undefined; aoMudar: (id: string | undefined) => void }
 }

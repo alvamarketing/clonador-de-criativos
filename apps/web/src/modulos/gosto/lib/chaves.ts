@@ -32,6 +32,8 @@ export const chavesDoGosto = {
   /** Prefixo dos conteúdos de cada conta. Fora de "contas" de propósito: a decisão otimista reescreve toda lista de contas em cache e não pode tocar nestas. */
   itens: () => [...base(), "itens"] as const,
   itensDaConta: (contaId: string) => [...base(), "itens", contaId] as const,
+  /** O bloco na página de uma pessoa ou negócio. Também fora de "contas", pelo mesmo motivo. */
+  itensDaEtiqueta: (etiquetaId: string) => [...base(), "itens", "etiqueta", etiquetaId] as const,
   decidir: () => [...base(), "decidir"] as const,
   acompanhar: () => [...base(), "acompanhar"] as const,
 }

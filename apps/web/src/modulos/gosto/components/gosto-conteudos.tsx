@@ -77,7 +77,7 @@ function textoDosSeguidores(conta: ContaGosto): string {
 }
 
 /** Um conteúdo da lista: o que a pessoa fez, quando, a legenda (com "ver mais"), as hashtags, o que o Jev achou e o link. */
-function ItemDoPainel({ item }: { item: ItemDaConta }) {
+export function ItemDoPainel({ item }: { item: ItemDaConta }) {
   const [aberta, setAberta] = useState(false)
   const Icone = ICONE_DA_ACAO[item.tipo]
   const legenda = item.legenda.trim()

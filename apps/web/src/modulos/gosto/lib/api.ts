@@ -39,6 +39,9 @@ export const apiGosto = {
     servidor<RespostaDasContas>(`/gosto/contas?${consultaDasContas(pedido)}`),
 
   /** O que a pessoa viu, curtiu e salvou desta conta. Só lê o que já está guardado: grátis, sem serviço externo. */
+  /** O que a pessoa viu, curtiu e salvou de uma pessoa ou negócio da Pesquisa (a etiqueta). Sem conta no Meu gosto, nulo. */
+  itensDaEtiqueta: (etiquetaId: string) =>
+    servidor<ItensDaConta | null>(`/gosto/etiquetas/${encodeURIComponent(etiquetaId)}/itens`),
   itensDaConta: (id: string) =>
     servidor<ItensDaConta>(`/gosto/contas/${encodeURIComponent(id)}/itens`),
 

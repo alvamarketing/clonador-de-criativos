@@ -8,7 +8,7 @@ Escolha uma pessoa ou empresa (a página dela na Biblioteca de Anúncios) e veja
 
 - O Clonador base já está instalado e abre no navegador em http://localhost:5310.
 - Este módulo precisa de: **Pesquisa**. Para ver o que já está instalado, rode `pnpm modulo listar`.
-- O módulo **Pesquisa** precisa estar na versão **1.13.0** ou mais nova. Se o seu estiver mais antigo, instale primeiro o zip novo dele.
+- O módulo **Pesquisa** precisa estar na versão **1.15.0** ou mais nova. Se o seu estiver mais antigo, instale primeiro o zip novo dele.
 - Este módulo precisa do núcleo **1.8.0** ou mais novo (a versão que está em `package.json`).
 - Chaves que ele usa: Apify, OpenRouter, Jev (opcional). Você cola cada uma em Configurações, dentro do app.
 - O arquivo que você recebeu se chama `clonador-modulo-funil-1.2.0.zip`. Guarde-o fora da pasta do projeto.

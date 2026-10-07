@@ -345,7 +345,7 @@ describe("análise do pedido", () => {
   })
 })
 
-describe("pedido por página (Pesquisa 1.13.0)", () => {
+describe("pedido por página (Pesquisa 1.15.0)", () => {
   const OPCOES = { apenasAtivos: true, incluirVideos: true }
 
   it("o endereço da Biblioteca é exatamente o que o ator aceitou no teste real, com a página, só ativos e todos os países", () => {

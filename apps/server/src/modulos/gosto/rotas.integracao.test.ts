@@ -20,7 +20,7 @@ vi.mock("../../providers/jev", async (original) => ({ ...(await original<typeof 
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaa0901"
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbb0901"
-const TABELAS = ["gosto_itens", "gosto_contas", "gosto_arquivos", "tarefas", "custos"]
+const TABELAS = ["gosto_itens", "gosto_contas", "gosto_arquivos", "perfis", "acompanhados", "etiquetas", "tarefas", "custos"]
 
 describe.skipIf(!bancoLigado)("Meu gosto: rotas", () => {
   let app: Awaited<ReturnType<typeof iniciarApp>>["app"]
@@ -1089,5 +1089,50 @@ describe.skipIf(!bancoLigado)("Meu gosto: rotas", () => {
 
   it("a rota de exemplo do esqueleto não existe mais", async () => {
     expect((await comoA("/gosto/ola")).status).toBe(404)
+  })
+
+  describe("GET /gosto/etiquetas/:id/itens (a página de uma pessoa ou negócio)", () => {
+    const etiquetaDaConta = async (projeto: string, contaId: string) => {
+      const r = await json<{ contas: { id: string; etiquetaId: string | null }[] }>(await como(projeto)("/gosto/contas"))
+      return r.contas.find((c) => c.id === contaId)!.etiquetaId!
+    }
+
+    it("devolve o que a pessoa viu daquela pessoa, igual ao painel da conta, e some a conta que não está no arquivo", async () => {
+      await importar(A)
+      const conta = (await contas(A)).contas.find((c) => c.seguidores === null)!
+      expect((await post(comoA, "/gosto/contas/acompanhar", { ids: [conta.id] })).status).toBe(200)
+      const etiquetaId = await etiquetaDaConta(A, conta.id)
+
+      const daEtiqueta = await comoA(`/gosto/etiquetas/${etiquetaId}/itens`)
+      expect(daEtiqueta.status).toBe(200)
+      const corpo = await json<{ conta: { id: string; usuario: string }; itens: unknown[]; total: number }>(daEtiqueta)
+      const daConta = await json<typeof corpo>(await comoA(`/gosto/contas/${conta.id}/itens`))
+      expect(corpo).toEqual(daConta)
+      expect(corpo.conta.usuario).toBe(conta.usuario)
+    })
+
+    it("pessoa da Pesquisa que não está no arquivo do Meu gosto: 200 com corpo nulo", async () => {
+      await importar(A)
+      const [acomp] = (await db.execute(drizzle.sql`insert into acompanhados (espaco_id, nome) values (${A}, 'Quem Nao Esta') returning id`)) as unknown as { id: string }[]
+      await db.execute(drizzle.sql`insert into perfis (espaco_id, acompanhado_id, plataforma, usuario, nome) values (${A}, ${acomp!.id}, 'instagram', 'quemnaoesta', 'Quem Nao Esta')`)
+      const { sincronizarEtiquetas } = await import("../pesquisa/etiquetas")
+      await noProjeto(() => sincronizarEtiquetas(), A)
+      const [etiqueta] = await db.execute(drizzle.sql`select id from etiquetas where espaco_id = ${A} and nome = 'Quem Nao Esta'`) as unknown as { id: string }[]
+      const r = await comoA(`/gosto/etiquetas/${etiqueta!.id}/itens`)
+      expect(r.status).toBe(200)
+      expect(await r.json()).toBeNull()
+    })
+
+    it("etiqueta de outro projeto ou inexistente é 404, e id que não é uuid é 400", async () => {
+      await importar(A)
+      const conta = (await contas(A)).contas[0]!
+      await post(comoA, "/gosto/contas/acompanhar", { ids: [conta.id] })
+      const etiquetaId = await etiquetaDaConta(A, conta.id)
+      const deOutroProjeto = await comoB(`/gosto/etiquetas/${etiquetaId}/itens`)
+      expect(deOutroProjeto.status).toBe(404)
+      expect(JSON.stringify(await deOutroProjeto.json())).not.toContain(conta.usuario)
+      expect((await comoA("/gosto/etiquetas/99999999-9999-4999-8999-999999999999/itens")).status).toBe(404)
+      expect((await comoA("/gosto/etiquetas/nao-e-uuid/itens")).status).toBe(400)
+    })
   })
 })

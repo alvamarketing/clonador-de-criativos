@@ -1,6 +1,6 @@
 {
   "id": "pesquisa",
-  "versao": "1.13.0",
+  "versao": "1.15.0",
   "arquivos": [
     {
       "caminho": "apps/server/src/modulos/pesquisa/acoes-comum.ts",
@@ -39,7 +39,7 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/anuncios.test.ts",
-      "sha256": "55a58d5b77d52c23660ce00ca36907a9eaf46ff46ae4d8da68beb9a5a5b29ffe",
+      "sha256": "409c99ff86cd56a456db91112948ca56c56fef1cc1ff0bfffa771d4c5ce9a34f",
       "bytes": 18887
     },
     {
@@ -349,7 +349,7 @@
     },
     {
       "caminho": "apps/server/src/modulos/pesquisa/pagina-leitura.test.ts",
-      "sha256": "e0b6c55ba0ef51a435317fb003e64db0353a375374f5c0061b7d839dc2107340",
+      "sha256": "fba17d1f02d6698c504c5c5cb3356c4d6a03d86ba950a2fac189f7b19fb18e45",
       "bytes": 22538
     },
     {
@@ -778,6 +778,11 @@
       "bytes": 9458
     },
     {
+      "caminho": "apps/web/src/modulos/pesquisa/components/publicacoes-da-conta.tsx",
+      "sha256": "9f7fa97769b6386de616dbecfa42daf9a324e61a90795137499323b1c72b22b1",
+      "bytes": 3363
+    },
+    {
       "caminho": "apps/web/src/modulos/pesquisa/components/rede-icone.tsx",
       "sha256": "cfe70edf7d8f441c00d31645a5e415c078c27aedb86d17cd36fc01ff77ae3ee8",
       "bytes": 554
@@ -799,18 +804,18 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/en.ts",
-      "sha256": "b26795fad36c4de3828b655304478169cf04f1c7c8cde6c0b6b7c07ac38508ef",
-      "bytes": 72443
+      "sha256": "cc4735e98314d813cffc9e31309f48cb3eb2b98c5215593b967d4e97c92acbd2",
+      "bytes": 72780
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/es.ts",
-      "sha256": "c499162a84f8b852b9bee9cefe59e159d66ea586df9fc97f2dc5520c16d821e0",
-      "bytes": 76173
+      "sha256": "a032728824e9172c12b47b0d52d47ac61b0885ded8928ac9089267762eb6f168",
+      "bytes": 76535
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/i18n/pt.ts",
-      "sha256": "b9efd2bc67a1399d88834e56e1cff48f6cb54075eb8d4ca723fcbf648f8d9689",
-      "bytes": 74078
+      "sha256": "a50e9d0ccbc8c19fd1a2e1d4013df5c36995a74e51d905045878a1ecdf1765fd",
+      "bytes": 74432
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/index.tsx",
@@ -929,8 +934,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/acompanhado.tsx",
-      "sha256": "e97d0ea4ff0c2fe08d9500b6b0ad2abca640f4616a75ab15ff84806681c6d6af",
-      "bytes": 6636
+      "sha256": "acd0212c786c32a02fce019aaac8a48fe24c0d9473f2ddd8c3a4accd1a9d1fdc",
+      "bytes": 7775
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/anuncios/index.tsx",
@@ -954,8 +959,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/etiquetas/etiqueta.tsx",
-      "sha256": "267fc9d031250feca0e17e0801cbda8df62daa5dfb70e193d95ba5731498f438",
-      "bytes": 12320
+      "sha256": "94dfe3cb755aa4bc5652f52a4df410f724b8a5617cd14ed3560d87b326a485f8",
+      "bytes": 12455
     },
     {
       "caminho": "apps/web/src/modulos/pesquisa/pages/etiquetas/index.tsx",
@@ -984,22 +989,22 @@
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALAR.es.md",
-      "sha256": "6151d6ed3b48514909204b791238c8e1e1ec03e1e89afdc169c26dcb50635892",
-      "bytes": 18965
+      "sha256": "97e0974edfb059e5d53e0dd0db124077e7f361646233bb3ed8df59e8b4b7c981",
+      "bytes": 19035
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALAR.md",
-      "sha256": "3815df2defc7b717ea1b573cf935122285efa262a852bc548da95e7b5991ca0d",
-      "bytes": 18646
+      "sha256": "3d084827f9c07bc13bea020f29a4585253287f9be65ff293cc9903843b87be73",
+      "bytes": 18716
     },
     {
       "caminho": "docs/modulos/pesquisa/INSTALL.md",
-      "sha256": "128ca38d90891dfbf43702dbbf657eb54cb85d8ca3ab30daa059c79a747b7c9e",
-      "bytes": 18461
+      "sha256": "d06f8e9f0574b5b23d4e8b513336a9b7b77d356cf263a8a31f33decb0dae426e",
+      "bytes": 18531
     },
     {
       "caminho": "modulos/pesquisa.json",
-      "sha256": "64177293dbe05b141e3dcb9d35242bb6b13d8fc973440560460b56547d1fd35c",
+      "sha256": "5586042001167b9d3acace4ea8369152c4d3920748fc1ee3c01e3b777ffae8e9",
       "bytes": 1894
     }
   ]

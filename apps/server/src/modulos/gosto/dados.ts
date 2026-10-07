@@ -316,6 +316,26 @@ export async function itensDaConta(id: string): Promise<ItensDaConta | null> {
   return montarItensDaConta({ conta, linhas, porTipo })
 }
 
+/**
+ * O que a pessoa viu, curtiu e salvou de uma pessoa ou negócio da Pesquisa (uma etiqueta): acha o @ do Instagram dele entre as contas
+ * da etiqueta e devolve os itens da conta do Meu gosto com esse @. Sem Instagram, ou sem a conta no Meu gosto, devolve nulo. O projeto
+ * filtra os perfis, então uma etiqueta de outro projeto também dá nulo; quem chama confere se a etiqueta existe.
+ */
+export async function itensDaEtiqueta(etiquetaId: string): Promise<ItensDaConta | null> {
+  const doInstagram = await db
+    .select({ usuario: perfis.usuario })
+    .from(perfis)
+    .where(and(doProjeto(perfis.espacoId), eq(perfis.etiquetaId, etiquetaId), eq(perfis.plataforma, "instagram")))
+  if (doInstagram.length === 0) return null
+  const [conta] = await db
+    .select({ id: gostoContas.id })
+    .from(gostoContas)
+    .where(and(doProjeto(gostoContas.espacoId), inArray(gostoContas.usuario, doInstagram.map((p) => chaveDoUsuario(p.usuario)))))
+    .orderBy(desc(gostoContas.pontos), asc(gostoContas.id))
+    .limit(1)
+  return conta ? itensDaConta(conta.id) : null
+}
+
 /** Grava (ou apaga, com null) a decisão da pessoa. Devolve a conta, ou null se ela não for deste projeto. */
 export async function decidirConta(id: string, decisao: Classe | null): Promise<ContaGosto | null> {
   const atualizadas = await db

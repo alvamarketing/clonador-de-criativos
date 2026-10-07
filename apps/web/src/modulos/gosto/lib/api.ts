@@ -7,6 +7,7 @@ import type {
   EscopoSeguidores,
   EstadoGosto,
   Estimativa,
+  ItensDaConta,
   PedidoDeAcompanhar,
   RespostaDaImportacao,
   RespostaDeAcompanhar,
@@ -36,6 +37,10 @@ export const apiGosto = {
    */
   contas: (pedido: PedidoDeContas = {}) =>
     servidor<RespostaDasContas>(`/gosto/contas?${consultaDasContas(pedido)}`),
+
+  /** O que a pessoa viu, curtiu e salvou desta conta. Só lê o que já está guardado: grátis, sem serviço externo. */
+  itensDaConta: (id: string) =>
+    servidor<ItensDaConta>(`/gosto/contas/${encodeURIComponent(id)}/itens`),
 
   decidir: (id: string, decisao: Classe | null) =>
     servidor<ContaGosto>(`/gosto/contas/${encodeURIComponent(id)}`, {

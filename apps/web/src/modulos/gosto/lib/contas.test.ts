@@ -7,6 +7,7 @@ import {
   comDecisao,
   comSugestaoPendente,
   consultaDasContas,
+  contaDoPainel,
   contarPorFiltro,
   decisaoDoClique,
   filtrarContas,
@@ -408,5 +409,26 @@ describe("o foco quando a conta decidida some da lista", () => {
     expect(idDoProximoFoco(antes, antes, "b")).toBeNull()
     expect(idDoProximoFoco(antes, ["a"], "z")).toBeNull()
     expect(idDoProximoFoco(["a"], [], "a")).toBeNull()
+  })
+})
+
+describe("a conta do painel aberto", () => {
+  it("usa a versão da lista de agora, com a decisão que a pessoa acabou de dar", () => {
+    const aberta = conta({ id: "x", decisao: null })
+    const naLista = comDecisao(aberta, "interesse")
+    expect(contaDoPainel([[conta(), naLista]], aberta)).toBe(naLista)
+  })
+
+  it("a primeira lista que tem a conta vence, e uma lista ausente é pulada", () => {
+    const aberta = conta({ id: "x" })
+    const daPrimeira = comDecisao(aberta, "relacao")
+    const daSegunda = comDecisao(aberta, "ignorar")
+    expect(contaDoPainel([undefined, [daPrimeira], [daSegunda]], aberta)).toBe(daPrimeira)
+  })
+
+  it("quando nenhuma lista a traz mais (o filtro a tirou), vale a última versão vista", () => {
+    const aberta = conta({ id: "x" })
+    expect(contaDoPainel([[conta(), conta()], undefined], aberta)).toBe(aberta)
+    expect(contaDoPainel([], aberta)).toBe(aberta)
   })
 })

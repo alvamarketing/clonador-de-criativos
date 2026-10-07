@@ -96,6 +96,19 @@ export function useContasDoServidor(
   })
 }
 
+/**
+ * O que a pessoa viu, curtiu e salvou de uma conta (o painel "Ver os conteúdos"). Sem id, a consulta não sai: o painel fechado não pede nada.
+ * Sempre de novo ao abrir (a classificação pode ter chegado), mas o que já estava em cache aparece na hora.
+ */
+export function useItensDaConta(contaId: string | null) {
+  return useQuery({
+    queryKey: chavesDoGosto.itensDaConta(contaId ?? ""),
+    queryFn: () => apiGosto.itensDaConta(contaId!),
+    enabled: contaId !== null,
+    staleTime: 0,
+  })
+}
+
 /** O retrato. Ao ligar ou desligar "incluir contas sem decisão", mantém o anterior na tela até o novo chegar. */
 export function useAnalise(incluirSemDecisao: boolean) {
   return useQuery({
@@ -294,6 +307,7 @@ export function useApagarDados() {
         },
         [
           chavesDoGosto.contas(),
+          chavesDoGosto.itens(),
           chavesDoGosto.analise(),
           chavesDoGosto.estimativas(),
         ]

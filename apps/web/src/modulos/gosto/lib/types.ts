@@ -26,6 +26,8 @@ export type MotivoSugestao =
 
 export type Contagens = Partial<Record<TipoInteracao, number>>
 
+export type Formato = "reel" | "post" | "story" | "outro"
+
 export interface ContaGosto {
   id: string
   usuario: string
@@ -165,4 +167,38 @@ export interface AnaliseGosto {
     texto: string
     url: string
   }[]
+}
+
+/** Uma interação da pessoa com uma publicação da conta (o painel "Ver os conteúdos"). */
+export interface ItemDaConta {
+  id: string
+  tipo: TipoInteracao
+  formato: Formato
+  /** Nulo para comentário e para story: o primeiro não tem link, e o do segundo some em 24 horas. */
+  url: string | null
+  interagiuEm: string
+  /** Vazia se a publicação não tinha legenda. */
+  legenda: string
+  hashtags: string[]
+  /** A natureza que o Jev achou, quando o item foi classificado e a resposta não é `incerto`. */
+  natureza: string | null
+  /** O tema que o Jev achou, com a mesma regra. */
+  tema: string | null
+}
+
+export interface ItensDaConta {
+  conta: {
+    id: string
+    usuario: string
+    nome: string | null
+    seguidores: number | null
+  }
+  /** Até 200, com os salvos primeiro. Stories curtidos e comentários não vêm aqui, só na contagem. */
+  itens: ItemDaConta[]
+  /** Quantos itens com conteúdo a conta tem no total: passando de 200, a lista é só o começo. */
+  total: number
+  /** A contagem de todos os itens da conta, inclusive stories curtidos e comentários. */
+  porTipo: Contagens
+  /** Stories curtidos mais comentários: o app não guarda o conteúdo deles. */
+  semConteudo: number
 }

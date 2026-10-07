@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm"
 import { db } from "../../db"
 import { tarefas } from "../../db/schema"
 import { doProjeto, projetoAtual } from "../../projeto-atual"
@@ -8,6 +8,7 @@ import { analisar, LEGENDA_MINIMA_PARA_CLASSIFICAR, type ContaParaAnalise, type 
 import { paraContaGosto, type AgregadoDeClassificacao } from "./contas"
 import { chavesDoGosto } from "./estimativa"
 import type { ResultadoDaLeitura } from "./importar"
+import { montarItensDaConta, LIMITE_DE_ITENS_DA_CONTA, ORDEM_DOS_TIPOS, TIPOS_SEM_CONTEUDO, type ItensDaConta, type LinhaDeItem } from "./itens-da-conta"
 import { chaveDoUsuario, contarAcompanhadas, ligacoesPorUsuario, type PerfilDaPesquisa } from "./ligacao"
 import { calcularPontos, totalDeInteracoes } from "./pontos"
 import { gostoArquivos, gostoContas, gostoItens } from "./schema"
@@ -277,6 +278,42 @@ export async function contaDoProjeto(id: string): Promise<ContaGosto | null> {
   if (!linha) return null
   const ligacoes = ligacoesPorUsuario(await perfisDoInstagram(db, [chaveDoUsuario(linha.usuario)]))
   return paraContaGosto(linha, (await agregadosDeClassificacao(db, [id])).get(id), ligacoes.get(chaveDoUsuario(linha.usuario)))
+}
+
+/** A posição do tipo na ordem da lista, feita no banco para ele cortar nos primeiros itens. Os tipos vêm de uma constante, nunca do pedido. */
+const posicaoDoTipoNoBanco = sql`case ${gostoItens.tipo} ${sql.join(ORDEM_DOS_TIPOS.map((tipo, i) => sql`when ${tipo} then ${i}::int`), sql` `)} else ${ORDEM_DOS_TIPOS.length}::int end`
+
+/**
+ * O que a pessoa viu, curtiu e salvou de uma conta (o painel "Ver os conteúdos"). Só lê o que já está em `gosto_itens`: sem serviço externo.
+ * A conta e cada item levam o projeto: uma conta de outro projeto é "não encontrada" (nulo), e um item de outro projeto nunca entra,
+ * nem se estiver preso ao id desta conta.
+ */
+export async function itensDaConta(id: string): Promise<ItensDaConta | null> {
+  const [conta] = await db
+    .select({ id: gostoContas.id, usuario: gostoContas.usuario, nome: gostoContas.nome, seguidores: gostoContas.seguidores })
+    .from(gostoContas)
+    .where(and(eq(gostoContas.id, id), doProjeto(gostoContas.espacoId)))
+  if (!conta) return null
+  const daConta = and(doProjeto(gostoItens.espacoId), eq(gostoItens.contaId, id))
+  const contagens = await db.select({ tipo: gostoItens.tipo, n: sql<number>`count(*)::int` }).from(gostoItens).where(daConta).groupBy(gostoItens.tipo)
+  const linhas: LinhaDeItem[] = await db
+    .select({
+      id: gostoItens.id,
+      tipo: gostoItens.tipo,
+      formato: gostoItens.formato,
+      url: gostoItens.url,
+      interagiuEm: gostoItens.interagiuEm,
+      legenda: gostoItens.legenda,
+      hashtags: gostoItens.hashtags,
+      classificacao: gostoItens.classificacao,
+    })
+    .from(gostoItens)
+    .where(and(daConta, notInArray(gostoItens.tipo, [...TIPOS_SEM_CONTEUDO])))
+    .orderBy(posicaoDoTipoNoBanco, desc(gostoItens.interagiuEm), asc(gostoItens.id))
+    .limit(LIMITE_DE_ITENS_DA_CONTA)
+  const porTipo: Contagens = {}
+  for (const c of contagens) porTipo[c.tipo as TipoInteracao] = c.n
+  return montarItensDaConta({ conta, linhas, porTipo })
 }
 
 /** Grava (ou apaga, com null) a decisão da pessoa. Devolve a conta, ou null se ela não for deste projeto. */

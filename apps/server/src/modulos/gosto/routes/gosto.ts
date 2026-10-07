@@ -7,7 +7,7 @@ import { t } from "../../../i18n"
 import { acompanharContas } from "../acompanhar"
 import { ESCOPOS, estimarClassificacao, estimarSeguidores, pedirClassificacao, pedirSeguidores } from "../acoes"
 import { filtrarContas, FILTROS_DE_CLASSE, ordenarContas, ORDENS } from "../contas"
-import { aceitarSugestoes, analisarGosto, apagarTudo, decidirConta, estadoDoGosto, listarContas } from "../dados"
+import { aceitarSugestoes, analisarGosto, apagarTudo, decidirConta, estadoDoGosto, itensDaConta, listarContas } from "../dados"
 import { ErroDeImportacao, importarZip } from "../importacao"
 import { ExcessoNaImportacao, LIMITES_DA_IMPORTACAO } from "../importar"
 import { ErroDeZip, LIMITES } from "../zip"
@@ -101,6 +101,14 @@ rotasGosto.patch("/gosto/contas/:id", zValidator("param", idParam, corpoInvalido
   // Conta de outro projeto é "não encontrada", igual a um id que não existe: nunca se revela que existe lá.
   if (!conta) return c.json({ erro: t("gosto.contaNaoEncontrada") }, 404)
   return c.json(conta)
+})
+
+// O que a pessoa viu, curtiu e salvou desta conta. Só lê o que já está guardado: não chama serviço nenhum e não gasta.
+rotasGosto.get("/gosto/contas/:id/itens", zValidator("param", idParam, corpoInvalido), async (c) => {
+  const itens = await itensDaConta(c.req.valid("param").id)
+  // Conta de outro projeto é "não encontrada", igual a um id que não existe.
+  if (!itens) return c.json({ erro: t("gosto.contaNaoEncontrada") }, 404)
+  return c.json(itens)
 })
 
 rotasGosto.post("/gosto/contas/decisao", zValidator("json", z.object({ aceitarSugestoes: z.literal(true) }), corpoInvalido), async (c) => c.json({ alteradas: await aceitarSugestoes() }))

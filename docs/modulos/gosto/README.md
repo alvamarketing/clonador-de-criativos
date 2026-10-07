@@ -35,6 +35,20 @@ Cada conta da lista tem um botão para ser mandada a **Redes sociais** e a **Pes
 
 `POST /api/gosto/contas/acompanhar`, com o corpo `{ "ids": ["<id da conta>", ...] }` (de 1 a 500 contas, de qualquer classe) ou `{ "classe": "interesse" }` (as de Interesse que ainda não são acompanhadas, as de mais pontos primeiro, até 500). Responde `{ criados, jaAcompanhados, restantes }`. Corpo inválido é 400 em português. Também vieram à conta (`GET /api/gosto/contas`) os campos `acompanhadoId` e `etiquetaId` (nulos quando a conta não é acompanhada) e ao resumo de `GET /api/gosto/estado` os números `acompanhadas` e `interesseSemAcompanhar`.
 
+## Ver os conteúdos
+
+Quando a lista mostra "Thaisa Valdez, 3 reels vistos" e a pessoa não lembra quem é, o botão **Ver os conteúdos** (o ícone de lista com vídeo, à esquerda dos três botões de decisão) abre um painel lateral com o que ela viu, curtiu, salvou e comentou dessa conta. Serve para lembrar quem é e decidir se o conteúdo é bom.
+
+- **É grátis.** O painel lê só o que a importação já guardou (tipo, formato, link, data, legenda, hashtags e a classificação, quando existe). Não chama Apify, Jev nem outro serviço, não cria tarefa na fila e não grava custo. A consulta só sai quando o painel abre.
+- **O que aparece.** No cabeçalho: iniciais, nome, @ com link para o Instagram, seguidores e as três decisões (Interesse, Relação e Ignorar). Abaixo, chips com a contagem de cada tipo ("2 salvos", "5 curtidas", "3 reels vistos"). Em cada item: o que a pessoa fez (Salvou, Curtiu, Viu, Viu o vídeo), o formato (Reel ou Post), a data, a legenda (os primeiros 280 caracteres, com "ver mais"; sem legenda, o painel diz "sem legenda"), até 6 hashtags, a natureza e o tema quando o Jev já classificou o item (e não ficou em dúvida) e o link **Ver no Instagram**.
+- **Ordem.** Salvos, comentários, curtidas, vídeos assistidos, posts vistos, reels vistos e stories curtidos. Dentro de cada tipo, o mais recente primeiro. A lista traz até 200 itens: com mais que isso, o painel avisa "Mostrando 200 de N".
+- **O que não aparece.** Stories curtidos e comentários entram só na contagem. O link de um story some em 24 horas, e o texto de um comentário nunca é guardado. O painel diz quantos são ("79 stories curtidos e 3 comentários: o app não guarda o conteúdo deles"), e uma conta que só tem esses dois tipos mostra "Esta conta só tem stories curtidos". Também não há capa, vídeo nem imagem: o arquivo do Instagram não os traz, e o painel não busca nada fora do app.
+- **Decidir depois de ver.** O cabeçalho repete os três botões de decisão, com o mesmo controle e a mesma gravação da linha (a decisão aparece na hora e as chamadas da mesma conta seguem em fila). A linha e o painel mostram sempre a mesma decisão.
+- **Teclado e celular.** O foco vai para o painel ao abrir e volta ao botão da linha ao fechar. Esc e o X fecham. No celular o painel ocupa a largura toda, e os botões têm 44 px.
+- **Isolamento.** A conta e cada item levam o projeto na consulta: uma conta de outro projeto responde 404, como um id que não existe, e um item de outro projeto nunca entra na lista nem na contagem.
+
+`GET /api/gosto/contas/:id/itens` responde `{ conta: { id, usuario, nome, seguidores }, itens, total, porTipo, semConteudo }`. `itens` é a lista de até 200 (cada um com `id`, `tipo`, `formato`, `url`, `interagiuEm`, `legenda`, `hashtags`, `natureza` e `tema`; `url` é nula num story visto), `total` é quantos itens com conteúdo a conta tem, `porTipo` é a contagem de todos os itens da conta e `semConteudo` soma stories curtidos e comentários. Id que não é um uuid é 400 em português, e conta de outro projeto ou inexistente é 404 ("Conta não encontrada.").
+
 ## Chaves e custos
 
 Importar e ordenar as contas é grátis e não precisa de chave. Os dois passos pagos são opcionais, mostram o custo no ícone do cifrão antes e só rodam no clique, respeitando o limite de gasto do dia.
@@ -66,7 +80,7 @@ A própria conta da pessoa pode aparecer na lista (ela vê o próprio perfil e c
 
 ## Para quem mexe no código
 
-- Servidor: `apps/server/src/modulos/gosto/` (importação em `zip.ts` e `importar.ts`, regras em `pontos.ts`, `sugestao.ts` e `analise.ts`, a ligação com a Pesquisa em `ligacao.ts` (regras) e `acompanhar.ts` (escrita), rotas em `routes/gosto.ts`, tarefas em `jobs/`). O desenho completo está em `docs/superpowers/specs/2026-10-06-meu-gosto-design.md`.
+- Servidor: `apps/server/src/modulos/gosto/` (importação em `zip.ts` e `importar.ts`, regras em `pontos.ts`, `sugestao.ts` e `analise.ts`, a ligação com a Pesquisa em `ligacao.ts` (regras) e `acompanhar.ts` (escrita), o painel Ver os conteúdos em `itens-da-conta.ts` (regras) e `itensDaConta` em `dados.ts` (consulta), rotas em `routes/gosto.ts`, tarefas em `jobs/`). O desenho completo está em `docs/superpowers/specs/2026-10-06-meu-gosto-design.md`.
 - Os testes usam uma exportação inventada (`fixture.ts`) com a acentuação quebrada de propósito, e nunca chamam o Apify nem o Jev. Os de integração pedem um banco só de teste: veja o cabeçalho de `apps/server/src/testes/ajuda-integracao.ts`.
 - O módulo só importa a Pesquisa (`depende`: as tabelas `acompanhados` e `perfis`, `redeDe` e `sincronizarEtiquetas`), nunca edita o núcleo nem a Pesquisa, e todo texto que a pessoa lê passa por `t("gosto.chave")` nos dicionários `i18n/{pt,en,es}.ts`.
 - As tabelas nascem em `migracoes/NNNN_nome.sql`. Nunca edite uma migração já aplicada: crie a próxima.

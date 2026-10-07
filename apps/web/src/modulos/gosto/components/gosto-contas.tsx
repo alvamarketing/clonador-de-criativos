@@ -11,6 +11,7 @@ import {
   CheckCheck,
   CircleCheck,
   Info,
+  ListVideo,
   LoaderCircle,
   Search,
   SearchX,
@@ -35,6 +36,8 @@ import { destinosDoAcompanhar, emEnvio, linhaEmEnvio } from "../lib/acompanhar"
 import { chavesDoGosto } from "../lib/chaves"
 import {
   ATRASO_DA_BUSCA_MS,
+  comDecisao,
+  contaDoPainel,
   filtrarContas,
   FILTROS,
   idDoProximoFoco,
@@ -66,8 +69,15 @@ import type {
 import { AcompanharInteresse, ResultadoDoAcompanhar } from "./gosto-acompanhar"
 import { ChipsDeEscolha } from "./gosto-chips"
 import { ICONE_DA_CLASSE, LinhaDaConta } from "./gosto-conta-linha"
+import { PainelDosConteudos } from "./gosto-conteudos"
 
 const CLASSES: readonly Classe[] = ["interesse", "relacao", "ignorar"]
+
+/** O painel "Ver os conteúdos": a conta que ele mostra e se está aberto. A conta fica guardada com o painel fechando, para a animação de saída ainda a mostrar. */
+interface PainelAberto {
+  conta: ContaGosto
+  aberto: boolean
+}
 
 /** Valor que só acompanha o original depois de `ms` sem mudar: a busca no servidor espera a pessoa parar de digitar. */
 function useAtraso<T>(valor: T, ms: number): T {
@@ -79,7 +89,7 @@ function useAtraso<T>(valor: T, ms: number): T {
   return atrasado
 }
 
-/** A legenda dos ícones da linha (os três de decisão e o de acompanhar), sempre à vista: no celular não há dica de mouse, e assim os botões só de ícone se explicam. */
+/** A legenda dos ícones da linha (ver os conteúdos, os três de decisão e o de acompanhar), sempre à vista: no celular não há dica de mouse, e assim os botões só de ícone se explicam. */
 function Legenda() {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
@@ -101,6 +111,19 @@ function Legenda() {
           </li>
         )
       })}
+      <li className="flex items-start gap-1.5">
+        <ListVideo
+          className="mt-0.5 size-3.5 shrink-0 text-foreground"
+          aria-hidden
+        />
+        <span>
+          <b className="font-medium text-foreground">
+            {t("gosto.itens.nome")}
+          </b>
+          {": "}
+          {t("gosto.itens.explica")}
+        </span>
+      </li>
       <li className="flex items-start gap-1.5">
         <UserPlus
           className="mt-0.5 size-3.5 shrink-0 text-foreground"
@@ -241,6 +264,9 @@ export function ContasAba({
   const [busca, setBusca] = useState("")
   const [aceitou, setAceitou] = useState<number | null>(null)
   const [enviou, setEnviou] = useState<RespostaDeAcompanhar | null>(null)
+  // O painel "Ver os conteúdos": a última conta aberta continua guardada enquanto ele fecha (a animação ainda a mostra).
+  const [painel, setPainel] = useState<PainelAberto | null>(null)
+  const gatilhoDoPainel = useRef<HTMLElement | null>(null)
   const buscaAdiada = useDeferredValue(busca)
   const buscaDoServidor = useAtraso(busca.trim(), ATRASO_DA_BUSCA_MS)
 
@@ -275,6 +301,16 @@ export function ContasAba({
           ),
     [modo, servidor.data, contasCarregadas, filtro, buscaAdiada, ordem]
   )
+
+  // A conta do painel, na versão que a lista mostra agora (a decisão feita no painel e na linha vale nos dois), ou a última que se viu.
+  const contaAberta = useMemo(() => {
+    if (!painel) return null
+    const listas =
+      modo === "servidor"
+        ? [servidor.data?.contas, contasCarregadas]
+        : [contasCarregadas, servidor.data?.contas]
+    return contaDoPainel(listas, painel.conta)
+  }, [painel, modo, servidor.data, contasCarregadas])
 
   // O que está a caminho, de qualquer controle da tela: só as linhas envolvidas ficam com o botão desligado (as outras não se redesenham).
   const pedidosEmEnvio = useAcompanharEmEnvio()
@@ -325,10 +361,34 @@ export function ContasAba({
       setAceitou(null)
       setEnviou(null)
       decididaId.current = conta.id
-      decidirConta({ id: conta.id, decisao, anterior: conta.decisao })
+      // O painel aberto mostra a decisão na hora, mesmo que o filtro ativo tire a conta da lista (a lista é a primeira fonte dele).
+      const noPainel = (c: Classe | null) => (p: PainelAberto | null) =>
+        p && p.conta.id === conta.id
+          ? { ...p, conta: comDecisao(p.conta, c) }
+          : p
+      setPainel(noPainel(decisao))
+      decidirConta(
+        { id: conta.id, decisao, anterior: conta.decisao },
+        { onError: () => setPainel(noPainel(conta.decisao)) }
+      )
     },
     [decidirConta, limparErro]
   )
+
+  const aoVerConteudos = useCallback((conta: ContaGosto, botao: HTMLElement) => {
+    gatilhoDoPainel.current = botao
+    setPainel({ conta, aberto: true })
+  }, [])
+  const aoFecharPainel = useCallback(
+    () => setPainel((p) => p && { ...p, aberto: false }),
+    []
+  )
+  // O foco volta ao botão da linha. Se a linha saiu da lista enquanto o painel estava aberto (a decisão a tirou do filtro), vai para a aba.
+  const voltarFocoDoPainel = useCallback(() => {
+    const botao = gatilhoDoPainel.current
+    if (botao && document.contains(botao)) botao.focus()
+    else raiz.current?.focus()
+  }, [])
 
   const { mutate: acompanharConta, reset: limparErroDeAcompanhar } = acompanhar
   const aoAcompanhar = useCallback(
@@ -490,12 +550,20 @@ export function ContasAba({
                 conta={c}
                 aoDecidir={aoDecidir}
                 aoAcompanhar={aoAcompanhar}
+                aoVerConteudos={aoVerConteudos}
                 enviando={linhaEmEnvio(c, envio)}
               />
             ))}
           </ul>
         </>
       )}
+      <PainelDosConteudos
+        conta={contaAberta}
+        aberto={painel?.aberto ?? false}
+        aoFechar={aoFecharPainel}
+        aoDecidir={aoDecidir}
+        aoVoltarFoco={voltarFocoDoPainel}
+      />
     </div>
   )
 }

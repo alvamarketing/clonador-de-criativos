@@ -29,6 +29,9 @@ export const chavesDoGosto = {
     [...base(), "estimativa", "seguidores", escopo] as const,
   estimativaClassificacao: () =>
     [...base(), "estimativa", "classificacao"] as const,
+  /** Prefixo dos conteúdos de cada conta. Fora de "contas" de propósito: a decisão otimista reescreve toda lista de contas em cache e não pode tocar nestas. */
+  itens: () => [...base(), "itens"] as const,
+  itensDaConta: (contaId: string) => [...base(), "itens", contaId] as const,
   decidir: () => [...base(), "decidir"] as const,
   acompanhar: () => [...base(), "acompanhar"] as const,
 }

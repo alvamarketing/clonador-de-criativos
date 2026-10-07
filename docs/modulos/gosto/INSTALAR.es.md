@@ -1,4 +1,4 @@
-# Instalar el módulo Meu gosto (versión 1.1.0)
+# Instalar el módulo Meu gosto (versión 1.2.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
@@ -11,7 +11,7 @@ Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y m
 - El módulo **Pesquisa** debe estar en la versión **1.10.0** o más nueva. Si el tuyo es más antiguo, instala primero su zip nuevo.
 - Este módulo necesita el núcleo **1.7.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: Apify (opcional), Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-gosto-1.1.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-gosto-1.2.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -20,7 +20,7 @@ Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y m
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-gosto-1.1.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-gosto-1.2.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -33,13 +33,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-gosto-1.1.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-gosto-1.2.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-gosto-1.1.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-gosto-1.2.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -83,6 +83,9 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/gosto/importar.test.ts`
 - `apps/server/src/modulos/gosto/importar.ts`
 - `apps/server/src/modulos/gosto/index.ts`
+- `apps/server/src/modulos/gosto/itens-da-conta.integracao.test.ts`
+- `apps/server/src/modulos/gosto/itens-da-conta.test.ts`
+- `apps/server/src/modulos/gosto/itens-da-conta.ts`
 - `apps/server/src/modulos/gosto/ligacao.test.ts`
 - `apps/server/src/modulos/gosto/ligacao.ts`
 - `apps/server/src/modulos/gosto/perguntas.test.ts`
@@ -133,6 +136,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/gosto/components/gosto-chips.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-conta-linha.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-contas.tsx`
+- `apps/web/src/modulos/gosto/components/gosto-conteudos.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-copiar.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-faixa.tsx`
 - `apps/web/src/modulos/gosto/components/gosto-importar.tsx`
@@ -166,6 +170,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/gosto/lib/fila.ts`
 - `apps/web/src/modulos/gosto/lib/formato.test.ts`
 - `apps/web/src/modulos/gosto/lib/formato.ts`
+- `apps/web/src/modulos/gosto/lib/itens.test.ts`
+- `apps/web/src/modulos/gosto/lib/itens.ts`
 - `apps/web/src/modulos/gosto/lib/passos.test.ts`
 - `apps/web/src/modulos/gosto/lib/passos.ts`
 - `apps/web/src/modulos/gosto/lib/queries.ts`
@@ -194,7 +200,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/gosto.json`
 
-Total: 87 archivos.
+Total: 93 archivos.
 
 ## Si algo sale mal
 

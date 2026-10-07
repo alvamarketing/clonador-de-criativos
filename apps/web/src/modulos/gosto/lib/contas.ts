@@ -122,6 +122,21 @@ export const comDecisao = (
   decisao: Classe | null
 ): ContaGosto => ({ ...c, decisao, classe: decisao ?? c.sugestao })
 
+/**
+ * A conta do painel aberto: a versão que está numa das listas agora (com a decisão e a sugestão de agora) ou, se nenhuma a traz mais
+ * (o servidor filtrou a lista e a decisão a tirou dela), a última que a tela viu.
+ */
+export const contaDoPainel = (
+  listas: readonly (readonly ContaGosto[] | undefined)[],
+  ultima: ContaGosto
+): ContaGosto => {
+  for (const lista of listas) {
+    const achada = lista?.find((c) => c.id === ultima.id)
+    if (achada) return achada
+  }
+  return ultima
+}
+
 /** A lista depois de a pessoa decidir uma conta. As outras contas continuam o mesmo objeto (a tela não redesenha as linhas que não mudaram). */
 export const aplicarDecisao = (
   contas: readonly ContaGosto[],

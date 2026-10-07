@@ -1,6 +1,6 @@
 {
   "id": "gosto",
-  "versao": "1.1.0",
+  "versao": "1.2.0",
   "arquivos": [
     {
       "caminho": "apps/server/src/modulos/gosto/acoes.ts",
@@ -44,8 +44,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/gosto/dados.ts",
-      "sha256": "8410f1e38c90eb3d2e215305c03bfca2e098256874efe1e06fd31638c362af12",
-      "bytes": 21594
+      "sha256": "c8e688fd3f729ab16af1d16bb13bd7a2832b1f72f5d1027679f40774dbbb19f8",
+      "bytes": 23738
     },
     {
       "caminho": "apps/server/src/modulos/gosto/estimativa.test.ts",
@@ -103,6 +103,21 @@
       "bytes": 1061
     },
     {
+      "caminho": "apps/server/src/modulos/gosto/itens-da-conta.integracao.test.ts",
+      "sha256": "4c619117c605e4b9c2c711d29488cf38bd602acec5ca40180d6f21d2ef1de551",
+      "bytes": 17104
+    },
+    {
+      "caminho": "apps/server/src/modulos/gosto/itens-da-conta.test.ts",
+      "sha256": "3095dc2acf973b95c1f14c437dfe887801da7d1330f6368e64da635b80a69c8f",
+      "bytes": 9762
+    },
+    {
+      "caminho": "apps/server/src/modulos/gosto/itens-da-conta.ts",
+      "sha256": "e6278ee3dd0a09cc11f4762b329268a715bd8109c521f94c970ae2b8bd17923d",
+      "bytes": 5324
+    },
+    {
       "caminho": "apps/server/src/modulos/gosto/jobs/classificar-item.ts",
       "sha256": "f75deb6e8d382a3f16f1a39d18dcc0d09777ee63eedf3414561fa52b6416fc57",
       "bytes": 5354
@@ -154,8 +169,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/gosto/routes/gosto.ts",
-      "sha256": "6cfd072fa412d3148c50621911b3b5be7dfedebad953f561d7fcd8bdef20ea2c",
-      "bytes": 8219
+      "sha256": "6e17a34d464722e82c416774a315c70439b66d3d655b01acc974ae13116bb662",
+      "bytes": 8704
     },
     {
       "caminho": "apps/server/src/modulos/gosto/schema.ts",
@@ -214,13 +229,18 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/components/gosto-conta-linha.tsx",
-      "sha256": "8fcc09aad9bd6b05e5d0b05d086856414a65dfbf1c7e2e899a4e915fd5071065",
-      "bytes": 9190
+      "sha256": "9e6dd661f1d97c36f5f223c68093941bde8073f1cc9b2079042483f578d1caaf",
+      "bytes": 10326
     },
     {
       "caminho": "apps/web/src/modulos/gosto/components/gosto-contas.tsx",
-      "sha256": "fead03d31385f95b5444ad60729015ee2c33415948845a8de6b92c90e211c831",
-      "bytes": 16108
+      "sha256": "7a50af7f012017400c358cacc454ad5f3f7092f75e543cb534df432d0ca20dd1",
+      "bytes": 18823
+    },
+    {
+      "caminho": "apps/web/src/modulos/gosto/components/gosto-conteudos.tsx",
+      "sha256": "0824f5df16dbd35f7770ddba80bdf4ac743835d90a0aa9663fb59f70663c97a3",
+      "bytes": 13089
     },
     {
       "caminho": "apps/web/src/modulos/gosto/components/gosto-copiar.tsx",
@@ -244,18 +264,18 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/i18n/en.ts",
-      "sha256": "efad5b901216a753860b0907407239738a2a4a32c0236ae333deda8e80de2042",
-      "bytes": 17699
+      "sha256": "56950f8754017be55567d3a64b62a9dd7e505d9b985006823204bd242876bb77",
+      "bytes": 20108
     },
     {
       "caminho": "apps/web/src/modulos/gosto/i18n/es.ts",
-      "sha256": "2d884ad770f3cfeb83545be5cf8736bfd0e3e7f2af76a68222e452eed970d152",
-      "bytes": 18155
+      "sha256": "375e4637a6a3df3b8a9e0aa56ca6b9ecfd07153f3cf08f2877cdac8d60fd7e3d",
+      "bytes": 20694
     },
     {
       "caminho": "apps/web/src/modulos/gosto/i18n/pt.ts",
-      "sha256": "5a42a1cbecef1f5c499b75de96148e08e13371a9f9260340451284d8885abbfb",
-      "bytes": 17658
+      "sha256": "5186c91d69435d694a6e7d7e5a6428feea39b0017529fe78ac43e232e2c587f8",
+      "bytes": 20066
     },
     {
       "caminho": "apps/web/src/modulos/gosto/index.tsx",
@@ -274,8 +294,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/api.ts",
-      "sha256": "a001a0c12feeeeff72520b3f43df97935094dad64d5fd4c70ea5d3ed7115cb20",
-      "bytes": 2868
+      "sha256": "548c82bdddfd29af4885b2f4f67222aeda6a7c44eea8192edba4d966780aa205",
+      "bytes": 3117
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/arquivo.test.ts",
@@ -309,23 +329,23 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/chaves.test.ts",
-      "sha256": "eecccd89dc22efae709b5803b23ed79f89cc1fedb4434466f912a4c29e71d38e",
-      "bytes": 2870
+      "sha256": "c1d43379c0a41994f736f97da71cc71bb6c76ee5a60b25e2752a7b1e7d6e919f",
+      "bytes": 4477
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/chaves.ts",
-      "sha256": "011d89791cd3c9a3d5a7bdec6efaba5b873caa73727fb34eec91530b3fe10156",
-      "bytes": 1649
+      "sha256": "0c9aa9d748bf43c30dc5edee4a1f3e648709ee43e76f032bd78aeb92208cd0f5",
+      "bytes": 1937
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/contas.test.ts",
-      "sha256": "1f017e8210d6ebe074146c2c0c3b06fa6cb49e64c257e8fb5ae308fadc51d331",
-      "bytes": 12806
+      "sha256": "ca37bfb5c8f5829380a3626e6114ea437405efe88dc05506b81a3b0577d1af99",
+      "bytes": 13742
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/contas.ts",
-      "sha256": "8f8349959d6cd2bc5aade26144e59074f0dc56a61bcb3b17110903315f8f4781",
-      "bytes": 8084
+      "sha256": "c8d284f8bde500d5860c2083fab84a72d6d11e4f99eabb149b6b52bf73ef5f55",
+      "bytes": 8587
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/custo.test.ts",
@@ -354,13 +374,23 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/formato.test.ts",
-      "sha256": "1121a34a764e33d55c6537c97e03d3c51dd8a1a930d417006f86c95f7bd48fc9",
-      "bytes": 6200
+      "sha256": "8738cf73d4987af9c6a6d7bd2226a5edf187cb4751d367957dc8b318b5ad4584",
+      "bytes": 6738
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/formato.ts",
-      "sha256": "bd59c9e80aa13f04429e305a4dee47ef3872c75eaab073e8c089dddbd99c9636",
-      "bytes": 4033
+      "sha256": "8cf571bb1f2706a349d9c3dc2cafa7e8293e8e802d4662510050124fd1412b82",
+      "bytes": 4429
+    },
+    {
+      "caminho": "apps/web/src/modulos/gosto/lib/itens.test.ts",
+      "sha256": "57b32e7ef5439613729db79d4c2db120bce61934801b27c4152cdb930eb63859",
+      "bytes": 10299
+    },
+    {
+      "caminho": "apps/web/src/modulos/gosto/lib/itens.ts",
+      "sha256": "21390d6f595b94a90b9be83cd988d7166c06d43fbbf25c21811726f0f5ab653d",
+      "bytes": 4688
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/passos.test.ts",
@@ -374,8 +404,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/queries.ts",
-      "sha256": "a653dfceaf6c836406349e4ecebc960195ec8f2c36b2ca2358ba04f5015fc60d",
-      "bytes": 12368
+      "sha256": "1891c501a1318fbe5694bb1136280d26a05f93b6141ea2084357535b8e220885",
+      "bytes": 12911
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/resumo.test.ts",
@@ -394,13 +424,13 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/rotulos.ts",
-      "sha256": "fef7ebafdcbd915b0217832f85bb69889c7db19433831bd31df1c6852297d7fb",
-      "bytes": 1742
+      "sha256": "1081f8b9779699140b563338280c3bae22a7ccd423f2b8dc5e50dc2ec6232362",
+      "bytes": 2183
     },
     {
       "caminho": "apps/web/src/modulos/gosto/lib/types.ts",
-      "sha256": "7d6f4d58161f97ccbc15eb5f0ec5bcc2500d0b2c78b3f355bdda6852d2e7fe0f",
-      "bytes": 4803
+      "sha256": "2bb887bc2d33e69404e81b36f78d210441c19a00bd736d32bf9d5fa16582522f",
+      "bytes": 6088
     },
     {
       "caminho": "apps/web/src/modulos/gosto/pages/gosto.tsx",
@@ -409,27 +439,27 @@
     },
     {
       "caminho": "docs/modulos/gosto/INSTALAR.es.md",
-      "sha256": "c926ba80ba1f64773620e3a214d538f716389f4475260c4962ae0149b5abe8b6",
-      "bytes": 10490
+      "sha256": "dba8639dc0236f85527cf62fb69ba437bbd5a477da43d660e6dac6293dab3b4f",
+      "bytes": 10822
     },
     {
       "caminho": "docs/modulos/gosto/INSTALAR.md",
-      "sha256": "6a2f0cb0b5b9535200076fdb2fe75c8850aa514c6c1f747c38fe35698f40f17b",
-      "bytes": 10219
+      "sha256": "1d77f814f49127e0bb40a646c1f6f023b72f3f37874c7719272424171e48a91a",
+      "bytes": 10551
     },
     {
       "caminho": "docs/modulos/gosto/INSTALL.md",
-      "sha256": "cb5b35a0e09858c23d92d2c0c494c0ed7e13f85576c0ba672b5797a38b43232e",
-      "bytes": 10072
+      "sha256": "c83520317c975ea1c4eb6a01fd45a0deae1ed3dc68a92ec9787c931726fb6d3a",
+      "bytes": 10404
     },
     {
       "caminho": "docs/modulos/gosto/README.md",
-      "sha256": "53ab1e13238efd7a9190c4891135980808e2390660cdc8b463ca75948b4d4263",
-      "bytes": 10653
+      "sha256": "bcb6c710a8a9a66071b6274fe6ecf49c62815f2ec9150843f58471f118b5e0fe",
+      "bytes": 13888
     },
     {
       "caminho": "modulos/gosto.json",
-      "sha256": "e527d35a544a26b0de3460452c6d32471446853a1ad2a0a8cac35d0eeb91954e",
+      "sha256": "6225a29b00f8eff8660cb567bcb6826b20114340a9afb93aa761537679b15734",
       "bytes": 1876
     }
   ]

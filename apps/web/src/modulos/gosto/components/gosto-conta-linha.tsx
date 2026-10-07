@@ -6,6 +6,7 @@ import {
   ExternalLink,
   EyeOff,
   Lightbulb,
+  ListVideo,
   Sparkles,
   Users,
   type LucideIcon,
@@ -35,7 +36,7 @@ const CLASSES: readonly Classe[] = ["interesse", "relacao", "ignorar"]
  * O controle de decisão: três botões só de ícone, cada um com dica (`title`) e nome para leitor de tela. A decisão da pessoa fica marcada
  * (cor cheia). A sugestão do app aparece só como um contorno suave no botão sugerido, enquanto a pessoa não decidiu. Clicar no marcado desmarca.
  */
-function ControleDeDecisao({
+export function ControleDeDecisao({
   conta,
   aoDecidir,
 }: {
@@ -86,16 +87,47 @@ function ControleDeDecisao({
   )
 }
 
+/** O que a conta tem de decisão: "Você marcou: Interesse", ou a sugestão do app com os motivos, ou nada. Aparece na linha e no cabeçalho do painel. */
+export function SituacaoDaDecisao({ conta }: { conta: ContaGosto }) {
+  if (conta.decisao)
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-foreground">
+        <Check className="size-3.5 shrink-0 text-ok" aria-hidden />
+        {t("gosto.conta.voceMarcou", { classe: nomeDaClasse(conta.decisao) })}
+      </p>
+    )
+  if (!conta.sugestao) return null
+  return (
+    <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+      <Sparkles
+        className="mt-0.5 size-3.5 shrink-0 text-brand-soft"
+        aria-hidden
+      />
+      <span>
+        {conta.motivos.length > 0
+          ? t("gosto.conta.sugestaoComMotivos", {
+              classe: nomeDaClasse(conta.sugestao),
+              motivos: motivosEmPalavras(conta.motivos),
+            })
+          : t("gosto.conta.sugestao", { classe: nomeDaClasse(conta.sugestao) })}
+      </span>
+    </p>
+  )
+}
+
 /** Uma conta na lista. Só se redesenha quando a própria conta muda. */
 export const LinhaDaConta = memo(function LinhaDaConta({
   conta,
   aoDecidir,
   aoAcompanhar,
+  aoVerConteudos,
   enviando,
 }: {
   conta: ContaGosto
   aoDecidir: (conta: ContaGosto, decisao: Classe | null) => void
   aoAcompanhar: (conta: ContaGosto) => void
+  /** Abre o painel com o que a pessoa viu, curtiu e salvou desta conta. Recebe o botão, para o foco voltar a ele ao fechar. */
+  aoVerConteudos: (conta: ContaGosto, botao: HTMLElement) => void
   /** O pedido de acompanhar desta conta está a caminho: o botão fica desligado. */
   enviando: boolean
 }) {
@@ -176,34 +208,11 @@ export const LinhaDaConta = memo(function LinhaDaConta({
                 )}
               </ul>
             )}
-            {conta.decisao ? (
-              <p className="flex items-center gap-1.5 text-xs text-foreground">
-                <Check className="size-3.5 shrink-0 text-ok" aria-hidden />
-                {t("gosto.conta.voceMarcou", {
-                  classe: nomeDaClasse(conta.decisao),
-                })}
-              </p>
-            ) : conta.sugestao ? (
-              <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                <Sparkles
-                  className="mt-0.5 size-3.5 shrink-0 text-brand-soft"
-                  aria-hidden
-                />
-                <span>
-                  {conta.motivos.length > 0
-                    ? t("gosto.conta.sugestaoComMotivos", {
-                        classe: nomeDaClasse(conta.sugestao),
-                        motivos: motivosEmPalavras(conta.motivos),
-                      })
-                    : t("gosto.conta.sugestao", {
-                        classe: nomeDaClasse(conta.sugestao),
-                      })}
-                </span>
-              </p>
-            ) : null}
+            <SituacaoDaDecisao conta={conta} />
           </div>
         </div>
-        <div className="flex items-center justify-between gap-4 sm:justify-end">
+        {/* No celular os cinco botões de 44 px já ocupam quase a linha toda: quando não cabem ao lado dos seguidores, descem para a linha de baixo. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:flex-nowrap sm:justify-end">
           <div
             className="min-w-0 text-left sm:text-right"
             title={
@@ -219,7 +228,20 @@ export const LinhaDaConta = memo(function LinhaDaConta({
                 : t("gosto.conta.seguidores")}
             </p>
           </div>
-          <div className="inline-flex shrink-0 items-center gap-3">
+          <div className="ml-auto inline-flex shrink-0 items-center gap-3">
+            <button
+              type="button"
+              data-ver-conteudos
+              aria-haspopup="dialog"
+              title={t("gosto.itens.dica")}
+              aria-label={t("gosto.itens.botaoConta", {
+                usuario: conta.usuario,
+              })}
+              onClick={(e) => aoVerConteudos(conta, e.currentTarget)}
+              className="grid size-8 shrink-0 place-items-center rounded-lg border text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:size-11"
+            >
+              <ListVideo className="size-4" aria-hidden />
+            </button>
             <ControleDeDecisao conta={conta} aoDecidir={aoDecidir} />
             {acompanhada ? (
               // Mesmo tamanho do botão: os botões de decisão ficam alinhados de uma linha para a outra.

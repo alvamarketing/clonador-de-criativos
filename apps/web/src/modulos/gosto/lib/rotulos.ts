@@ -38,3 +38,11 @@ export const nomeDoValor = (valor: string): string =>
 /** O tipo da interação, no singular, para o rótulo de uma abertura de exemplo ("salvo", "curtida"). */
 export const nomeDoTipo = (tipo: string): string =>
   traduzirOuCru(`gosto.tipo.${tipo}`, tipo)
+
+/** O que a pessoa fez com a publicação, no passado: "Salvou", "Curtiu", "Viu o vídeo". */
+export const nomeDaAcao = (tipo: TipoInteracao): string =>
+  traduzirOuCru(`gosto.itens.acao.${tipo}`, tipo)
+
+/** O formato de UMA publicação, no singular ("Reel", "Post"). `nomeDoFormato` é o do gráfico, no plural. */
+export const nomeDoFormatoDoItem = (formato: string): string =>
+  traduzirOuCru(`gosto.itens.formato.${formato}`, formato)

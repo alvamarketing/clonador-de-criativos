@@ -4,6 +4,7 @@ import en from "../i18n/en"
 import es from "../i18n/es"
 import pt from "../i18n/pt"
 import {
+  dataCurta,
   dataPorExtenso,
   escaparMarkdown,
   fmtDolar,
@@ -38,6 +39,20 @@ describe("seguidores", () => {
     definirIdioma("en")
     expect(fmtSeguidores(12_000)).toBe("12K")
     expect(fmtSeguidores(2_300_000)).toBe("2.3M")
+  })
+})
+
+describe("data curta de um item", () => {
+  it("escreve dia, mês abreviado e ano, no idioma da tela", () => {
+    expect(comum(dataCurta("2026-10-07T12:00:00Z", "UTC"))).toBe("7 de out. de 2026")
+    definirIdioma("en")
+    expect(dataCurta("2026-10-07T12:00:00Z", "UTC")).toBe("Oct 7, 2026")
+    definirIdioma("es")
+    expect(comum(dataCurta("2026-10-07T12:00:00Z", "UTC"))).toMatch(/^7 oct\.? 2026$/)
+  })
+
+  it("data ilegível volta como veio, sem quebrar", () => {
+    expect(dataCurta("ontem")).toBe("ontem")
   })
 })
 

@@ -19,6 +19,18 @@ export function dataPorExtenso(iso: string, fuso?: string): string {
   })
 }
 
+/** "7 de out. de 2026": a data de uma interação na lista do painel. O `fuso` só serve aos testes. */
+export function dataCurta(iso: string, fuso?: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleDateString(localeAtual(), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    ...(fuso ? { timeZone: fuso } : {}),
+  })
+}
+
 /** "de 7 de outubro de 2025 a 6 de outubro de 2026". Sem as duas pontas, nada. */
 export function textoDoPeriodo(
   inicio: string | null,

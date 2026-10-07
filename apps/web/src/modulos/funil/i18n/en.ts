@@ -253,6 +253,8 @@ export default {
     "What the advertisers that have kept ads running for months have in common.",
   "funil.concorrente.ranking": "ranking position {n}",
   "funil.anunciante.titulo": "Advertiser",
+  "funil.anunciante.verAnuncios": "See their ads in the Meta Ad Library",
+  "funil.anunciante.paginaFacebook": "Facebook page",
   "funil.falta.sem_pagina": "No page to read: the entry is direct",
   "funil.entrada.titulo": "Funnel entry",
   "funil.entrada.whatsapp": "Direct WhatsApp",

@@ -79,8 +79,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/funil/mapa.ts",
-      "sha256": "2505432a74deac97a4872268d05c56dee7f1d71a24648dbfaffac31365a63fbb",
-      "bytes": 22420
+      "sha256": "eb5a7b040d155edaabbb42443d2e06019ab6830e7d86c3128d79bc2e0df6ea95",
+      "bytes": 22592
     },
     {
       "caminho": "apps/server/src/modulos/funil/maquina-anuncios.integracao.test.ts",
@@ -104,8 +104,8 @@
     },
     {
       "caminho": "apps/server/src/modulos/funil/modelo-funil.test.ts",
-      "sha256": "70c0df0d061e2b07451daf8ad91c8bb8075642430fc783e29e28ebed265e872c",
-      "bytes": 19800
+      "sha256": "b5c1e9de429d1c7b5bf9e3062480b6b2616993d92d2de62a44efa653886ca252",
+      "bytes": 19900
     },
     {
       "caminho": "apps/server/src/modulos/funil/modelo-funil.ts",
@@ -164,8 +164,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/funil/components/funil-concorrente.tsx",
-      "sha256": "5fd631f1666b2afc137d105f00484d8ce959bdbebb48ea2b2da2ee79eb18e1ca",
-      "bytes": 4179
+      "sha256": "73c6e50cc89628d8f46277fbe7d1891df7543c1df3f5b921338424d2f021935b",
+      "bytes": 4473
     },
     {
       "caminho": "apps/web/src/modulos/funil/components/funil-copiar.tsx",
@@ -179,8 +179,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/funil/components/funil-escolha.tsx",
-      "sha256": "258e2a9905e36ea143b7277482db3490dcc269df3272727d5e07ed62d9c7990d",
-      "bytes": 13381
+      "sha256": "bf596cb760b81c9e546364bb0f415c766e95b4a0a398d42f4f1b0f768d459b41",
+      "bytes": 14126
     },
     {
       "caminho": "apps/web/src/modulos/funil/components/funil-gasto.tsx",
@@ -209,18 +209,18 @@
     },
     {
       "caminho": "apps/web/src/modulos/funil/i18n/en.ts",
-      "sha256": "daca2c4792f50156d4e45be2de60ac5319f1390a4fa39fc014d6d811dcd086af",
-      "bytes": 18998
+      "sha256": "d43a4c692c097252b8cefe01ead3f1a4d43284950ff06fdb8b745bc612b66ee0",
+      "bytes": 19126
     },
     {
       "caminho": "apps/web/src/modulos/funil/i18n/es.ts",
-      "sha256": "b904886b88943f850603756fdfa310a2d28b4b2258af21fadf163b5386e628a2",
-      "bytes": 19701
+      "sha256": "470a8305e017a99232df4141e5899e2600b6720b9d2befd84ae2b02a557cc56e",
+      "bytes": 19852
     },
     {
       "caminho": "apps/web/src/modulos/funil/i18n/pt.ts",
-      "sha256": "a43ba099b82e65525f81f3c9c5e237b4979b922357a1382042788a5dcf9dec08",
-      "bytes": 19119
+      "sha256": "cd4ba2a4f7bb097ab413e498918f56a8b6121fee9d371495a7e0cac41c02d2be",
+      "bytes": 19273
     },
     {
       "caminho": "apps/web/src/modulos/funil/index.tsx",
@@ -244,8 +244,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/funil/lib/anunciante.ts",
-      "sha256": "4abda08b6ea23d82a537b70c179d2ed59485f9f99ea63f4e1605b7c35022d69e",
-      "bytes": 6521
+      "sha256": "243af15c0b2ec272ea02e41f17b46e7eb9db782f6862e2b89a9e7821993d31c3",
+      "bytes": 7062
     },
     {
       "caminho": "apps/web/src/modulos/funil/lib/api.ts",
@@ -256,6 +256,11 @@
       "caminho": "apps/web/src/modulos/funil/lib/atraso.ts",
       "sha256": "5792c0c97b00dfad3318eb2710aa5fcb1b3857a7fd0236954fd26be609212002",
       "bytes": 581
+    },
+    {
+      "caminho": "apps/web/src/modulos/funil/lib/biblioteca-url.test.ts",
+      "sha256": "6c8d2031d01588572194ba9d5c844e2b4fb531d7aba7093d16a08438bc1a5a39",
+      "bytes": 820
     },
     {
       "caminho": "apps/web/src/modulos/funil/lib/caminho.test.ts",
@@ -269,8 +274,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/funil/lib/degraus.test.ts",
-      "sha256": "d2ff50842b6b552eda45038ae9ac0712fd1ed2f2280cc0bc7b219e953563448a",
-      "bytes": 28165
+      "sha256": "ac7f38e540af4de39bf84157885163a2803c93e6371cdb7af36930c7832eadff",
+      "bytes": 28202
     },
     {
       "caminho": "apps/web/src/modulos/funil/lib/degraus.ts",
@@ -299,8 +304,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/funil/lib/mapa-texto.test.ts",
-      "sha256": "74b4a319041454512a9712c507680393d2afa7e34240d771a7656fd24421d828",
-      "bytes": 14284
+      "sha256": "3213f27f516bb2e07e9c395d6a7cd8ac152066549cecdcf3762974e0db0abe30",
+      "bytes": 14323
     },
     {
       "caminho": "apps/web/src/modulos/funil/lib/mapa-texto.ts",
@@ -339,8 +344,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/funil/lib/types.ts",
-      "sha256": "2d8d68754169c19592bf314c65efb2b5f59b52bed7a45b7e1b044832145f2319",
-      "bytes": 9687
+      "sha256": "4ae516d26af8cd66736ba352c09c63e56ee60236ef347252e327e8fbdf99aceb",
+      "bytes": 9821
     },
     {
       "caminho": "apps/web/src/modulos/funil/pages/funil.tsx",
@@ -359,18 +364,18 @@
     },
     {
       "caminho": "docs/modulos/funil/INSTALAR.es.md",
-      "sha256": "c532b03ff2272aa2a96d5fa2af972e52c5cda4020990ed151aaaabd0cc5e71dd",
-      "bytes": 10004
+      "sha256": "303ace5de52f66110e91603f390a0de0651e76db3e53073cf380047f4d42cb83",
+      "bytes": 10062
     },
     {
       "caminho": "docs/modulos/funil/INSTALAR.md",
-      "sha256": "e56c5419195d06fa8f2aa2b5ba01dd7bc2f9db80fbfcb435ecf318edbb41f528",
-      "bytes": 9711
+      "sha256": "76335265c15eb614408b84af9f1881e4f567fb12770b5467d53f09fca16001d6",
+      "bytes": 9769
     },
     {
       "caminho": "docs/modulos/funil/INSTALL.md",
-      "sha256": "a3f0dac02411b0eed054f75bb3f0fd05fd4d3782eb928f3f0892674a492ed525",
-      "bytes": 9570
+      "sha256": "6b9cdef1ccf252a94b59dea70f0ffcf016dcc50763cbf3f6fa9146d972cc1df3",
+      "bytes": 9628
     },
     {
       "caminho": "docs/modulos/funil/README.md",

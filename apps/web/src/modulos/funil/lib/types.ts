@@ -228,6 +228,8 @@ export interface GoogleDoConcorrente {
 }
 
 export interface AnuncianteDoConcorrente {
+  /** O identificador da página na Meta: com ele o nome abre os anúncios dele na Biblioteca de Anúncios. */
+  anuncianteId: string
   nome: string
   pageUrl: string | null
   metricas: MetricasDoAnunciante

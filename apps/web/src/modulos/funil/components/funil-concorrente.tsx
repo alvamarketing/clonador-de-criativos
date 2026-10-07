@@ -6,7 +6,10 @@ import { resumoDoCaminho } from "../lib/caminho"
 import { degrausDoConcorrente, type ContextoDosDegraus } from "../lib/degraus"
 import { idDaColuna } from "../lib/sintese"
 import type { ConcorrenteDoFunil } from "../lib/types"
-import { entradaSemPagina } from "../lib/anunciante"
+import {
+  entradaSemPagina,
+  urlDaBibliotecaDoAnunciante,
+} from "../lib/anunciante"
 import { EntradaDoAnunciante, SelosDoGoogle } from "./funil-anunciante"
 import { DegrausDaColuna } from "./funil-degraus"
 
@@ -28,7 +31,10 @@ export function ColunaDoConcorrente({
   const numero = concorrente.indice
   const degraus = degrausDoConcorrente(concorrente, contexto)
   const { anunciante, google } = concorrente
-  const paginaDoAnunciante = urlSegura(anunciante?.pageUrl)
+  // O nome leva aos anúncios do anunciante na Biblioteca de Anúncios; sem o identificador, cai na página do Facebook.
+  const paginaDoAnunciante =
+    (anunciante && urlDaBibliotecaDoAnunciante(anunciante.anuncianteId)) ??
+    urlSegura(anunciante?.pageUrl)
   return (
     <li
       id={idDaColuna(numero)}
@@ -66,6 +72,7 @@ export function ColunaDoConcorrente({
                 href={paginaDoAnunciante}
                 target="_blank"
                 rel="noopener noreferrer"
+                title={t("funil.anunciante.verAnuncios")}
                 className="inline-flex max-w-full min-w-0 items-center gap-1 font-medium underline underline-offset-4"
               >
                 <span className="min-w-0 [overflow-wrap:anywhere]">

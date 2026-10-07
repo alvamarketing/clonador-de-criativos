@@ -312,6 +312,7 @@ describe("o texto do mapa no modo Anúncios", () => {
     posicao: 1,
     anuncios: null,
     anunciante: {
+      anuncianteId: "100200300400501",
       nome: "Alfa Cursos",
       pageUrl: "https://www.facebook.com/alfacursos",
       metricas,

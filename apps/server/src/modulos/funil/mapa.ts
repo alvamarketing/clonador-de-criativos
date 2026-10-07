@@ -79,6 +79,8 @@ export interface AnunciosDoConcorrente {
 
 /** Modo `anuncios`: o anunciante por trás do concorrente, como o ranking o viu. */
 export interface AnuncianteDoConcorrente {
+  /** O identificador da página na Meta: com ele a tela abre os anúncios dele na Biblioteca de Anúncios. */
+  anuncianteId: string
   nome: string
   pageUrl: string | null
   metricas: MetricasDoAnunciante
@@ -416,7 +418,7 @@ export async function carregarDadosDoFunil(funil: { id: string; buscaId: string 
       destinos,
       anuncios,
       caminho: caminhoDoConcorrente({ pagina, destinos, anuncios }),
-      ...(porAnuncios ? { anunciante: candidato ? { nome: candidato.nome, pageUrl: candidato.pageUrl, metricas: candidato.metricas, entrada: candidato.entrada } : null, google: l.google ?? null } : {}),
+      ...(porAnuncios ? { anunciante: candidato ? { anuncianteId: candidato.anuncianteId, nome: candidato.nome, pageUrl: candidato.pageUrl, metricas: candidato.metricas, entrada: candidato.entrada } : null, google: l.google ?? null } : {}),
     }
   })
 

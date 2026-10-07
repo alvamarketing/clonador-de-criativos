@@ -97,6 +97,7 @@ function anunciante(
   extra: Partial<AnuncianteDoConcorrente> = {}
 ): AnuncianteDoConcorrente {
   return {
+    anuncianteId: "100200300400500",
     nome: "Loja de Cursos",
     pageUrl: "https://www.facebook.com/lojadecursos",
     metricas: {

@@ -142,6 +142,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/funil/lib/anunciante.ts`
 - `apps/web/src/modulos/funil/lib/api.ts`
 - `apps/web/src/modulos/funil/lib/atraso.ts`
+- `apps/web/src/modulos/funil/lib/biblioteca-url.test.ts`
 - `apps/web/src/modulos/funil/lib/caminho.test.ts`
 - `apps/web/src/modulos/funil/lib/caminho.ts`
 - `apps/web/src/modulos/funil/lib/degraus.test.ts`
@@ -181,7 +182,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/funil.json`
 
-Total: 77 archivos.
+Total: 78 archivos.
 
 ## Si algo sale mal
 

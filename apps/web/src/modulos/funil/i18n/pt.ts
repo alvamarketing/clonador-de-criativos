@@ -250,6 +250,8 @@ export default {
     "O que os anunciantes que sustentam anúncios há meses têm em comum.",
   "funil.concorrente.ranking": "posição {n} no ranking",
   "funil.anunciante.titulo": "Anunciante",
+  "funil.anunciante.verAnuncios": "Ver os anúncios dele na Biblioteca de Anúncios da Meta",
+  "funil.anunciante.paginaFacebook": "Página no Facebook",
   "funil.falta.sem_pagina": "Sem página para ler: a entrada é direta",
   "funil.entrada.titulo": "Entrada do funil",
   "funil.entrada.whatsapp": "WhatsApp direto",

@@ -177,3 +177,12 @@ export function resumoDasMetricas(m: MetricasDoAnunciante): string[] {
     t("funil.metricas.copias", { count: m.copias }),
   ]
 }
+
+/**
+ * Os anúncios de um anunciante na Biblioteca de Anúncios da Meta (todos os países, só os ativos). Só aceita o identificador numérico da
+ * página; qualquer outra coisa dá nulo, e a tela cai no endereço da página do Facebook.
+ */
+export function urlDaBibliotecaDoAnunciante(anuncianteId: string): string | null {
+  if (!/^\d{5,25}$/.test(anuncianteId)) return null
+  return `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&view_all_page_id=${anuncianteId}&search_type=page&media_type=all`
+}

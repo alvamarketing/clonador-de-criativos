@@ -17,7 +17,10 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { urlSegura } from "@/modulos/pesquisa/lib/google"
-import { DIAS_DO_SUSTENTADO } from "../lib/anunciante"
+import {
+  DIAS_DO_SUSTENTADO,
+  urlDaBibliotecaDoAnunciante,
+} from "../lib/anunciante"
 import {
   alternarMarca,
   cliqueAlternaCartao,
@@ -59,7 +62,10 @@ function CartaoDoCandidato({
   desabilitado: boolean
 }) {
   const idNome = `candidato-${candidato.id}-nome`
-  const link = urlSegura(candidato.pageUrl)
+  const paginaNoFacebook = urlSegura(candidato.pageUrl)
+  // O nome leva aos anúncios dele na Biblioteca de Anúncios (é o que a pessoa quer ver); a página do Facebook fica num link à parte.
+  const link =
+    urlDaBibliotecaDoAnunciante(candidato.anuncianteId) ?? paginaNoFacebook
 
   function cliqueNoCartao(ev: MouseEvent<HTMLLIElement>) {
     const alvo = ev.target instanceof Element ? ev.target : null
@@ -111,6 +117,7 @@ function CartaoDoCandidato({
                   href={link}
                   target="_blank"
                   rel="noopener noreferrer"
+                  title={t("funil.anunciante.verAnuncios")}
                   className="inline-flex max-w-full min-w-0 items-center gap-1 underline-offset-4 hover:underline"
                 >
                   <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -127,6 +134,16 @@ function CartaoDoCandidato({
                 </span>
               )}
             </h3>
+            {paginaNoFacebook && link !== paginaNoFacebook && (
+              <a
+                href={paginaNoFacebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              >
+                {t("funil.anunciante.paginaFacebook")}
+              </a>
+            )}
           </div>
         </div>
       </div>

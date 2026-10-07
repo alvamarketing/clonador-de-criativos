@@ -45,6 +45,9 @@ const DO_A = {
   concorrente: id(15),
   /** O funil em andamento (o "Cancelar" dele funcionaria). */
   funilEmAndamento: id(16),
+  /** A conta (e o item dela) do Meu gosto. */
+  contaGosto: id(17),
+  itemGosto: id(18),
 }
 const TODOS_OS_IDS_DO_A = Object.values(DO_A)
 
@@ -54,6 +57,7 @@ const ARQUIVOS = [/\/foto$/, /\/capa$/, /\/lamina\/:n$/, /\/arquivo$/, /\/imagen
 const GLOBAIS = [/^\/(config|ajustes|aparencia|modulos|saude|projetos)(\/|$)/, /estimativa/, /^\/geradores$/]
 
 const ENTIDADE_DA_ROTA: Record<string, keyof typeof DO_A> = {
+  gosto: "contaGosto",
   pedidos: "pedido",
   perfis: "perfil",
   publicacoes: "publicacao",
@@ -72,6 +76,7 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
   let sql: typeof import("drizzle-orm").sql
   let temCriacao = false
   let temFunil = false
+  let temGosto = false
   let comoB: (caminho: string, init?: RequestInit) => Promise<Response>
   let comoA: (caminho: string, init?: RequestInit) => Promise<Response>
 
@@ -91,6 +96,12 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
       union all select 'funis', count(*)::int from funis where espaco_id = ${A}
       union all select 'funil_concorrentes', count(*)::int from funil_concorrentes`
       : sql``
+    const gosto = temGosto
+      ? sql`
+      union all select 'gosto_arquivos', count(*)::int from gosto_arquivos where espaco_id = ${A}
+      union all select 'gosto_contas', count(*)::int from gosto_contas where espaco_id = ${A}
+      union all select 'gosto_itens', count(*)::int from gosto_itens where espaco_id = ${A}`
+      : sql``
     const linhas = await db.execute(sql`
       select 'perfis' t, count(*)::int n from perfis where espaco_id = ${A}
       union all select 'publicacoes', count(*)::int from publicacoes where espaco_id = ${A}
@@ -109,20 +120,22 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
         + (select count(*) from paginas_google where etiqueta_id is not null) + (select count(*) from pedidos where etiqueta_id is not null))::int
       ${criacao}
       ${funil}
+      ${gosto}
       order by 1`)
     return Object.fromEntries((linhas as unknown as { t: string; n: number }[]).map((l) => [l.t, l.n]))
   }
 
   const limpar = async () => {
-    await limparTabelas(["etiquetas", ...(temCriacao ? ["clone_imagens", "clones", "materiais", "marcas"] : []), ...(temFunil ? ["funis"] : []), "paginas_google", "buscas_google", "pedido_anuncios", "pedidos", "agendas", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"])
+    await limparTabelas(["etiquetas", ...(temCriacao ? ["clone_imagens", "clones", "materiais", "marcas"] : []), ...(temFunil ? ["funis"] : []), ...(temGosto ? ["gosto_itens", "gosto_contas", "gosto_arquivos"] : []), "paginas_google", "buscas_google", "pedido_anuncios", "pedidos", "agendas", "publicacoes", "perfis", "acompanhados", "tarefas", "custos"])
     await db.execute(sql`delete from espacos where id in (${A}, ${B})`)
   }
 
   beforeAll(async () => {
-    const app = await iniciarApp(["pesquisa", "criacao", "funil"])
+    const app = await iniciarApp(["pesquisa", "criacao", "funil", "gosto"])
     db = app.db
     temCriacao = app.modulos.some((m) => m.id === "criacao")
     temFunil = app.modulos.some((m) => m.id === "funil")
+    temGosto = app.modulos.some((m) => m.id === "gosto")
     ;({ sql } = await import("drizzle-orm"))
     ;({ api } = await import("./routes/api"))
     const segredos = await import("./segredos")
@@ -165,6 +178,12 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
       await db.execute(sql`insert into funis (id, espaco_id, termo, pais, opcoes, estado, etapa, erro, busca_id, estimativa_usd) values (${DO_A.funil}, ${A}, 'funil secreto do A', 'br', ${opcoes}::jsonb, 'falhou', 'criado', 'erro de funil secreto do A', ${DO_A.busca}, 0.5)`)
       await db.execute(sql`insert into funis (id, espaco_id, termo, pais, opcoes, estado, etapa, busca_id, estimativa_usd) values (${DO_A.funilEmAndamento}, ${A}, 'funil em andamento secreto do A', 'br', ${opcoes}::jsonb, 'buscando', 'buscando', ${DO_A.busca}, 0.5)`)
       await db.execute(sql`insert into funil_concorrentes (id, funil_id, dominio, posicao, pagina_id, ordem) values (${DO_A.concorrente}, ${DO_A.funil}, 'concorrente-secreto-do-a.com', 1, ${DO_A.pagina}, 0)`)
+    }
+    if (temGosto) {
+      // O Meu gosto do A: um arquivo importado, uma conta e um item dela.
+      await db.execute(sql`insert into gosto_arquivos (espaco_id, nome, tamanho_bytes, itens_total, itens_novos) values (${A}, 'arquivo secreto do A.zip', 10, 1, 1)`)
+      await db.execute(sql`insert into gosto_contas (id, espaco_id, usuario, nome, contagens, pontos) values (${DO_A.contaGosto}, ${A}, 'conta_a', 'Conta Secreta do A', '{"curtida":1}'::jsonb, 2)`)
+      await db.execute(sql`insert into gosto_itens (id, espaco_id, conta_id, tipo, formato, url, interagiu_em, legenda) values (${DO_A.itemGosto}, ${A}, ${DO_A.contaGosto}, 'curtida', 'reel', 'https://www.instagram.com/reel/segredo-do-a/', now(), 'legenda secreta do A')`)
     }
     if (temCriacao) {
       await db.execute(sql`insert into marcas (id, espaco_id, nome) values (${DO_A.marca}, ${A}, 'Marca Secreta do A')`)
@@ -216,10 +235,11 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
     { area: "Pesquisa", prefixos: ["/pedidos", "/perfis", "/publicacoes", "/acompanhados", "/buscas-google", "/analises", "/etiquetas"] },
     { area: "Criação", prefixos: ["/marcas", "/materiais", "/clones"] },
     { area: "Funil", prefixos: ["/funis"] },
+    { area: "Meu gosto", prefixos: ["/gosto"] },
   ])("$area", ({ area, prefixos }) => {
     const dela = (caminho: string) => prefixos.some((p) => caminho === p || caminho.startsWith(`${p}/`))
     /** Área de módulo que não está instalado (o pacote base vem só com a Pesquisa): não há o que provar. */
-    const ausente = () => (area === "Criação" && !temCriacao) || (area === "Funil" && !temFunil)
+    const ausente = () => (area === "Criação" && !temCriacao) || (area === "Funil" && !temFunil) || (area === "Meu gosto" && !temGosto)
 
     it("nenhuma listagem do projeto B mostra algo do projeto A", async (ctx) => {
       const listagens = rotas().filter((r) => r.method === "GET" && !r.path.includes(":") && dela(r.path) && !GLOBAIS.some((g) => g.test(r.path)))
@@ -289,6 +309,31 @@ describe.skipIf(!bancoLigado)("Isolamento entre projetos (teste canário)", () =
       const antes = await contagens()
       expect((await comoB("/etiquetas")).status).toBe(200)
       expect(await contagens()).toEqual(antes)
+    })
+  })
+
+  describe("meu gosto", () => {
+    it("o B não vê, não decide, não aceita sugestão, não pede nada e não apaga o que é do A (404 ou vazio, e nada muda)", async (ctx) => {
+      if (!temGosto) return ctx.skip()
+      const antes = await contagens()
+      const estado = await json<{ arquivo: unknown; resumo: { contas: number } }>(await comoB("/gosto/estado"))
+      expect(estado.arquivo).toBeNull()
+      expect(estado.resumo.contas).toBe(0)
+      expect(await json(await comoB("/gosto/contas"))).toEqual({ contas: [], total: 0 })
+      expect((await comoB(`/gosto/contas/${DO_A.contaGosto}`, { method: "PATCH", body: JSON.stringify({ decisao: "ignorar" }) })).status).toBe(404)
+      expect(await json(await comoB("/gosto/contas/decisao", { method: "POST", body: JSON.stringify({ aceitarSugestoes: true }) }))).toEqual({ alteradas: 0 })
+      expect(await json(await comoB("/gosto/seguidores/estimativa?escopo=todas"))).toMatchObject({ quantidade: 0 })
+      expect(await json(await comoB("/gosto/classificacao/estimativa"))).toMatchObject({ quantidade: 0 })
+      expect((await comoB("/gosto", { method: "DELETE" })).status).toBe(200)
+      expect(await contagens()).toEqual(antes)
+      // o A, sim, enxerga a conta dele e decide sobre ela
+      const doA = await json<{ contas: { id: string }[] }>(await comoA("/gosto/contas"))
+      expect(doA.contas.map((c) => c.id)).toEqual([DO_A.contaGosto])
+      try {
+        expect((await comoA(`/gosto/contas/${DO_A.contaGosto}`, { method: "PATCH", body: JSON.stringify({ decisao: "interesse" }) })).status).toBe(200)
+      } finally {
+        await db.execute(sql`update gosto_contas set decisao = null, decidida_em = null where id = ${DO_A.contaGosto}`)
+      }
     })
   })
 

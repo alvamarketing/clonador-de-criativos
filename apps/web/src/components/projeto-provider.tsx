@@ -9,7 +9,7 @@ import type { Projeto } from "@/lib/types"
 const CHAVES_GLOBAIS = new Set(["projetos", "aparencia", "chaves", "izi-saldo", "ajustes", "geradores", "modulos"])
 
 /** Páginas de lista: ficam onde estão ao trocar de projeto. Qualquer outra (um detalhe, por exemplo) volta para o início. */
-const PAGINAS_DE_LISTA = new Set(["/", "/anuncios", "/google", "/redes", "/etiquetas", "/funil", "/criativos", "/marcas", "/custos", "/config"])
+const PAGINAS_DE_LISTA = new Set(["/", "/anuncios", "/google", "/redes", "/etiquetas", "/funil", "/gosto", "/criativos", "/marcas", "/custos", "/config"])
 
 interface ValorDoProjeto {
   /** Todos, ativos e arquivados. */

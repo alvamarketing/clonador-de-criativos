@@ -385,6 +385,28 @@ Desenho em `docs/superpowers/specs/2026-10-06-funil-pelos-anuncios-design.md` (c
 - **O que NÃO foi provado.** O ranking nunca foi comparado com dados reais da Biblioteca de Anúncios (o teste real é do Tai autorizar, cerca de US$ 0,75). A busca por palavra só acha anúncio que tem a palavra, e 100 anúncios podem mostrar só parte dos criativos de cada anunciante. Contar tudo de cada anunciante pela página dele (`view_all_page_id`) ficou fora: o ator do Apify nunca foi testado com esse endereço.
 - **Aviso sobre os testes.** Os testes de gasto do funil (`maquina.integracao`, `rotas.integracao`) comparam datas do banco com datas do computador. O relógio da máquina Docker anda uns 20 a 30 ms à frente, e sob carga alta alguns desses testes falham de vez em quando (acontece também no código de antes desta mudança). Rodar de novo resolve; a correção de fundo é usar a hora do banco em todos os limites de janela.
 
+## Meu gosto: o histórico do Instagram vira o retrato do que a pessoa consome (6 de outubro de 2026)
+
+Módulo novo `gosto` (depende da Pesquisa). Desenho em `docs/superpowers/specs/2026-10-06-meu-gosto-design.md`. Pedido do Tai: subir o arquivo "Suas atividades" do Instagram e
+analisar o que ele curte e salva, com o mesmo olhar da análise do orgânico.
+
+- **Decisões do Tai:** não dá para saber só pelo conteúdo quem é interesse e quem é relação, então o app **sugere** e a pessoa aprova ou reprova; a lista agrupa por conta e ordena
+  por seguidores (conta grande tem menos chance de ser próxima), mostrando seguidores e quantas interações houve; o uso é o histórico dele e o de cada cliente (o cliente exporta e o zip
+  sobe no projeto do cliente).
+- **O que o arquivo traz:** link, legenda completa, nome e @ do dono e hashtags de cada interação; não traz o vídeo, o tempo assistido, quem a pessoa segue nem o número de seguidores.
+  Os textos vêm com a acentuação quebrada (UTF-8 lido como Latin-1), e o importador conserta só quando reconhece a assinatura do defeito.
+- **Seguidores** vêm do Apify (US$ 0,0026 por conta, em lotes de 50) e a **classificação** do conteúdo vem do Jev (uma chamada por item, só a legenda, com as menções trocadas por `@conta`).
+  Os dois só rodam no clique, com o custo no cifrão. Importar, ordenar e marcar contas é grátis.
+- **Privacidade:** o zip não é guardado; o texto dos comentários da pessoa nunca é guardado (a chave do comentário não deriva do texto); "Apagar meus dados" remove tudo do projeto.
+- **Medido com o arquivo do Tai (cópia do banco, sem gasto):** 1.025 itens e 454 contas (1.031 linhas menos 6 repetições contadas uma vez; 1 comentário sem dono ignorado), igual à contagem feita à parte.
+- **Revisão independente (opus), servidor e tela:** o servidor teve 1 defeito alto (a classificação podia pagar o Jev duas vezes pelo mesmo item quando o carimbo de 20 minutos vencia com a tarefa ainda na fila), 5 médios
+  (conta marcada como "não encontrada" por falha passageira do Apify, deadlock entre reimportar e classificar, zip hostil travando o servidor, custo do Apify sem registro quando a espera falha, formato antigo
+  recusado sem explicar) e baixos; a tela teve 6 médios e 13 baixos. Tudo corrigido com teste que falha sem a correção.
+- **Ainda não visto ao vivo:** o resultado real do ator `instagram-profile-scraper` em lote (campos `followersCount`, `isBusinessAccount`, `verified`, `private` e o formato de erro), a cobrança real do Jev por item,
+  os rótulos em inglês e espanhol da exportação do Instagram (só o português está conferido), e os limites da sugestão (nunca calibrados com seguidores reais).
+- **Fora desta versão:** resumo escrito pelo modelo forte; ler o vídeo ou a imagem dos salvos; botão "Acompanhar em Redes sociais" (cria coleta paga); alimentar o Lead ideal; formato antigo de exportação.
+- **Teste de banco:** o teste de integração usa um banco só de teste; sujeira deixada por experiências de mutação num banco compartilhado fez 5 testes falharem. Em banco novo a suíte inteira passa (66 arquivos, 1.206 testes).
+
 ## Pendências
 
 - Manifesto com versão mínima de um módulo do qual se depende (hoje só o núcleo é conferido; Criação 1.2.0 exige Pesquisa 1.4.0).

@@ -1,0 +1,36 @@
+{
+  "id": "gosto",
+  "nome": "Meu gosto",
+  "versao": "1.0.0",
+  "depende": [
+    "pesquisa"
+  ],
+  "dependeVersoes": {
+    "pesquisa": "1.10.0"
+  },
+  "nucleoMinimo": "1.7.0",
+  "descricao": "Suba o arquivo de atividades que o próprio Instagram gera (o zip em JSON) e veja o retrato do que você consome: formatos, temas, aberturas, hashtags e as contas que mais pesam, separando quem você conhece de quem você quer estudar. Ler seguidores e classificar o conteúdo são opcionais, mostram o custo antes e só rodam no clique.",
+  "chaves": [
+    "Apify (opcional)",
+    "Jev (opcional)"
+  ],
+  "telas": [
+    "Meu gosto"
+  ],
+  "preenche": [],
+  "oferece": [],
+  "traducoes": {
+    "en": {
+      "descricao": "Upload the activity file Instagram itself generates (the JSON zip) and see a portrait of what you consume: formats, topics, openings, hashtags and the accounts that weigh the most, separating the people you know from the ones you want to study. Reading followers and classifying the content are optional, show the cost first and only run on your click.",
+      "telas": [
+        "My taste"
+      ]
+    },
+    "es": {
+      "descricao": "Sube el archivo de actividad que genera el propio Instagram (el zip en JSON) y mira el retrato de lo que consumes: formatos, temas, aperturas, hashtags y las cuentas que más pesan, separando a quien conoces de quien quieres estudiar. Leer seguidores y clasificar el contenido son opcionales, muestran el costo antes y solo se ejecutan al hacer clic.",
+      "telas": [
+        "Mi gusto"
+      ]
+    }
+  }
+}

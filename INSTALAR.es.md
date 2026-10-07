@@ -2,7 +2,7 @@
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
-Este paquete trae la app completa con **Pesquisa** 1.12.0. Otros módulos llegan en zips separados y se instalan encima, sin tocar lo que ya existe.
+Este paquete trae la app completa con **Pesquisa** 1.13.0. Otros módulos llegan en zips separados y se instalan encima, sin tocar lo que ya existe.
 
 ## Lo que necesitas tener
 

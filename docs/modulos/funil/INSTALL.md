@@ -8,7 +8,7 @@ Pick a person or a company (their page in the Ad Library) and see, with the cost
 
 - The Clonador base package is already installed and opens in your browser at http://localhost:5310.
 - This module needs: **Pesquisa**. To see what is already installed, run `pnpm modulo listar`.
-- The **Pesquisa** module must be in version **1.12.0** or newer. If yours is older, install its new zip first.
+- The **Pesquisa** module must be in version **1.13.0** or newer. If yours is older, install its new zip first.
 - This module needs core **1.8.0** or newer (the version in `package.json`).
 - Keys it uses: Apify, OpenRouter, Jev (opcional). Paste each one in Settings, inside the app.
 - The file you received is called `clonador-modulo-funil-1.2.0.zip`. Keep it outside the project folder.

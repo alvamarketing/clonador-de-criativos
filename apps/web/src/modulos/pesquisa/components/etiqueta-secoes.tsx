@@ -1,8 +1,9 @@
-import { useId, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { motion } from "motion/react"
 import {
   ArrowRight,
+  ExternalLink,
   Globe,
   Megaphone,
   Search,
@@ -18,10 +19,19 @@ import {
   usePedidos,
   useBuscasGoogle,
   usePerfis,
+  useAnunciosDaEtiqueta,
+  usePaginasDaEtiqueta,
 } from "@/modulos/pesquisa/lib/queries"
+import type { PaginaDeEtiqueta } from "@/modulos/pesquisa/lib/api"
+import { enderecoDaCaptura } from "@/modulos/pesquisa/lib/google-captura"
+import { urlSegura } from "@/modulos/pesquisa/lib/google"
 import { AcompanhadoCard } from "./acompanhado-card"
+import { AnuncioCard } from "./anuncio-card"
+import { AnuncioSheet } from "./anuncio-sheet"
 import { GoogleBuscaCard } from "./google-busca-card"
+import { SelosDaPagina } from "./google-selos"
 import { PedidoCard } from "./pedido-card"
+import { itemGrade } from "./post-card"
 
 const grade = {
   oculto: {},
@@ -41,6 +51,8 @@ function SecaoDeLista<T extends { id: string }>({
   aoTentar,
   colunas,
   cartao,
+  total,
+  resumo,
 }: {
   titulo: string
   icone: LucideIcon
@@ -50,6 +62,10 @@ function SecaoDeLista<T extends { id: string }>({
   aoTentar: () => void
   colunas: string
   cartao: (item: T) => ReactNode
+  /** Quando a lista mostra só parte dos itens: o total que vai ao lado do título. */
+  total?: number
+  /** Uma frase curta sob o título (o que a lista mostra e o que ficou de fora). */
+  resumo?: string
 }) {
   const rotulo = useId()
   // Carregou e não veio nada: a contagem estava velha. A seção some em vez de mostrar um título vazio.
@@ -63,10 +79,13 @@ function SecaoDeLista<T extends { id: string }>({
         </h2>
         {itens && (
           <span className="text-sm text-muted-foreground tabular-nums">
-            {itens.length}
+            {total ?? itens.length}
           </span>
         )}
       </div>
+      {resumo && itens && (
+        <p className="-mt-2 text-sm text-muted-foreground">{resumo}</p>
+      )}
       {erro && !itens ? (
         <ErroDeCarga erro={erro} aoTentar={aoTentar} />
       ) : carregando || !itens ? (
@@ -177,5 +196,118 @@ export function SecaoCriativos({
         </Link>
       </Button>
     </section>
+  )
+}
+
+/** Os anúncios da pessoa ou do negócio, com o cartão e o painel de detalhe do pedido de anúncios. Sem anúncios, a seção não aparece. */
+export function SecaoAnunciosDele({ etiqueta }: { etiqueta: string }) {
+  const q = useAnunciosDaEtiqueta(etiqueta)
+  const [abertoId, setAbertoId] = useState<string | null>(null)
+  const dados = q.data
+  const aberto = abertoId ? (dados?.anuncios.find((a) => a.id === abertoId) ?? null) : null
+  const maisAntigo =
+    dados && dados.diasDoMaisAntigo !== null
+      ? t("pesquisa.etiquetas.secao.anunciosMaisAntigo", {
+          dias: t("pesquisa.dias.contagem", { count: dados.diasDoMaisAntigo }),
+        })
+      : ""
+  return (
+    <>
+      <SecaoDeLista
+        titulo={t("pesquisa.etiquetas.secao.anunciosDele")}
+        icone={Megaphone}
+        itens={dados?.anuncios}
+        total={dados?.total}
+        resumo={
+          dados
+            ? t("pesquisa.etiquetas.secao.anunciosResumo", {
+                mostrando: dados.anuncios.length,
+                total: dados.total,
+                ativos: dados.ativos,
+                maisAntigo,
+              })
+            : undefined
+        }
+        carregando={q.isLoading}
+        erro={q.error}
+        aoTentar={() => void q.refetch()}
+        colunas="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        cartao={(a) => <AnuncioCard key={a.id} anuncio={a} aoAbrir={() => setAbertoId(a.id)} />}
+      />
+      <AnuncioSheet anuncio={aberto} voltarPara={`/etiquetas/${etiqueta}`} aoFechar={() => setAbertoId(null)} />
+    </>
+  )
+}
+
+/** Uma página do Google da pessoa ou do negócio: miniatura do print, o que a varredura achou e o caminho para a página e para a busca. */
+function PaginaDaEtiquetaCard({ p }: { p: PaginaDeEtiqueta }) {
+  const [semPrint, setSemPrint] = useState(false)
+  const endereco = urlSegura(p.url)
+  return (
+    <motion.div variants={itemGrade} className="surface flex flex-col overflow-hidden">
+      {p.temCaptura && !semPrint ? (
+        <img
+          src={enderecoDaCaptura(p.buscaId, p.id)}
+          alt={t("pesquisa.google.pagina.captura.alt", { titulo: p.titulo })}
+          loading="lazy"
+          onError={() => setSemPrint(true)}
+          className="h-36 w-full bg-accent/40 object-cover object-top"
+        />
+      ) : (
+        <div className="grid h-36 place-items-center bg-accent/30 text-muted-foreground" aria-hidden>
+          <Globe className="size-6" />
+        </div>
+      )}
+      <div className="flex flex-1 flex-col gap-2 p-3">
+        <div className="space-y-0.5">
+          <p className="truncate text-xs text-muted-foreground">{p.dominio}</p>
+          <p className="line-clamp-2 text-sm leading-snug font-medium">{p.titulo}</p>
+        </div>
+        <SelosDaPagina p={p} />
+        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs">
+          {endereco && (
+            <a
+              href={endereco}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-6 items-center gap-1 text-brand-soft hover:underline"
+            >
+              {t("pesquisa.etiquetas.secao.abrirPagina")}
+              <ExternalLink className="size-3 shrink-0" aria-hidden />
+            </a>
+          )}
+          <Link
+            to={`/concorrentes/google/${encodeURIComponent(p.buscaId)}`}
+            className="min-h-6 truncate text-muted-foreground hover:text-foreground"
+          >
+            {t("pesquisa.etiquetas.secao.paginaDaBusca", { termo: p.buscaTermo })}
+          </Link>
+        </div>
+      </div>
+    </motion.div>
+  )
+}
+
+/** Os sites e páginas da pessoa ou do negócio nos resultados do Google. Sem páginas, a seção não aparece. */
+export function SecaoPaginasDele({ etiqueta }: { etiqueta: string }) {
+  const q = usePaginasDaEtiqueta(etiqueta)
+  const dados = q.data
+  return (
+    <SecaoDeLista
+      titulo={t("pesquisa.etiquetas.secao.paginasDele")}
+      icone={Globe}
+      itens={dados?.paginas}
+      total={dados?.total}
+      resumo={
+        dados
+          ? t("pesquisa.etiquetas.secao.paginasResumo", { mostrando: dados.paginas.length, total: dados.total })
+          : undefined
+      }
+      carregando={q.isLoading}
+      erro={q.error}
+      aoTentar={() => void q.refetch()}
+      colunas="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+      cartao={(p) => <PaginaDaEtiquetaCard key={p.id} p={p} />}
+    />
   )
 }

@@ -21,6 +21,22 @@ export function usePerfis(etiqueta?: string) {
   })
 }
 
+/** Os anúncios de uma pessoa ou negócio (os que ficam mais tempo no ar) e os totais. */
+export function useAnunciosDaEtiqueta(etiqueta: string) {
+  return useQuery({
+    queryKey: ["etiqueta-anuncios", etiqueta],
+    queryFn: () => apiPesquisa.anunciosDaEtiqueta(etiqueta),
+  })
+}
+
+/** As páginas e sites de uma pessoa ou negócio. */
+export function usePaginasDaEtiqueta(etiqueta: string) {
+  return useQuery({
+    queryKey: ["etiqueta-paginas", etiqueta],
+    queryFn: () => apiPesquisa.paginasDaEtiqueta(etiqueta),
+  })
+}
+
 /** Lista de pedidos, só os de uma pessoa ou negócio quando há `etiqueta`. Enquanto algum ainda está coletando, olha de novo a cada 4 segundos. */
 export function usePedidos(tipo?: TipoPedido, etiqueta?: string) {
   return useQuery({

@@ -19,6 +19,7 @@ import { preencherPrecosDasPaginas } from "./precos-retroativos"
 import { enfileirarTiposPendentes, sincronizarProjetosAtivos } from "./etiquetas"
 import { rotasAcompanhados } from "./routes/acompanhados"
 import { rotasEtiquetas } from "./routes/etiquetas"
+import { rotasEtiquetasConteudo } from "./routes/etiquetas-conteudo"
 import { rotasGoogle } from "./routes/google"
 import { rotasPedidos } from "./routes/pedidos"
 import { rotasPerfis } from "./routes/perfis"
@@ -30,6 +31,7 @@ rotas.route("/", rotasPerfis)
 rotas.route("/", rotasAcompanhados)
 rotas.route("/", rotasGoogle)
 rotas.route("/", rotasEtiquetas)
+rotas.route("/", rotasEtiquetasConteudo)
 
 /** Módulo Pesquisa: anúncios, concorrentes e perfis orgânicos, da coleta à leitura e classificação. */
 export const modulo: ModuloServidor = {

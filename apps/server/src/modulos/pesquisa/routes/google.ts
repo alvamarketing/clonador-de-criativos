@@ -145,7 +145,7 @@ rotasGoogle.get("/buscas-google", zValidator("query", z.object({ etiqueta: z.str
 })
 
 /** Quantos anúncios que o projeto já guardou levam a cada domínio. Cruza o Google com os pedidos de anúncios, sem gastar nada. */
-async function anunciosPorDominio(dominios: string[]): Promise<Map<string, { total: number; ativos: number }>> {
+export async function anunciosPorDominio(dominios: string[]): Promise<Map<string, { total: number; ativos: number }>> {
   if (dominios.length === 0) return new Map()
   const dominio = sql<string>`${publicacoes.anuncio}->>'dominio'`
   const linhas = await db

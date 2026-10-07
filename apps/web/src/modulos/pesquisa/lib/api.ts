@@ -2,6 +2,7 @@ import type {
   Acompanhado,
   AgendaDoAcompanhado,
   Anuncio,
+  AnunciosDaEtiqueta,
   EstimativaPedido,
   Formato,
   NovoPedido,
@@ -17,6 +18,7 @@ import type {
 import type { Provedor } from "@/lib/types"
 import type { Rede } from "./redes"
 import { servidor, ErroApi, ServidorFora } from "@/lib/api"
+import type { PaginaDaBusca } from "./google"
 import { quantosProjetos } from "@/lib/projeto"
 import { etiquetaParaServidor, textoDeConsulta } from "./etiquetas"
 import { t } from "@/lib/i18n"
@@ -387,4 +389,19 @@ export const apiPesquisa = {
 
   apagarPedido: (id: string) =>
     servidor<{ ok: true }>(`/pedidos/${id}`, { method: "DELETE" }),
+
+  /** Os anúncios de uma pessoa ou negócio, no mesmo formato do pedido de anúncios. */
+  async anunciosDaEtiqueta(id: string): Promise<AnunciosDaEtiqueta> {
+    const r = await servidor<Omit<AnunciosDaEtiqueta, "anuncios"> & { anuncios: AnuncioServidor[] }>(
+      `/etiquetas/${encodeURIComponent(id)}/anuncios`
+    )
+    return { ...r, anuncios: r.anuncios.map(deAnuncio).filter((a): a is Anuncio => a !== null) }
+  },
+
+  /** As páginas e sites de uma pessoa ou negócio, com a busca onde cada uma apareceu. */
+  paginasDaEtiqueta: (id: string) =>
+    servidor<{ total: number; paginas: PaginaDeEtiqueta[] }>(`/etiquetas/${encodeURIComponent(id)}/paginas`),
 }
+
+/** Uma página do Google na página de uma pessoa ou negócio: o que a busca guarda, mais de qual busca ela veio. */
+export type PaginaDeEtiqueta = PaginaDaBusca & { buscaId: string; buscaTermo: string }

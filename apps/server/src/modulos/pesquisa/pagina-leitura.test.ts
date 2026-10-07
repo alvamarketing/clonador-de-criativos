@@ -328,7 +328,7 @@ describe("leitura com imagem: o prompt", () => {
   })
 })
 
-describe("formulário que a página mostra (Pesquisa 1.12.0)", () => {
+describe("formulário que a página mostra (Pesquisa 1.13.0)", () => {
   const COM_FORMULARIO = { ...RESPOSTA_V2, formulario: { campos: ["Nome", "E-mail", "WhatsApp com DDD"], botao: "Quero entrar na live" } }
 
   it("lê os rótulos dos campos e o texto do botão, como estão escritos", () => {

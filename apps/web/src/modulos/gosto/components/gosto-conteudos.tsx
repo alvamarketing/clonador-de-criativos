@@ -26,7 +26,6 @@ import {
   dataCurta,
   fmtInteiro,
   fmtSeguidores,
-  iniciais,
   linkDaConta,
   linkSeguro,
 } from "../lib/formato"
@@ -52,6 +51,7 @@ import type {
   ItemDaConta,
   TipoInteracao,
 } from "../lib/types"
+import { AvatarDaConta } from "./gosto-avatar"
 import { ControleDeDecisao, SituacaoDaDecisao } from "./gosto-conta-linha"
 
 /** O ícone da ação da pessoa em cada item. A palavra ("Salvou", "Curtiu") vai sempre ao lado: o ícone nunca fala sozinho. */
@@ -324,12 +324,7 @@ export function PainelDosConteudos({
           <div key={conta.id} className="flex h-full min-h-0 flex-col">
             <SheetHeader className="gap-3 border-b p-4 pr-16 sm:p-5 sm:pr-16">
               <div className="flex min-w-0 items-start gap-3">
-                <span
-                  aria-hidden
-                  className="grid size-10 shrink-0 place-items-center rounded-full border bg-accent text-sm font-semibold text-brand-soft"
-                >
-                  {iniciais(conta.nome, conta.usuario)}
-                </span>
+                <AvatarDaConta conta={conta} />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <SheetTitle className="truncate text-base">
                     {conta.nome ?? conta.usuario}

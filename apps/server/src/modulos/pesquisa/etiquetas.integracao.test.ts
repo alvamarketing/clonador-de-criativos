@@ -24,6 +24,7 @@ interface EtiquetaApi {
   tipo: string | null
   oculta: boolean
   favorita: boolean
+  fotoUrl: string | null
   contagens: { organico: number; anuncios: number; concorrentes: number; buscas: number; paginas: number; criativos: number }
 }
 interface Selo {
@@ -754,12 +755,23 @@ describe.skipIf(!bancoLigado)("Etiquetas: pessoas e negócios por projeto", () =
       const resposta = await doA("/etiquetas")
       expect(resposta.status).toBe(200)
       const lista = await json<EtiquetaApi[]>(resposta)
-      expect(lista).toEqual([{ id: expect.any(String), nome: "Pedro Sobral", tipo: null, oculta: false, favorita: true, contagens: { organico: 1, anuncios: 0, concorrentes: 0, buscas: 0, paginas: 0, criativos: 0 } }])
+      expect(lista).toEqual([{ id: expect.any(String), nome: "Pedro Sobral", tipo: null, oculta: false, favorita: true, fotoUrl: null, contagens: { organico: 1, anuncios: 0, concorrentes: 0, buscas: 0, paginas: 0, criativos: 0 } }])
 
       await cenario()
       const cheia = await json<EtiquetaApi[]>(await doA("/etiquetas"))
       // quem se acompanha é favorito e vem primeiro (Beta Studio e Pedro Sobral, pelo nome); depois as mais cheias
       expect(cheia.map((e) => e.nome)).toEqual(["Beta Studio", "Pedro Sobral", "Escola Alfa", "outraescola.com.br"])
+    })
+
+    it("a etiqueta traz a foto do acompanhado dela, quando ele tem uma guardada, e a mesma rota de foto de Redes sociais", async () => {
+      const comFoto = await acompanhado(A, "Pedro Sobral")
+      await acompanhado(A, "Sem Foto Nenhuma")
+      await db.update(schema.acompanhados).set({ fotoCaminho: "fotos/instagram/pedrosobral.jpg" }).where(drizzle.eq(schema.acompanhados.id, comFoto.id))
+      const lista = await json<EtiquetaApi[]>(await doA("/etiquetas"))
+      expect(lista.find((e) => e.nome === "Pedro Sobral")!.fotoUrl).toBe(`/api/acompanhados/${comFoto.id}/foto`)
+      expect(lista.find((e) => e.nome === "Sem Foto Nenhuma")!.fotoUrl).toBeNull()
+      // o caminho do arquivo nunca sai pela API
+      expect(JSON.stringify(lista)).not.toContain("fotos/instagram")
     })
 
     it("as contagens seguem as regras do desenho", async () => {

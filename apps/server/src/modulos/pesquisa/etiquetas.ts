@@ -519,6 +519,8 @@ export interface EtiquetaPublica {
   oculta: boolean
   /** Estrela: quem se acompanha em Redes sociais nasce favorito; qualquer outra etiqueta a pessoa marca à mão. */
   favorita: boolean
+  /** A foto do acompanhado ligado a ela, se houver (a mesma rota de foto de Redes sociais). Sem foto, a tela mostra as iniciais. */
+  fotoUrl: string | null
   contagens: ContagensDaEtiqueta
 }
 
@@ -630,9 +632,32 @@ function ordenarPorEncheio(lista: EtiquetaPublica[]): EtiquetaPublica[] {
     .map(({ e }) => e)
 }
 
+/** A foto de cada etiqueta que tem um acompanhado com foto guardada: a do mais antigo, para não mudar a cada coleta. */
+async function fotosDasEtiquetas(ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const linhas = await db
+    .select({ etiquetaId: acompanhados.etiquetaId, id: acompanhados.id })
+    .from(acompanhados)
+    .where(and(doProjeto(acompanhados.espacoId), inArray(acompanhados.etiquetaId, ids), isNotNull(acompanhados.fotoCaminho)))
+    .orderBy(asc(acompanhados.criadoEm), asc(acompanhados.id))
+  const fotos = new Map<string, string>()
+  for (const l of linhas) if (l.etiquetaId && !fotos.has(l.etiquetaId)) fotos.set(l.etiquetaId, `/api/acompanhados/${l.id}/foto`)
+  return fotos
+}
+
 async function comContagens(linhas: (typeof etiquetas.$inferSelect)[]): Promise<EtiquetaPublica[]> {
-  const contagens = await contagensDasEtiquetas(linhas.map((l) => l.id))
-  return linhas.map((l) => ({ id: l.id, nome: l.nome, tipo: l.tipo, oculta: l.oculta, favorita: l.favorita, contagens: contagens.get(l.id) ?? contagensZeradas() }))
+  const ids = linhas.map((l) => l.id)
+  const contagens = await contagensDasEtiquetas(ids)
+  const fotos = await fotosDasEtiquetas(ids)
+  return linhas.map((l) => ({
+    id: l.id,
+    nome: l.nome,
+    tipo: l.tipo,
+    oculta: l.oculta,
+    favorita: l.favorita,
+    fotoUrl: fotos.get(l.id) ?? null,
+    contagens: contagens.get(l.id) ?? contagensZeradas(),
+  }))
 }
 
 /** As etiquetas do projeto atual, favoritas primeiro e depois as mais cheias. As ocultas só vêm quando pedidas. */

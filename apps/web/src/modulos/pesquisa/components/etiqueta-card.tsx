@@ -19,7 +19,7 @@ import type { Etiqueta } from "@/modulos/pesquisa/lib/types"
 import { useAlternarFavorita } from "@/modulos/pesquisa/lib/queries"
 import { EtiquetaEstrela } from "./etiqueta-estrela"
 import { IconeDeTipo, nomeDoTipoDeEtiqueta } from "./etiqueta-tipo"
-import { itemLista } from "./perfil-card"
+import { Avatar, itemLista } from "./perfil-card"
 
 /**
  * Ícone e rótulo curto de cada tela em que uma etiqueta tem itens. Os ícones são os do menu e os do Novo pedido.
@@ -70,9 +70,7 @@ export function EtiquetaCard({
       className="surface surface-hover relative space-y-4 p-5"
     >
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full border bg-accent text-brand-soft">
-          <IconeDeTipo tipo={etiqueta.tipo} className="size-5" />
-        </span>
+        <Avatar nome={etiqueta.nome} fotoUrl={etiqueta.fotoUrl} />
         <div className="min-w-0 flex-1 space-y-1">
           <Link
             to={`/etiquetas/${etiqueta.id}`}
@@ -82,7 +80,10 @@ export function EtiquetaCard({
             <span className="block truncate font-medium">{etiqueta.nome}</span>
           </Link>
           <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-            <span>{nomeDoTipoDeEtiqueta(etiqueta.tipo)}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <IconeDeTipo tipo={etiqueta.tipo} className="size-3.5 text-brand-soft" />
+              {nomeDoTipoDeEtiqueta(etiqueta.tipo)}
+            </span>
             {etiqueta.oculta && (
               <span className="inline-flex items-center gap-1 text-xs">
                 <EyeOff className="size-3" aria-hidden />

@@ -1,6 +1,6 @@
 {
   "id": "gosto",
-  "versao": "1.3.0",
+  "versao": "1.3.1",
   "arquivos": [
     {
       "caminho": "apps/server/src/modulos/gosto/acoes.ts",
@@ -218,6 +218,11 @@
       "bytes": 15938
     },
     {
+      "caminho": "apps/web/src/modulos/gosto/components/gosto-avatar.tsx",
+      "sha256": "e5da918120b80147b7a91bce959ec865b11e15726d0c0ffb00c9226a072f00b2",
+      "bytes": 691
+    },
+    {
       "caminho": "apps/web/src/modulos/gosto/components/gosto-barras.tsx",
       "sha256": "f935499004fdac5a81fa147faf211776a2786a69689723bd466d096d210c961c",
       "bytes": 2417
@@ -234,8 +239,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/components/gosto-conta-linha.tsx",
-      "sha256": "9e6dd661f1d97c36f5f223c68093941bde8073f1cc9b2079042483f578d1caaf",
-      "bytes": 10326
+      "sha256": "3167f549fb62b3255affd7941c12e3a8b9d267292264791ba4fe071af46bf296",
+      "bytes": 10152
     },
     {
       "caminho": "apps/web/src/modulos/gosto/components/gosto-contas.tsx",
@@ -244,8 +249,8 @@
     },
     {
       "caminho": "apps/web/src/modulos/gosto/components/gosto-conteudos.tsx",
-      "sha256": "db18f31819cdbb791395e6d210424dbdbdbe1319763e870db024917e8864391c",
-      "bytes": 13096
+      "sha256": "db071ae123401ad3824c9e250b6aefad6b659bc0e2227d13d35a9f13718c6256",
+      "bytes": 12890
     },
     {
       "caminho": "apps/web/src/modulos/gosto/components/gosto-copiar.tsx",
@@ -444,18 +449,18 @@
     },
     {
       "caminho": "docs/modulos/gosto/INSTALAR.es.md",
-      "sha256": "f377c19d895391f3062d093c7ec4c618246b559d46d1f1e26bf8d8fd77bcc00b",
-      "bytes": 10887
+      "sha256": "28ceadc8e6f4e8f0d2225715e47097cc2bb18cd019e24d88ff3e062cb251000a",
+      "bytes": 10946
     },
     {
       "caminho": "docs/modulos/gosto/INSTALAR.md",
-      "sha256": "3eab18b4552e38fca5d44c358f729ff0159652c7a97ba289211f0fac60a7ae2f",
-      "bytes": 10616
+      "sha256": "3395eef22eab2f6354f25477c00f2ad24d11228862d273f46be1f8f74a642604",
+      "bytes": 10675
     },
     {
       "caminho": "docs/modulos/gosto/INSTALL.md",
-      "sha256": "7761ed9ad586d9b270ce243fed6f2992d0b69b5dbbc392a04d6d4845ff605d0a",
-      "bytes": 10469
+      "sha256": "54453c866d094507abcd6168d2dc0b99434c83ef7b1c301e390a1db7c72d3a1c",
+      "bytes": 10528
     },
     {
       "caminho": "docs/modulos/gosto/README.md",
@@ -464,7 +469,7 @@
     },
     {
       "caminho": "modulos/gosto.json",
-      "sha256": "cb82e58fa10b4a6a8a40c08180c64d00050aab6df5162a872dfce0a2f7dee673",
+      "sha256": "0f3632f6a44aa5c6d32d0cb4644349e4b89b3a91218510792ffb60e2f45d54cd",
       "bytes": 1876
     }
   ]

@@ -1,12 +1,12 @@
 {
   "id": "gosto",
   "nome": "Meu gosto",
-  "versao": "1.3.0",
+  "versao": "1.3.1",
   "depende": [
     "pesquisa"
   ],
   "dependeVersoes": {
-    "pesquisa": "1.14.0"
+    "pesquisa": "1.15.1"
   },
   "nucleoMinimo": "1.9.0",
   "descricao": "Suba o arquivo de atividades que o próprio Instagram gera (o zip em JSON) e veja o retrato do que você consome: formatos, temas, aberturas, hashtags e as contas que mais pesam, separando quem você conhece de quem você quer estudar. Mande as contas de interesse para Redes sociais e Pessoas e negócios com um clique, sem coletar nada. Ler seguidores e classificar o conteúdo são opcionais, mostram o custo antes e só rodam no clique.",

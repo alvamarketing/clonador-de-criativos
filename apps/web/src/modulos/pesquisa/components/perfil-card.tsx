@@ -43,7 +43,7 @@ export function Avatar({
   const iniciais = nome
     .split(" ")
     .slice(0, 2)
-    .map((s) => s[0])
+    .map((s) => Array.from(s)[0] ?? "")
     .join("")
     .toUpperCase()
   return (

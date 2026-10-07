@@ -15,7 +15,8 @@ import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { jaAcompanhada } from "../lib/acompanhar"
 import { decisaoDoClique } from "../lib/contas"
-import { fmtSeguidores, iniciais, linkDaConta } from "../lib/formato"
+import { fmtSeguidores, linkDaConta } from "../lib/formato"
+import { AvatarDaConta } from "./gosto-avatar"
 import {
   motivosEmPalavras,
   nomeDaClasse,
@@ -148,12 +149,7 @@ export const LinhaDaConta = memo(function LinhaDaConta({
     >
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-5">
         <div className="flex min-w-0 gap-3">
-          <span
-            aria-hidden
-            className="grid size-10 shrink-0 place-items-center rounded-full border bg-accent text-sm font-semibold text-brand-soft"
-          >
-            {iniciais(conta.nome, conta.usuario)}
-          </span>
+          <AvatarDaConta conta={conta} />
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="max-w-full truncate font-medium">

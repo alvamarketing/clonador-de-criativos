@@ -112,6 +112,8 @@ export interface ContagensDeEtiqueta {
 
 export interface Etiqueta extends EtiquetaResumo {
   oculta: boolean
+  /** A foto do acompanhado ligado a esta etiqueta, quando existe. */
+  fotoUrl?: string | null
   contagens: ContagensDeEtiqueta
 }
 

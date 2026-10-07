@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { DadosAnuncio } from "../pesquisa/schema"
-import { anunciosQueContam, classificarDestino, dominioDaEntrada, dominiosDosConcorrentes, metricasDosCriativos, rankearAnunciantes, type AnuncioParaRanking } from "./ranking"
+import { amostraDosCriativos, anunciosQueContam, classificarDestino, dominioDaEntrada, dominiosDasOfertas, dominiosDosConcorrentes, metricasDosCriativos, nomeDaOferta, rankearAnunciantes, type AnuncioParaRanking } from "./ranking"
 import type { EntradaDoFunil } from "./schema"
 
 type EntradaParaTeste = EntradaDoFunil
@@ -437,5 +437,191 @@ describe("junção só por marca própria: plataforma compartilhada nunca soma a
     // sempre únicos
     const todos = dominiosDosConcorrentes([zap("1"), zap("2"), zap("3"), { anuncianteId: "4", entrada: pagina("https://marca.com.br/") }])
     expect(new Set(todos).size).toBe(4)
+  })
+})
+
+
+describe("desempate pelo criativo mais antigo (os dois modos)", () => {
+  // Os dois têm 2 criativos e 80 criativo-dias, nenhum sustentado: só o mais antigo (60 contra 40) decide, e ele vem antes do nome.
+  const empatados = () => [...criativos("1", 2, 40, "https://alfa.com.br/", { pageName: "Alfa" }), ...[anuncio("2", 60, "https://beta.com.br/", { pageName: "Zeta" }), anuncio("2", 20, "https://beta.com.br/", { pageName: "Zeta" })]]
+
+  it("modo anunciante: com tudo igual até os ativos, vence o de criativo mais antigo, mesmo com o nome depois no alfabeto", () => {
+    const { candidatos } = rankear(empatados())
+    expect(candidatos.map((c) => [c.nome, c.metricas.criativoDias, c.metricas.sustentados90, c.metricas.criativosAtivos, c.metricas.maisAntigoDias])).toEqual([
+      ["Zeta", 80, 0, 2, 60],
+      ["Alfa", 80, 0, 2, 40],
+    ])
+  })
+
+  it("modo destino: a mesma regra vale para as ofertas, e só então o nome", () => {
+    const anuncios = [...criativos("9", 2, 40, "https://exemplo.com.br/a-primeira"), anuncio("9", 60, "https://exemplo.com.br/b-segunda"), anuncio("9", 20, "https://exemplo.com.br/b-segunda")]
+    expect(rankearAnunciantes(anuncios, AGORA, "destino").candidatos.map((c) => [c.nome, c.metricas.maisAntigoDias])).toEqual([["exemplo.com.br/b-segunda", 60], ["exemplo.com.br/a-primeira", 40]])
+    // com o criativo mais antigo igual, o nome decide (e a ordem de chegada não muda nada)
+    const iguais = [...criativos("9", 2, 40, "https://exemplo.com.br/zzz"), ...criativos("9", 2, 40, "https://exemplo.com.br/aaa")]
+    expect(rankearAnunciantes(iguais, AGORA, "destino").candidatos.map((c) => c.nome)).toEqual(["exemplo.com.br/aaa", "exemplo.com.br/zzz"])
+    expect(rankearAnunciantes([...iguais].reverse(), AGORA, "destino")).toEqual(rankearAnunciantes(iguais, AGORA, "destino"))
+  })
+
+  it("o mais antigo só entra depois de criativo-dias, sustentados e criativos ativos", () => {
+    // 1: 3 criativos de 30 dias (90 criativo-dias, nenhum sustentado, 3 ativos, mais antigo 30). 2: um criativo de 90 dias (90, 1 sustentado, mais antigo 90).
+    const { candidatos } = rankear([...criativos("1", 3, 30, "https://alfa.com.br/"), ...criativos("2", 1, 90, "https://beta.com.br/")])
+    expect(candidatos.map((c) => c.anuncianteId)).toEqual(["2", "1"])
+  })
+})
+
+describe("modo destino: cada oferta de uma página", () => {
+  const PAGINA = "738424242687707"
+  const destino = (anuncios: AnuncioParaRanking[]) => rankearAnunciantes(anuncios, AGORA, "destino")
+
+  it("agrupa pelo destino sem rastreio: host sem www, caminho sem barra final, sem query e sem hash, e a mesma página com utm diferentes é uma oferta só", () => {
+    const anuncios = [
+      anuncio(PAGINA, 100, "https://go.pedrosobral.com.br/lives-semanais/cadastro?utm_source=fb&utm_campaign=a"),
+      anuncio(PAGINA, 80, "https://www.go.pedrosobral.com.br/lives-semanais/cadastro/?utm_source=ig&fbclid=zzz#topo"),
+      anuncio(PAGINA, 60, "http://GO.pedrosobral.com.br/Lives-Semanais/Cadastro"),
+      // outra oferta no mesmo host, outro caminho
+      anuncio(PAGINA, 30, "https://go.pedrosobral.com.br/curso"),
+      // a query que não é de rastreio também não separa a oferta: o destino é só host e caminho
+      anuncio(PAGINA, 20, "https://go.pedrosobral.com.br/curso?turma=3"),
+    ]
+    const { candidatos } = destino(anuncios)
+    expect(candidatos.map((c) => [c.posicao, c.nome, c.metricas.criativosAtivos, c.metricas.criativoDias])).toEqual([
+      [1, "go.pedrosobral.com.br/lives-semanais/cadastro", 3, 240],
+      [2, "go.pedrosobral.com.br/curso", 2, 50],
+    ])
+    expect(candidatos[0]!.entrada).toEqual({ tipo: "pagina", url: "https://go.pedrosobral.com.br/lives-semanais/cadastro", dominio: "go.pedrosobral.com.br" })
+  })
+
+  it("o host raiz sem caminho chama-se só o host, e dois hosts do mesmo negócio são ofertas diferentes (não há junção por domínio)", () => {
+    const { candidatos } = destino([anuncio(PAGINA, 50, "https://marca.com.br/"), anuncio(PAGINA, 40, "https://lp.marca.com.br/oferta"), anuncio(PAGINA, 30, "https://www.marca.com.br")])
+    expect(candidatos.map((c) => [c.nome, c.metricas.criativosAtivos])).toEqual([["marca.com.br", 2], ["lp.marca.com.br/oferta", 1]])
+    expect(nomeDaOferta(candidatos[0]!.entrada)).toBe("marca.com.br")
+  })
+
+  it("o número da página é o mesmo em todas as ofertas, o link vai para a Biblioteca de Anúncios da página, e não há anunciantes juntados", () => {
+    const { candidatos } = destino([...criativos(PAGINA, 3, 100, "https://alfa.com.br/x"), ...criativos(PAGINA, 2, 50, "https://beta.com.br/y"), ...criativos("5550000", 1, 10, "https://gama.com.br/z")])
+    expect(candidatos.map((c) => c.anuncianteId)).toEqual([PAGINA, PAGINA, PAGINA])
+    expect(candidatos.every((c) => c.pageUrl === `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&view_all_page_id=${PAGINA}&search_type=page&media_type=all`)).toBe(true)
+    expect(candidatos.every((c) => c.outrosAnunciantes.length === 0)).toBe(true)
+  })
+
+  it("WhatsApp e checkout são ofertas, com o endereço curto como nome; um número de telefone diferente é outra oferta", () => {
+    const { candidatos } = destino([
+      ...criativos(PAGINA, 3, 100, "https://wa.me/5511999998888?text=oi"),
+      ...criativos(PAGINA, 2, 100, "https://api.whatsapp.com/send?phone=5511977776666"),
+      ...criativos(PAGINA, 2, 90, "https://pay.hotmart.com/ABC123?off=1&utm_source=fb"),
+    ])
+    expect(candidatos.map((c) => [c.nome, c.entrada.tipo])).toEqual([
+      ["wa.me/5511999998888", "whatsapp"],
+      ["api.whatsapp.com/send?phone=5511977776666", "whatsapp"],
+      ["pay.hotmart.com/abc123", "checkout"],
+    ])
+  })
+
+  it("rede social, loja de aplicativo e link encurtado são descartados, e o descartado conta os criativos (não os anunciantes)", () => {
+    const { candidatos, descartados } = destino([
+      ...criativos(PAGINA, 3, 100, "https://marca.com.br/oferta"),
+      ...criativos(PAGINA, 4, 100, "https://www.instagram.com/marca"),
+      ...criativos(PAGINA, 2, 100, "https://abre.ai/oferta"),
+      ...criativos(PAGINA, 1, 100, "https://play.google.com/store/apps/details?id=x"),
+      ...criativos(PAGINA, 1, 100, null),
+    ])
+    expect(candidatos.map((c) => c.nome)).toEqual(["marca.com.br/oferta"])
+    expect(descartados).toBe(4 + 2 + 1 + 1)
+  })
+
+  it("só conta anúncio ativo e com data de início, e criativo-dias tem teto de 365 por criativo, como no outro modo", () => {
+    const { candidatos } = destino([
+      anuncio(PAGINA, 900, "https://marca.com.br/a"),
+      anuncio(PAGINA, 10, "https://marca.com.br/a"),
+      anuncio(PAGINA, 500, "https://marca.com.br/b", { ativo: false }),
+      anuncio(PAGINA, null, "https://marca.com.br/c"),
+    ])
+    expect(candidatos).toHaveLength(1)
+    expect(candidatos[0]!.metricas).toMatchObject({ criativosAtivos: 2, criativoDias: 375, maisAntigoDias: 900, distribuicao: { ate30: 1, acima365: 1 } })
+  })
+
+  it("as cópias do mesmo criativo contam uma vez, e o destino do criativo é o da cópia mais antiga que tem destino que presta", () => {
+    const { candidatos } = destino([
+      anuncio(PAGINA, 50, "https://abre.ai/x", { grupoId: "G", duplicados: 3 }),
+      anuncio(PAGINA, 40, "https://marca.com.br/oferta", { grupoId: "G", duplicados: 3 }),
+    ])
+    expect(candidatos).toHaveLength(1)
+    expect(candidatos[0]).toMatchObject({ nome: "marca.com.br/oferta", metricas: { criativosAtivos: 1, criativoDias: 50, copias: 2 } })
+  })
+
+  it("sem anúncio nenhum, ou só com destino que não presta, o resultado é vazio (e o descartado diz quantos criativos ficaram de fora)", () => {
+    expect(destino([])).toEqual({ candidatos: [], descartados: 0 })
+    expect(destino(criativos(PAGINA, 2, 10, "https://www.facebook.com/marca"))).toEqual({ candidatos: [], descartados: 2 })
+  })
+
+  it("o modo padrão não muda: sem o terceiro argumento é por anunciante, sem amostra nas métricas", () => {
+    const anuncios = [...criativos("1", 3, 100, "https://alfa.com.br/oferta"), ...criativos("2", 2, 100, "https://beta.com.br/oferta")]
+    expect(rankearAnunciantes(anuncios, AGORA)).toEqual(rankearAnunciantes(anuncios, AGORA, "anunciante"))
+    expect(rankear(anuncios).candidatos.every((c) => !("amostra" in c.metricas))).toBe(true)
+    // o mesmo conjunto, por destino, tem uma entrada por oferta e a amostra
+    expect(destino(anuncios).candidatos.every((c) => Array.isArray(c.metricas.amostra))).toBe(true)
+  })
+
+  it("a classificação é a mesma dos outros modos: o nome vem da oferta, e a ordem de chegada dos anúncios não muda o resultado", () => {
+    const anuncios = [...criativos(PAGINA, 3, 120, "https://alfa.com.br/x"), ...criativos(PAGINA, 2, 120, "https://wa.me/551100000000"), ...criativos(PAGINA, 1, 5, "https://beta.com.br/y")]
+    expect(destino([...anuncios].reverse())).toEqual(destino(anuncios))
+    expect(classificarDestino("https://www.Alfa.com.br/X/?utm_source=a#t")!.oferta).toBe("pagina:alfa.com.br/x")
+    expect(classificarDestino("https://wa.me/5511?text=oi")!.oferta).toBe("whatsapp:wa.me/5511")
+  })
+
+  it("o nome de cada oferta na lista de concorrentes: o próprio nome, e `#posição` só se dois chegassem iguais", () => {
+    expect(dominiosDasOfertas([{ nome: "alfa.com.br/x", posicao: 1 }, { nome: "alfa.com.br/y", posicao: 2 }])).toEqual(["alfa.com.br/x", "alfa.com.br/y"])
+    expect(dominiosDasOfertas([{ nome: "alfa.com.br/x", posicao: 1 }, { nome: "alfa.com.br/x", posicao: 4 }])).toEqual(["alfa.com.br/x#1", "alfa.com.br/x#4"])
+  })
+})
+
+describe("modo destino: a amostra de anúncios de cada oferta", () => {
+  const PAGINA = "738424242687707"
+  const doDestino = (anuncios: AnuncioParaRanking[]) => rankearAnunciantes(anuncios, AGORA, "destino").candidatos[0]!
+
+  it("traz até 10 anúncios, um por criativo, os mais antigos primeiro, com o link do anúncio na Biblioteca", () => {
+    const anuncios = Array.from({ length: 14 }, (_, i) => anuncio(PAGINA, 10 + i * 10, "https://marca.com.br/oferta", { externoId: `9000000000${String(i).padStart(2, "0")}` }))
+    const { amostra } = doDestino(anuncios).metricas
+    expect(amostra).toHaveLength(10)
+    expect(amostra!.map((a) => a.diasNoAr)).toEqual([140, 130, 120, 110, 100, 90, 80, 70, 60, 50])
+    expect(amostra![0]).toMatchObject({ id: "900000000013", url: "https://www.facebook.com/ads/library/?id=900000000013", formato: "imagem", diasNoAr: 140, cta: "Saiba mais" })
+  })
+
+  it("corta o título em 160 e o texto em 400 caracteres, e leva o botão e o formato do anúncio", () => {
+    const a = anuncio(PAGINA, 30, "https://marca.com.br/oferta", { formato: "video" })
+    a.dados.titulo = "T".repeat(300)
+    a.dados.texto = `  ${"x".repeat(700)}  `
+    a.dados.cta = "Cadastre-se"
+    const [x] = doDestino([a]).metricas.amostra!
+    expect(x!.titulo).toHaveLength(160)
+    expect(x!.texto).toHaveLength(400)
+    expect(x).toMatchObject({ formato: "video", cta: "Cadastre-se" })
+    // título e texto curtos passam inteiros, sem reticências
+    const curto = anuncio(PAGINA, 30, "https://marca.com.br/oferta")
+    expect(doDestino([curto]).metricas.amostra![0]).toMatchObject({ titulo: "Curso", texto: "Inscrições abertas." })
+  })
+
+  it("as cópias do mesmo criativo não se repetem na amostra: entra a mais antiga, e com a mesma idade o menor id decide", () => {
+    const copiaNova = anuncio(PAGINA, 5, "https://marca.com.br/oferta", { grupoId: "G", externoId: "700000000001" })
+    const copiaAntiga = anuncio(PAGINA, 50, "https://marca.com.br/oferta", { grupoId: "G", externoId: "700000000002" })
+    const { amostra } = doDestino([copiaNova, copiaAntiga]).metricas
+    expect(amostra!.map((a) => a.id)).toEqual(["700000000002"])
+    const iguais = doDestino([anuncio(PAGINA, 20, "https://marca.com.br/oferta", { externoId: "700000000009" }), anuncio(PAGINA, 20, "https://marca.com.br/oferta", { externoId: "700000000003" })]).metricas.amostra!
+    expect(iguais.map((a) => a.id)).toEqual(["700000000003", "700000000009"])
+  })
+
+  it("cada oferta leva só os anúncios dela", () => {
+    const { candidatos } = rankearAnunciantes([anuncio(PAGINA, 100, "https://alfa.com.br/x", { externoId: "800000000001" }), anuncio(PAGINA, 50, "https://beta.com.br/y", { externoId: "800000000002" })], AGORA, "destino")
+    expect(candidatos.map((c) => c.metricas.amostra!.map((a) => a.id))).toEqual([["800000000001"], ["800000000002"]])
+  })
+
+  it("amostraDosCriativos é pura: não muda a lista de quem chama, e uma lista vazia dá amostra vazia", () => {
+    expect(amostraDosCriativos([])).toEqual([])
+    const lista = [
+      { dias: 5, formato: "imagem" as const, anuncio: { externoId: "1", titulo: "a", texto: "b", cta: "" } },
+      { dias: 9, formato: "video" as const, anuncio: { externoId: "2", titulo: "c", texto: "d", cta: "x" } },
+    ]
+    expect(amostraDosCriativos(lista).map((a) => a.id)).toEqual(["2", "1"])
+    expect(lista.map((c) => c.anuncio.externoId)).toEqual(["1", "2"])
   })
 })

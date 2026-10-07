@@ -9,10 +9,12 @@ const rotas = new Hono()
 rotas.route("/", rotasFunis)
 
 /**
- * Módulo Funil: monta o mapa do funil dos concorrentes de uma palavra (do anúncio à página, da página à chamada e às redes), em cima
- * do que a Pesquisa já faz. Precisa da Pesquisa. Dois modos: `google` parte da busca no Google (docs/superpowers/specs/2026-10-05-funil-design.md)
- * e `anuncios` parte dos anúncios da Meta que a palavra encontra, ranqueia quem sustenta mais criativos por mais tempo e para para a
- * pessoa escolher quem entra (docs/superpowers/specs/2026-10-06-funil-pelos-anuncios-design.md).
+ * Módulo Funil: monta o mapa do funil (do anúncio à página, da página à chamada e às redes), em cima do que a Pesquisa já faz. Precisa
+ * da Pesquisa. Três modos: `google` parte da busca no Google (docs/superpowers/specs/2026-10-05-funil-design.md); `anuncios` parte dos
+ * anúncios da Meta que a palavra encontra, ranqueia quem sustenta mais criativos por mais tempo e para para a pessoa escolher quem entra
+ * (docs/superpowers/specs/2026-10-06-funil-pelos-anuncios-design.md); `pessoa` parte de UMA página da Meta, agrupa os anúncios dela pelo
+ * destino (cada destino é uma oferta), para para a pessoa escolher quais ofertas entram e escreve um resumo executivo
+ * (docs/superpowers/specs/2026-10-07-funil-por-pessoa-design.md).
  */
 export const modulo: ModuloServidor = {
   rotas,

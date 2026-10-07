@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest"
+import { definirIdioma, limparMensagens, registrarMensagens } from "@/lib/i18n"
+import en from "../i18n/en"
+import pt from "../i18n/pt"
 import {
+  BLOCOS_DO_RESUMO,
+  blocosDoResumo,
   citadosDoAchado,
   colunaDoCitado,
   idDaColuna,
+  leadTemConteudo,
+  notaDoBlocoDoResumo,
   numerosCitaveis,
+  sinteseVazia,
+  tituloDoBlocoDoResumo,
 } from "./sintese"
+import type { ResumoExecutivo, SinteseDoFunil } from "./types"
 
 const sintese = {
   concorrentes: [
@@ -85,5 +95,123 @@ describe("o número do concorrente no texto e na coluna", () => {
 
   it("o id da coluna leva o número, para o chip achar o elemento", () => {
     expect(idDaColuna(2)).toBe("concorrente-2")
+  })
+})
+
+describe("o resumo executivo (modo Pessoa)", () => {
+  const achado = (titulo: string) => ({
+    titulo,
+    descricao: "d",
+    paginas: [1],
+    confianca: "alta" as const,
+  })
+  const lead = {
+    quem: "Dono de negócio",
+    nivel: "Iniciante",
+    consciencia: "Sabe o problema",
+    dor: "Vende pouco",
+    confianca: "media" as const,
+    ofertas: [1, 2],
+  }
+  const resumo = (extra: Partial<ResumoExecutivo> = {}): ResumoExecutivo => ({
+    lead,
+    argumentos: [achado("a")],
+    objecoes: [achado("o")],
+    estruturasDeAnuncio: [],
+    estruturasDePagina: [achado("p")],
+    caminho: [achado("c")],
+    ...extra,
+  })
+  const sinteseCom = (r?: ResumoExecutivo): SinteseDoFunil => ({
+    modelo: "m",
+    geradaEm: "2026-10-07T12:00:00.000Z",
+    padroes: [],
+    diferenciais: [],
+    concorrentes: [],
+    ressalvas: [],
+    ...(r ? { resumo: r } : {}),
+  })
+
+  it("os blocos saem na ordem argumentos, objeções, estruturas de anúncio, estruturas de página e caminho", () => {
+    expect(BLOCOS_DO_RESUMO).toEqual([
+      "argumentos",
+      "objecoes",
+      "estruturasDeAnuncio",
+      "estruturasDePagina",
+      "caminho",
+    ])
+  })
+
+  it("bloco sem achado não aparece, e os outros ficam na ordem", () => {
+    registrarMensagens({ pt })
+    expect(blocosDoResumo(resumo()).map((b) => b.id)).toEqual([
+      "argumentos",
+      "objecoes",
+      "estruturasDePagina",
+      "caminho",
+    ])
+    limparMensagens()
+  })
+
+  it("cada bloco leva o título e a nota no idioma da tela", () => {
+    registrarMensagens({ pt, en })
+    const [primeiro] = blocosDoResumo(resumo())
+    expect(primeiro?.titulo).toBe("Principais argumentos")
+    expect(tituloDoBlocoDoResumo("objecoes")).toBe("Quebras de objeção")
+    expect(notaDoBlocoDoResumo("objecoes")).toMatch(/desistir/)
+    definirIdioma("en")
+    expect(tituloDoBlocoDoResumo("objecoes")).toBe("Objection handling")
+    limparMensagens()
+  })
+
+  it("o lead tem conteúdo quando ao menos uma resposta foi escrita", () => {
+    expect(leadTemConteudo(lead)).toBe(true)
+    expect(
+      leadTemConteudo({ ...lead, quem: "", nivel: "", consciencia: "" })
+    ).toBe(true)
+    expect(
+      leadTemConteudo({
+        ...lead,
+        quem: " ",
+        nivel: "",
+        consciencia: "",
+        dor: "",
+      })
+    ).toBe(false)
+    expect(leadTemConteudo(undefined)).toBe(false)
+  })
+
+  it("a síntese só é vazia quando não há padrão, lacuna, lead nem bloco", () => {
+    expect(sinteseVazia(sinteseCom())).toBe(true)
+    expect(sinteseVazia(sinteseCom(resumo()))).toBe(false)
+    expect(
+      sinteseVazia(
+        sinteseCom(
+          resumo({
+            lead: { ...lead, quem: "", nivel: "", consciencia: "", dor: "" },
+            argumentos: [],
+            objecoes: [],
+            estruturasDePagina: [],
+            caminho: [],
+          })
+        )
+      )
+    ).toBe(true)
+    expect(sinteseVazia({ ...sinteseCom(), padroes: [achado("repete")] })).toBe(
+      false
+    )
+  })
+
+  it("os chips do lead e dos achados usam o mesmo número de oferta: o do concorrente", () => {
+    const s = {
+      concorrentes: [
+        { indice: 1, dominio: "go.x.com/lives" },
+        { indice: 2, dominio: "x.com/blog" },
+      ],
+    }
+    expect(citadosDoAchado({ paginas: lead.ofertas }, s)).toEqual([
+      { indice: 1, dominio: "go.x.com/lives" },
+      { indice: 2, dominio: "x.com/blog" },
+    ])
   })
 })

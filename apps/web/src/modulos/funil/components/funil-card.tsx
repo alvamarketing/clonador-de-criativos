@@ -1,7 +1,15 @@
 import { useState } from "react"
 import { Link } from "react-router"
 import { motion } from "motion/react"
-import { Funnel, LoaderCircle, Megaphone, Search, Trash2 } from "lucide-react"
+import {
+  Funnel,
+  LoaderCircle,
+  Megaphone,
+  Search,
+  Trash2,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -14,9 +22,15 @@ import { useApagarFunil } from "../lib/queries"
 import type { FunilResumo } from "../lib/types"
 import { SeloDoFunil } from "./funil-selo"
 
-/** O modo do funil, em um selo pequeno: Anúncios (começou pelos anúncios da Meta) ou Google. */
+const ICONE_DO_MODO: Record<FunilResumo["modo"], LucideIcon> = {
+  pessoa: UserRound,
+  anuncios: Megaphone,
+  google: Search,
+}
+
+/** O modo do funil, em um selo pequeno: Pessoa (a página de uma pessoa ou empresa), Anúncios por palavra ou Google. */
 function SeloDoModo({ modo }: { modo: FunilResumo["modo"] }) {
-  const Icone = modo === "anuncios" ? Megaphone : Search
+  const Icone = ICONE_DO_MODO[modo]
   return (
     <Badge variant="outline" className="gap-1 text-muted-foreground">
       <Icone aria-hidden />
@@ -80,7 +94,9 @@ export function FunilCard({ funil }: { funil: FunilResumo }) {
           {funil.concorrentes > 0 && (
             <>
               <b className="font-semibold text-foreground">
-                {t("funil.card.concorrentes", { count: funil.concorrentes })}
+                {funil.modo === "pessoa"
+                  ? t("funil.card.ofertas", { count: funil.concorrentes })
+                  : t("funil.card.concorrentes", { count: funil.concorrentes })}
               </b>{" "}
               ·{" "}
             </>

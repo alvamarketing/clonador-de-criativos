@@ -236,3 +236,65 @@ describe("etapas do andamento do modo anuncios, com o que cada uma já fez", () 
     expect(montarEtapas({ busca: null, concorrentes: [] }, { id: "f", buscaId: null, estado: "criado", etapa: null, sinteseStatus: "nenhuma", opcoes: TUDO }).map((e) => e.id)).toEqual(["buscando", "varrendo", "lendo", "anuncios", "sintetizando"])
   })
 })
+
+describe("modo pessoa: etapas, rótulos e o que cada uma já fez", () => {
+  beforeAll(async () => {
+    await carregarModulos(["pesquisa", "funil"])
+  })
+
+  const PESSOA: OpcoesDoFunil = { ...TUDO, modo: "pessoa", anunciosNaBusca: 50, anunciante: { id: "738424242687707", nome: "Pedro Sobral - CST" } }
+  const METRICAS = { criativosAtivos: 4, criativoDias: 400, sustentados90: 2, maisAntigoDias: 200, copias: 4, distribuicao: { ate30: 1, de31a90: 1, de91a180: 1, de181a365: 1, acima365: 0 }, formatos: { video: 1, imagem: 3, carrossel: 0 } }
+  const candidato = (posicao: number): CandidatoDoFunil => ({ id: `k${posicao}`, posicao, anuncianteId: "738424242687707", nome: `go.pedrosobral.com.br/oferta-${posicao}`, pageUrl: null, escolhido: true, metricas: METRICAS, entrada: { tipo: "pagina", url: `https://go.pedrosobral.com.br/oferta-${posicao}`, dominio: "go.pedrosobral.com.br" } })
+  const concorrente = (indice: number, extra: Partial<ConcorrenteDoMapa> = {}): ConcorrenteDoMapa => ({ id: `c${indice}`, indice, dominio: `go.pedrosobral.com.br/oferta-${indice}`, posicao: indice, pagina: null, destinos: SEM_DESTINOS, anuncios: null, caminho: [], ...extra })
+  const funil = (estado: EstadoDoFunil, extra: Partial<Parameters<typeof montarEtapas>[1]> = {}) => ({ id: "f", buscaId: "b", estado, etapa: estado, sinteseStatus: "nenhuma" as const, opcoes: PESSOA, ...extra })
+
+  it("as etapas são cinco, sem o cruzamento com o Google, e três mudam de nome: a colheita é da página, a escolha é de ofertas e a comparação escreve o resumo", () => {
+    const etapas = montarEtapas({ busca: null, concorrentes: [] }, funil("criado"))
+    expect(etapas.map((e) => [e.id, e.rotulo])).toEqual([
+      ["colhendo", "Anúncios ativos da página"],
+      ["aguardando", "Escolha das ofertas"],
+      ["varrendo", "Abertura das páginas"],
+      ["lendo", "Leitura das páginas"],
+      ["sintetizando", "Resumo executivo"],
+    ])
+    // o modo anuncios continua com os nomes e as etapas dele
+    expect(montarEtapas({ busca: null, concorrentes: [] }, funil("criado", { opcoes: { ...PESSOA, modo: "anuncios" } })).map((e) => e.rotulo)).toEqual(["Anúncios da Meta pela palavra", "Escolha dos concorrentes", "Abertura das páginas", "Leitura das páginas", "Cruzamento com o Google", "Comparação dos funis"])
+  })
+
+  it("diz quantos anúncios a página tem, e na pausa pede a escolha das ofertas", () => {
+    const dados: DadosDoFunil = { busca: null, concorrentes: [], colheita: { pedidoId: "p", status: "coletado", erro: null, anuncios: 48, anunciantes: 1 }, candidatos: [candidato(1), candidato(2)] }
+    const etapas = montarEtapas(dados, funil("aguardando"))
+    expect(etapas.map((e) => [e.id, e.estado])).toEqual([["colhendo", "pronta"], ["aguardando", "andando"], ["varrendo", "pendente"], ["lendo", "pendente"], ["sintetizando", "pendente"]])
+    expect(etapas[0]!.detalhe).toBe("48 anúncios ativos da página.")
+    expect(etapas[1]!.detalhe).toBe("Escolha as ofertas que entram no mapa e confirme.")
+    const coletando: DadosDoFunil = { busca: null, concorrentes: [], colheita: { pedidoId: "p", status: "coletando", erro: null, anuncios: 0, anunciantes: 0 } }
+    expect(montarEtapas(coletando, funil("colhendo"))[0]).toMatchObject({ estado: "andando", detalhe: "Buscando os anúncios da página na Meta." })
+    const falhou: DadosDoFunil = { busca: null, concorrentes: [], colheita: { pedidoId: "p", status: "falhou", erro: "Essa página não tem anúncios ativos agora", anuncios: 0, anunciantes: 0 } }
+    expect(montarEtapas(falhou, funil("falhou", { etapa: "colhendo" }))[0]).toMatchObject({ estado: "falhou", detalhe: "Essa página não tem anúncios ativos agora" })
+  })
+
+  it("depois da confirmação conta as ofertas escolhidas de todas, as páginas abertas só de quem tem página, e as sem página", () => {
+    const aberta = { id: "p", url: "https://x.com", titulo: "", tipo: null, statusLeitura: "lida" as const, erro: null, aberta: true, leitura: null, precos: [], sinalDeCompra: false, temCaptura: false, capturaUrl: null, chamadaPrincipal: null }
+    const dados: DadosDoFunil = { busca: null, candidatos: [1, 2, 3, 4, 5].map(candidato), concorrentes: [concorrente(1, { pagina: aberta }), concorrente(2, { pagina: { ...aberta, statusLeitura: "varrida" } }), concorrente(3)] }
+    const etapas = montarEtapas(dados, funil("lendo"))
+    expect(etapas[1]!.detalhe).toBe("3 ofertas escolhidas de 5.")
+    expect(etapas[2]!.detalhe).toBe("2 de 2 páginas abertas. (1 sem página: WhatsApp ou checkout.)")
+    expect(etapas[3]!.detalhe).toBe("1 de 2 páginas lidas.")
+  })
+
+  it("depois de ler vem o resumo (sem passar pelo cruzamento), e o funil pronto fecha as cinco etapas", () => {
+    expect(proximaEtapa("lendo", PESSOA)).toBe("sintetizando")
+    expect(proximaEtapa("varrendo", { ...PESSOA, lerPaginas: false })).toBe("sintetizando")
+    expect(proximaEtapa("sintetizando", PESSOA)).toBe("pronto")
+    expect(proximaEtapa("lendo", { ...PESSOA, sintese: false })).toBe("pronto")
+    expect(Object.values(estadoDasEtapas({ estado: "pronto", etapa: null, sinteseStatus: "pronta" }, PESSOA))).toEqual(["pronta", "pronta", "pronta", "pronta", "pronta"])
+    expect(estadoDasEtapas({ estado: "falhou", etapa: "escolhendo", sinteseStatus: "nenhuma" }, PESSOA)).toMatchObject({ colhendo: "falhou", aguardando: "pendente" })
+  })
+
+  it("o formulário que a leitura viu é um degrau do caminho, mesmo quando a chamada principal é outra", () => {
+    const leitura = { promessa: "", oferta: "", preco: "", secoes: [], chamadas: [{ texto: "Ver o curso", destino: "compra" }], formulario: { campos: ["Nome", "E-mail"], botao: "Quero entrar" } }
+    expect(caminhoDoConcorrente({ pagina: pagina({ leitura }), destinos: SEM_DESTINOS, anuncios: { total: 3 } })).toEqual(["anuncio", "pagina", "formulario"])
+    const { formulario: _, ...semFormulario } = leitura
+    expect(caminhoDoConcorrente({ pagina: pagina({ leitura: semFormulario }), destinos: SEM_DESTINOS, anuncios: { total: 3 } })).toEqual(["anuncio", "pagina"])
+  })
+})

@@ -1,17 +1,17 @@
-# Instalar el módulo Funil (versión 1.1.0)
+# Instalar el módulo Funil (versión 1.2.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
-Escribe una palabra y mira, con el costo a la vista, el camino que cada competidor hace recorrer al cliente: del anuncio a la página, de la página a la llamada (checkout, WhatsApp, formulario) y a las redes sociales, con la prueba de cada paso y una comparación de los patrones entre competidores. El embudo parte de los anuncios de Meta que encuentra la palabra y mapea a quien mantiene más creativos por más tiempo, o de la búsqueda en Google.
+Elige una persona o una empresa (su página en la Biblioteca de Anuncios) y mira, con el costo a la vista, su embudo completo: a dónde lleva cada anuncio, qué dice cada página de venta, qué muestra Google y un resumen de quién es el lead, los argumentos y el camino. También mapea a los competidores de una palabra, por los anuncios de Meta de quien mantiene más creativos por más tiempo, o por la búsqueda en Google.
 
 ## Antes de empezar
 
 - El Clonador base ya está instalado y se abre en el navegador en http://localhost:5310.
 - Este módulo necesita: **Pesquisa**. Para ver qué ya está instalado, ejecuta `pnpm modulo listar`.
-- El módulo **Pesquisa** debe estar en la versión **1.11.0** o más nueva. Si el tuyo es más antiguo, instala primero su zip nuevo.
+- El módulo **Pesquisa** debe estar en la versión **1.12.0** o más nueva. Si el tuyo es más antiguo, instala primero su zip nuevo.
 - Este módulo necesita el núcleo **1.8.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: Apify, OpenRouter, Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-funil-1.1.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-funil-1.2.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -20,7 +20,7 @@ Escribe una palabra y mira, con el costo a la vista, el camino que cada competid
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.1.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.2.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -33,13 +33,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-funil-1.1.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-funil-1.2.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.1.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.2.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -79,6 +79,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/funil/mapa.test.ts`
 - `apps/server/src/modulos/funil/mapa.ts`
 - `apps/server/src/modulos/funil/maquina-anuncios.integracao.test.ts`
+- `apps/server/src/modulos/funil/maquina-pessoa.integracao.test.ts`
 - `apps/server/src/modulos/funil/maquina.integracao.test.ts`
 - `apps/server/src/modulos/funil/modelo-funil.test.ts`
 - `apps/server/src/modulos/funil/modelo-funil.ts`
@@ -115,18 +116,22 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 **`apps/web/src/modulos/funil/components/`**: Pantalla: piezas de página usadas por las pantallas del módulo.
 
+- `apps/web/src/modulos/funil/components/funil-amostra.tsx`
 - `apps/web/src/modulos/funil/components/funil-andamento.tsx`
 - `apps/web/src/modulos/funil/components/funil-anunciante.tsx`
 - `apps/web/src/modulos/funil/components/funil-card.tsx`
 - `apps/web/src/modulos/funil/components/funil-concorrente.tsx`
 - `apps/web/src/modulos/funil/components/funil-copiar.tsx`
 - `apps/web/src/modulos/funil/components/funil-degraus.tsx`
+- `apps/web/src/modulos/funil/components/funil-desenho.tsx`
 - `apps/web/src/modulos/funil/components/funil-escolha.tsx`
 - `apps/web/src/modulos/funil/components/funil-gasto.tsx`
+- `apps/web/src/modulos/funil/components/funil-resumo.tsx`
 - `apps/web/src/modulos/funil/components/funil-selo.tsx`
 - `apps/web/src/modulos/funil/components/funil-sintese.tsx`
 - `apps/web/src/modulos/funil/components/novo-funil-custo.tsx`
 - `apps/web/src/modulos/funil/components/novo-funil-form.tsx`
+- `apps/web/src/modulos/funil/components/novo-funil-pessoa.tsx`
 
 **`apps/web/src/modulos/funil/i18n/`**: Idiomas: los textos del módulo en portugués, inglés y español.
 
@@ -136,6 +141,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 **`apps/web/src/modulos/funil/lib/`**: Pantalla: pedidos al servidor, tipos y cálculos del módulo.
 
+- `apps/web/src/modulos/funil/lib/amostra.test.ts`
 - `apps/web/src/modulos/funil/lib/andamento.test.ts`
 - `apps/web/src/modulos/funil/lib/andamento.ts`
 - `apps/web/src/modulos/funil/lib/anunciante.test.ts`
@@ -155,6 +161,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/funil/lib/mapa-texto.ts`
 - `apps/web/src/modulos/funil/lib/novo.test.ts`
 - `apps/web/src/modulos/funil/lib/novo.ts`
+- `apps/web/src/modulos/funil/lib/pessoa.test.ts`
+- `apps/web/src/modulos/funil/lib/pessoa.ts`
 - `apps/web/src/modulos/funil/lib/queries.ts`
 - `apps/web/src/modulos/funil/lib/sintese.test.ts`
 - `apps/web/src/modulos/funil/lib/sintese.ts`
@@ -182,7 +190,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/funil.json`
 
-Total: 78 archivos.
+Total: 86 archivos.
 
 ## Si algo sale mal
 

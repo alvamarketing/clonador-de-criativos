@@ -1,12 +1,13 @@
 import { sql } from "drizzle-orm"
 import { boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 import { criadoEm, espacos } from "../../db/schema"
-import type { AchadoDaSintese } from "../pesquisa/google-tipos"
+import type { AchadoDaSintese, Confianca } from "../pesquisa/google-tipos"
 
 /**
  * Em que ponto o funil está. `criado` espera o primeiro passo. No modo `google` as etapas são `buscando`, `varrendo`, `lendo`,
- * `anuncios` e `sintetizando`; no modo `anuncios` são `colhendo`, `escolhendo`, `aguardando` (a pausa em que a pessoa escolhe quem
- * entra), `varrendo`, `lendo`, `cruzando` e `sintetizando`. `pronto`, `falhou` e `cancelado` são o fim (`falhou` volta pelo "Continuar").
+ * `anuncios` e `sintetizando`; nos modos `anuncios` e `pessoa` são `colhendo`, `escolhendo`, `aguardando` (a pausa em que a pessoa
+ * escolhe quem ou o que entra), `varrendo`, `lendo`, `cruzando` (só no `anuncios`) e `sintetizando`. `pronto`, `falhou` e `cancelado`
+ * são o fim (`falhou` volta pelo "Continuar").
  */
 export const ESTADOS_DO_FUNIL = [
   "criado",
@@ -28,10 +29,16 @@ export type EstadoDoFunil = (typeof ESTADOS_DO_FUNIL)[number]
 /** Os estados em que o funil ainda anda (ou espera a pessoa). Só um funil por projeto pode estar em um deles. */
 export const EM_ANDAMENTO: readonly EstadoDoFunil[] = ESTADOS_DO_FUNIL.filter((e) => e !== "pronto" && e !== "falhou" && e !== "cancelado")
 
-/** `google`: o funil parte da busca no Google (o de sempre). `anuncios`: parte dos anúncios da Meta que a palavra encontra. */
-export type ModoDoFunil = "anuncios" | "google"
+/**
+ * `google`: o funil parte da busca no Google (o de sempre). `anuncios`: parte dos anúncios da Meta que a palavra encontra e os agrupa por
+ * anunciante. `pessoa`: parte de UMA página da Meta (a pessoa ou empresa que se quer entender) e agrupa os anúncios dela pelo destino:
+ * cada página de venda ou de entrada é uma oferta.
+ */
+export type ModoDoFunil = "anuncios" | "google" | "pessoa"
 /** O modo de um funil. Funil criado antes de existir o modo anuncios não o guarda: vale `google`. */
 export const modoDoFunil = (opcoes: Pick<OpcoesDoFunil, "modo">): ModoDoFunil => opcoes.modo ?? "google"
+/** Os modos que partem dos anúncios da Meta, param em `aguardando` para a pessoa escolher e só depois abrem as páginas. */
+export const partePorAnuncios = (modo: ModoDoFunil) => modo === "anuncios" || modo === "pessoa"
 
 /** As etapas do modo `google`, na ordem em que acontecem. */
 export const ETAPAS_DO_FUNIL = ["buscando", "varrendo", "lendo", "anuncios", "sintetizando"] as const
@@ -44,6 +51,8 @@ export type EtapaDoFunil = "buscando" | "varrendo" | "lendo" | "anuncios" | "sin
 export const ETAPAS_DO_MODO: Record<ModoDoFunil, readonly EtapaDoFunil[]> = {
   google: ETAPAS_DO_FUNIL,
   anuncios: ["colhendo", "aguardando", "varrendo", "lendo", "cruzando", "sintetizando"],
+  // No modo `pessoa` não há cruzamento com o Google (a consulta ao Transparency Center do Google fica para uma segunda etapa).
+  pessoa: ["colhendo", "aguardando", "varrendo", "lendo", "sintetizando"],
 }
 
 /** `pulada`: a síntese nem começou, porque não havia concorrentes suficientes para comparar. */
@@ -63,10 +72,12 @@ export interface OpcoesDoFunil {
   lerPaginas: boolean
   /** Uma conclusão, pelo modelo forte, comparando os funis. */
   sintese: boolean
-  /** Modo `anuncios`: quantos anúncios pedir à Meta pela palavra (50, 100 ou 200). Padrão 100. */
+  /** Modo `anuncios`: quantos anúncios pedir à Meta pela palavra (50, 100 ou 200; padrão 100). Modo `pessoa`: quantos puxar da página (30, 50 ou 100; padrão 50). */
   anunciosNaBusca?: number
-  /** Modo `anuncios`: depois de escolhidos, marca quem aparece no Google (anúncio pago e posição) com uma busca da mesma palavra. Padrão ligado. */
+  /** Modo `anuncios`: depois de escolhidos, marca quem aparece no Google (anúncio pago e posição) com uma busca da mesma palavra. Padrão ligado. Sem efeito no modo `pessoa`. */
   cruzarComGoogle?: boolean
+  /** Só no modo `pessoa` (e obrigatório nele): a página da Meta cujo funil se mapeia. `id` é o número dela (só dígitos, de 5 a 25), e `nome` o que a tela mostra. */
+  anunciante?: { id: string; nome: string }
 }
 
 /** O que se sabe de um anunciante pelos anúncios dele que estão no ar. Tudo calculado por código, a partir do pedido de anúncios. */
@@ -82,6 +93,21 @@ export interface MetricasDoAnunciante {
   copias: number
   distribuicao: { ate30: number; de31a90: number; de91a180: number; de181a365: number; acima365: number }
   formatos: { video: number; imagem: number; carrossel: number }
+  /** Só no modo `pessoa`: até 10 anúncios da oferta, os mais antigos primeiro. Ausente nos outros modos. */
+  amostra?: AnuncioDaAmostra[]
+}
+
+/** Um anúncio da amostra de uma oferta: o que a Meta devolveu, já cortado (título em 160 caracteres, texto em 400). */
+export interface AnuncioDaAmostra {
+  /** O id do anúncio na Biblioteca de Anúncios. */
+  id: string
+  /** `https://www.facebook.com/ads/library/?id=<id>`. */
+  url: string
+  formato: "video" | "imagem" | "carrossel"
+  diasNoAr: number | null
+  titulo: string
+  texto: string
+  cta: string
 }
 
 /** Para onde os anúncios do anunciante levam. `checkout` só é registrado: nunca é aberto. */
@@ -106,17 +132,33 @@ export function etapaDoEstado(modo: ModoDoFunil, estado: EstadoDoFunil | null): 
 
 /** Quais etapas do modo a pessoa deixou ligadas. `varrendo` e a busca do Google (modo `google`) não se desligam. */
 export function etapasLigadas(modo: ModoDoFunil, opcoes: OpcoesDoFunil): Partial<Record<EtapaDoFunil, boolean>> {
+  if (modo === "pessoa") return { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas, sintetizando: opcoes.sintese }
   return modo === "anuncios"
     ? { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas, cruzando: opcoes.cruzarComGoogle ?? true, sintetizando: opcoes.sintese }
     : { buscando: true, varrendo: true, lendo: opcoes.lerPaginas, anuncios: opcoes.anuncios, sintetizando: opcoes.sintese }
+}
+
+/**
+ * O resumo executivo do funil de uma pessoa (modo `pessoa`): quem é o lead e os pontos do funil, cada um citando em `paginas` os números das
+ * ofertas (o `indice` dos concorrentes) que o sustentam, conferidos em código.
+ */
+export interface ResumoExecutivo {
+  lead: { quem: string; nivel: string; consciencia: string; dor: string; confianca: Confianca; ofertas: number[] }
+  argumentos: AchadoDaSintese[]
+  objecoes: AchadoDaSintese[]
+  estruturasDeAnuncio: AchadoDaSintese[]
+  estruturasDePagina: AchadoDaSintese[]
+  caminho: AchadoDaSintese[]
 }
 
 /** A comparação dos funis. Cada achado cita, em `paginas`, os NÚMEROS dos concorrentes (o `indice` de `concorrentes`) que o sustentam. */
 export interface SinteseDoFunil {
   modelo: string
   geradaEm: string
-  /** Quem é cada número citado (1, 2, 3...). Guardado aqui porque os concorrentes podem mudar depois. `nome` é o do anunciante, no modo `anuncios`. */
+  /** Quem é cada número citado (1, 2, 3...). Guardado aqui porque os concorrentes podem mudar depois. `nome` é o do anunciante (modo `anuncios`) ou o destino da oferta (modo `pessoa`). */
   concorrentes: { indice: number; dominio: string; nome?: string }[]
+  /** Só no modo `pessoa`. */
+  resumo?: ResumoExecutivo
   /** O que se repete entre os funis. */
   padroes: AchadoDaSintese[]
   /** O que quase ninguém faz: hipótese, nunca prova. */
@@ -168,6 +210,7 @@ export const funis = pgTable(
  * são da Pesquisa, sem chave estrangeira (mesma razão da busca). O mapa de cada um é montado na leitura, sem copiar nada para cá.
  * No modo `anuncios`, `dominio` é o domínio da entrada (ou, quando a entrada é WhatsApp ou checkout, o endereço sem protocolo e sem
  * parâmetros, que é único por negócio), `posicao` é a do candidato no ranking, e `pedido_id` fica nulo: o pedido é um só, do funil.
+ * No modo `pessoa` o concorrente é uma oferta: `dominio` é o destino dela (`host/caminho`, único por funil).
  */
 export const funilConcorrentes = pgTable(
   "funil_concorrentes",
@@ -195,8 +238,10 @@ export const funilConcorrentes = pgTable(
 )
 
 /**
- * Modo `anuncios`: o ranking dos anunciantes que a palavra encontrou na Biblioteca de Anúncios, gravado quando o funil para em
- * `aguardando`. A pessoa marca quem entra no funil (`escolhido`) e confirma; os marcados viram `funil_concorrentes`.
+ * Modos `anuncios` e `pessoa`: o ranking dos anunciantes que a palavra encontrou (ou, no modo `pessoa`, das ofertas da página escolhida),
+ * gravado quando o funil para em `aguardando`. A pessoa marca quem entra no funil (`escolhido`) e confirma; os marcados viram
+ * `funil_concorrentes`. No modo `pessoa`, `anunciante_id` é o número da página (igual para todos), `nome` é o destino em linguagem
+ * simples (`host/caminho`) e `page_url` leva à Biblioteca de Anúncios da página.
  */
 export const funilCandidatos = pgTable(
   "funil_candidatos",
@@ -205,7 +250,7 @@ export const funilCandidatos = pgTable(
     funilId: uuid("funil_id").notNull().references(() => funis.id, { onDelete: "cascade" }),
     /** 1 é o primeiro do ranking. */
     posicao: integer("posicao").notNull(),
-    /** O `pageId` da página que anuncia. */
+    /** O `pageId` da página que anuncia (modo `pessoa`: o da página escolhida, o mesmo em todos os candidatos). */
     anuncianteId: text("anunciante_id").notNull(),
     nome: text("nome").notNull(),
     pageUrl: text("page_url"),

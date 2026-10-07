@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { carregarModulos } from "../../modulos"
-import { ANUNCIOS_NA_BUSCA_PADRAO, ANUNCIOS_POR_CONCORRENTE_PADRAO, CONCORRENTES_MAX, custoDaBusca, custoDaLeitura, custoDaSintese, custoDaVarredura, custoDosAnuncios, custoDosAnunciosPorPalavra, estimarFase2, estimarFunil, PISO_DA_VARREDURA_USD, resultadosDaBusca, tetoDoFunil } from "./estimativa"
+import { ANUNCIOS_NA_BUSCA_PADRAO, ANUNCIOS_NA_PAGINA_OPCOES, ANUNCIOS_NA_PAGINA_PADRAO, ANUNCIOS_POR_CONCORRENTE_PADRAO, CONCORRENTES_MAX, custoDaBusca, custoDaLeitura, custoDaSintese, custoDaVarredura, custoDosAnuncios, custoDosAnunciosDaPagina, custoDosAnunciosPorPalavra, estimarFase2, estimarFunil, PISO_DA_VARREDURA_USD, resultadosDaBusca, tetoDoFunil } from "./estimativa"
 import type { OpcoesDoFunil } from "./schema"
 
 const TUDO: OpcoesDoFunil = { concorrentes: 5, anuncios: true, anunciosPorConcorrente: ANUNCIOS_POR_CONCORRENTE_PADRAO, lerPaginas: true, sintese: true }
@@ -174,5 +174,68 @@ describe("teto do funil", () => {
     expect(tetoDoFunil(0.6)).toBeCloseTo(0.9, 4)
     expect(tetoDoFunil(0.7543)).toBeCloseTo(1.13145, 4)
     expect(tetoDoFunil(2)).toBeCloseTo(3, 4)
+  })
+})
+
+describe("estimativa do modo pessoa, em duas fases e sem o Google", () => {
+  beforeAll(async () => {
+    await carregarModulos(["pesquisa", "funil"])
+  })
+
+  const PESSOA: OpcoesDoFunil = { ...TUDO, modo: "pessoa", anunciosNaBusca: 50, anunciante: { id: "738424242687707", nome: "Pedro Sobral - CST" } }
+
+  it("a Fase 1 puxa os anúncios ativos da página (padrão 50, opções 30, 50 e 100), a US$ 0,0058 cada", () => {
+    expect(ANUNCIOS_NA_PAGINA_PADRAO).toBe(50)
+    expect([...ANUNCIOS_NA_PAGINA_OPCOES]).toEqual([30, 50, 100])
+    expect(custoDosAnunciosDaPagina(50)).toBeCloseTo(0.29, 4)
+    expect(custoDosAnunciosDaPagina(30)).toBeCloseTo(0.174, 4)
+    expect(custoDosAnunciosDaPagina(100)).toBeCloseTo(0.58, 4)
+    expect(estimarFunil(PESSOA).fase1Usd).toBeCloseTo(0.29, 4)
+    // sem a opção, vale o padrão da página (e não os 100 da palavra)
+    const { anunciosNaBusca: _, ...semOpcao } = PESSOA
+    expect(estimarFunil(semOpcao).fase1Usd).toBeCloseTo(0.29, 4)
+  })
+
+  it("cinco ofertas com tudo ligado: Fase 1 de US$ 0,29, Fase 2 de cerca de US$ 0,16 e total de teto de cerca de US$ 0,45, sem etapa de Google", () => {
+    const { etapas, totalUsd, fase1Usd, fase2Usd } = estimarFunil(PESSOA)
+    expect(etapas.map((e) => [e.id, e.fase])).toEqual([["colhendo", 1], ["varrendo", 2], ["lendo", 2], ["sintetizando", 2]])
+    // varredura (piso de US$ 0,05), leitura e o resumo (US$ 0,08)
+    expect(etapas.map((e) => e.usd)).toEqual([0.29, 0.05, custoDaLeitura(5), 0.08])
+    expect(fase2Usd).toBeCloseTo(0.05 + custoDaLeitura(5) + 0.08, 4)
+    expect(totalUsd).toBeCloseTo(0.4458, 3)
+    expect(fase1Usd! + fase2Usd!).toBeCloseTo(totalUsd, 4)
+    // a opção do Google não muda nada: o modo pessoa não cruza com ele
+    expect(estimarFunil({ ...PESSOA, cruzarComGoogle: true }).totalUsd).toBe(totalUsd)
+  })
+
+  it("a síntese do modo pessoa custa US$ 0,08, e US$ 0,003 a mais por oferta acima de 8; os outros modos seguem em US$ 0,06", () => {
+    expect(custoDaSintese(5, "pessoa")).toBeCloseTo(0.08, 4)
+    expect(custoDaSintese(8, "pessoa")).toBeCloseTo(0.08, 4)
+    expect(custoDaSintese(9, "pessoa")).toBeCloseTo(0.083, 4)
+    expect(custoDaSintese(20, "pessoa")).toBeCloseTo(0.116, 4)
+    for (const modo of [undefined, "google", "anuncios"] as const) expect(custoDaSintese(5, modo), String(modo)).toBeCloseTo(0.06, 4)
+    expect(custoDaSintese(20, "anuncios")).toBeCloseTo(0.096, 4)
+  })
+
+  it("etapa desligada custa zero e diz que está desligada, e continua na Fase 2; os rótulos vêm traduzidos", () => {
+    const { etapas, fase2Usd } = estimarFunil({ ...PESSOA, lerPaginas: false, sintese: false })
+    expect(etapas.filter((e) => e.usd === 0).map((e) => [e.id, e.fase, e.detalhe])).toEqual([["lendo", 2, "Desligada"], ["sintetizando", 2, "Desligada"]])
+    expect(fase2Usd).toBe(0.05)
+    const completa = estimarFunil(PESSOA).etapas
+    expect(completa[0]).toMatchObject({ rotulo: "Anúncios ativos da página", detalhe: "Até 50 anúncios ativos da página na Meta, sem a leitura de cada anúncio" })
+    expect(completa[3]).toMatchObject({ rotulo: "Resumo executivo", detalhe: "Uma chamada ao modelo forte, para comparar até 5 ofertas e escrever o resumo executivo" })
+  })
+
+  it("a Fase 2 da confirmação conta só quem tem página: WhatsApp e checkout não custam varredura nem leitura, e o resumo é do modo pessoa", () => {
+    expect(estimarFase2(PESSOA, 5, 5)).toBeCloseTo(estimarFunil(PESSOA).fase2Usd!, 4)
+    expect(estimarFase2(PESSOA, 5, 3)).toBeCloseTo(custoDaVarredura(3) + custoDaLeitura(3) + 0.08, 4)
+    expect(estimarFase2(PESSOA, 5, 0)).toBeCloseTo(0.08, 4)
+    expect(estimarFase2({ ...PESSOA, sintese: false }, 5, 0)).toBe(0)
+  })
+
+  it("o modo anuncios não muda: a Fase 2 continua com a busca do Google, e o modo google segue sem fases", () => {
+    const anuncios: OpcoesDoFunil = { ...TUDO, modo: "anuncios", anunciosNaBusca: 100, cruzarComGoogle: true }
+    expect(estimarFase2(anuncios, 5, 5)).toBeCloseTo(estimarFunil(anuncios).fase2Usd!, 4)
+    expect(estimarFunil(TUDO).fase1Usd).toBeNull()
   })
 })

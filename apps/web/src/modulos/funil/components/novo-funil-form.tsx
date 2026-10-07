@@ -5,6 +5,7 @@ import {
   Megaphone,
   Search,
   TriangleAlert,
+  UserRound,
 } from "lucide-react"
 import { Aviso } from "@/components/aviso"
 import { Campo } from "@/components/campo"
@@ -16,9 +17,11 @@ import { t } from "@/lib/i18n"
 import { Opcao } from "@/modulos/pesquisa/components/novo-pedido-opcoes"
 import { CampoPais } from "@/modulos/pesquisa/components/novo-pedido-pais"
 import {
+  ANUNCIOS_DA_PAGINA,
   ANUNCIOS_NA_BUSCA,
   ANUNCIOS_POR_CONCORRENTE,
   CONCORRENTES,
+  modoComFases,
   situacaoDoFunil,
   tetoDoFunil,
 } from "../lib/estimativa"
@@ -27,47 +30,50 @@ import {
   erroDaPalavra,
   parametrosDaEstimativa,
   rascunhoInicial,
+  trocarDeModo,
   type RascunhoDoFunil,
 } from "../lib/novo"
 import { useCriarFunil, useEstimativaDoFunil } from "../lib/queries"
 import type { ModoDoFunil } from "../lib/types"
 import { NovoFunilCusto } from "./novo-funil-custo"
+import { NovoFunilPessoa } from "./novo-funil-pessoa"
 
-const OPCOES_DE_CONCORRENTES = CONCORRENTES.map((n) => ({
-  valor: String(n),
-  texto: String(n),
-}))
-const OPCOES_DE_ANUNCIOS = ANUNCIOS_POR_CONCORRENTE.map((n) => ({
-  valor: String(n),
-  texto: String(n),
-}))
-const OPCOES_DE_ANUNCIOS_NA_BUSCA = ANUNCIOS_NA_BUSCA.map((n) => ({
-  valor: String(n),
-  texto: String(n),
-}))
+const numeros = (lista: readonly number[]) =>
+  lista.map((n) => ({ valor: String(n), texto: String(n) }))
 
-/** As duas portas de entrada. O texto vem na hora de desenhar a tela, para seguir o idioma. */
+const OPCOES_DE_CONCORRENTES = numeros(CONCORRENTES)
+const OPCOES_DE_ANUNCIOS = numeros(ANUNCIOS_POR_CONCORRENTE)
+const OPCOES_DE_ANUNCIOS_NA_BUSCA = numeros(ANUNCIOS_NA_BUSCA)
+const OPCOES_DE_ANUNCIOS_DA_PAGINA = numeros(ANUNCIOS_DA_PAGINA)
+
+/** As três portas de entrada: a pessoa ou empresa (a primeira e o padrão), as palavras e o Google. O texto vem na hora de desenhar a tela, para seguir o idioma. */
 const opcoesDeModo = (): OpcaoSegmentada<ModoDoFunil>[] => [
+  { valor: "pessoa", texto: t("funil.novo.modo.pessoa"), icone: UserRound },
   { valor: "anuncios", texto: t("funil.novo.modo.anuncios"), icone: Megaphone },
   { valor: "google", texto: t("funil.novo.modo.google"), icone: Search },
 ]
 
 /**
- * O pedido de um funil: por onde começar (anúncios da Meta, o padrão, ou Google), a palavra, o país, quantos concorrentes e as etapas
- * opcionais, com o custo à vista no cifrão. No modo Anúncios a palavra aceita até 3, separadas por vírgula.
- * O botão só libera com a estimativa das escolhas atuais na tela e sem chave faltando nem limite do dia estourado. Com outro funil andando,
- * `funilAndando` avisa a página do formulário; o clique segue livre e a recusa do servidor (409) aparece escrita no formulário.
+ * O pedido de um funil: por onde começar (a pessoa ou empresa, o padrão; os anúncios que uma palavra encontra; ou o Google), quem ou
+ * qual palavra, quantos concorrentes (ou ofertas) e as etapas opcionais, com o custo à vista no cifrão. No modo Pessoa a página vem de
+ * um favorito, de um link ou número colado, ou da busca pelo nome; no modo Anúncios a palavra aceita até 3, separadas por vírgula.
+ * O botão só libera com a estimativa das escolhas atuais na tela, sem chave faltando nem limite do dia estourado e, no modo Pessoa, com a
+ * página escolhida. Com outro funil andando, `funilAndando` avisa a página do formulário; o clique segue livre e a recusa do servidor
+ * (409) aparece escrita no formulário.
  */
 export function NovoFunilForm({
   funilAndando,
   termoInicial = "",
+  modoInicial,
 }: {
   funilAndando: boolean
-  /** A palavra que já vem escrita (de um funil que falhou sem anúncios: a pessoa ajusta e tenta de novo). */
+  /** A palavra que já vem escrita (de um funil que falhou sem anúncios: a pessoa ajusta e tenta de novo). Só vale nos modos Anúncios e Google. */
   termoInicial?: string
+  /** O modo em que o formulário abre. Sem ele vale o padrão da tela, a pessoa ou empresa. */
+  modoInicial?: ModoDoFunil
 }) {
   const [rascunho, setRascunho] = useState<RascunhoDoFunil>(() =>
-    rascunhoInicial(termoInicial)
+    rascunhoInicial(termoInicial, modoInicial)
   )
   const [tentou, setTentou] = useState(false)
   const campo = useRef<HTMLInputElement>(null)
@@ -77,8 +83,12 @@ export function NovoFunilForm({
     criar.reset()
   }
 
+  const porPessoa = rascunho.modo === "pessoa"
   const porAnuncios = rascunho.modo === "anuncios"
-  const erroDaPalavraDigitada = erroDaPalavra(rascunho.palavra, rascunho.modo)
+  const porFases = modoComFases(rascunho.modo)
+  const erroDaPalavraDigitada = porPessoa
+    ? null
+    : erroDaPalavra(rascunho.palavra, rascunho.modo)
   const erroCampo =
     erroDaPalavraDigitada === null
       ? null
@@ -90,18 +100,26 @@ export function NovoFunilForm({
     pronta ? estimativa.data : undefined,
     rascunho
   )
+  const corpo = corpoDoFunil(rascunho)
 
   const enviar = (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault()
     setTentou(true)
     if (criar.isPending) return
     if (erroCampo !== null) return campo.current?.focus()
-    const corpo = corpoDoFunil(rascunho)
     if (!pronta || situacao.bloqueado || corpo === null) return
     criar.mutate(corpo)
   }
 
   const total = pronta ? estimativa.data?.totalUsd : undefined
+  const dicaDoModo = porPessoa
+    ? t("funil.novo.modo.dicaPessoa")
+    : porAnuncios
+      ? t("funil.novo.modo.dicaAnuncios")
+      : t("funil.novo.modo.dicaGoogle")
+  const campoConcorrentes = porPessoa
+    ? t("funil.novo.campoOfertas")
+    : t("funil.novo.campoConcorrentes")
 
   return (
     <form onSubmit={enviar} noValidate className="space-y-6">
@@ -113,73 +131,87 @@ export function NovoFunilForm({
           id="funil-modo"
           rotulo={t("funil.novo.campoModo")}
           destaque
-          dica={
-            porAnuncios
-              ? t("funil.novo.modo.dicaAnuncios")
-              : t("funil.novo.modo.dicaGoogle")
-          }
+          dica={dicaDoModo}
         >
           <Segmentado<ModoDoFunil>
             rotulo={t("funil.novo.campoModo")}
             valor={rascunho.modo}
             opcoes={opcoesDeModo()}
-            aoMudar={(modo) => mudar({ modo })}
+            aoMudar={(modo) => {
+              setRascunho((r) => trocarDeModo(r, modo))
+              criar.reset()
+            }}
           />
         </Campo>
 
-        <Campo
-          id="funil-palavra"
-          rotulo={
-            porAnuncios
-              ? t("funil.novo.campoPalavras")
-              : t("funil.novo.campoPalavra")
-          }
-          destaque
-          dica={
-            porAnuncios
-              ? t("funil.novo.dicaPalavras")
-              : t("funil.novo.dicaPalavra")
-          }
-          erro={tentou ? erroCampo : null}
-        >
-          <Input
-            ref={campo}
-            id="funil-palavra"
-            value={rascunho.palavra}
-            onChange={(e) => mudar({ palavra: e.target.value })}
-            placeholder={
-              porAnuncios
-                ? t("funil.novo.exemploAnuncios")
-                : t("funil.novo.exemplo")
-            }
-            maxLength={200}
-            autoComplete="off"
-            aria-invalid={tentou && erroCampo !== null}
-            aria-describedby={
-              tentou && erroCampo ? "funil-palavra-erro" : "funil-palavra-dica"
-            }
+        {porPessoa ? (
+          <NovoFunilPessoa
+            escolhida={rascunho.anunciante}
+            aoEscolher={(anunciante) => mudar({ anunciante })}
+            tentou={tentou}
           />
-        </Campo>
-
-        <div className="grid gap-6 sm:grid-cols-2">
-          <CampoPais
-            id="funil-pais"
-            valor={rascunho.pais}
-            aoMudar={(pais) => mudar({ pais })}
-            dica={t("funil.novo.paisDica")}
-          />
+        ) : (
           <Campo
-            id="funil-concorrentes"
-            rotulo={t("funil.novo.campoConcorrentes")}
+            id="funil-palavra"
+            rotulo={
+              porAnuncios
+                ? t("funil.novo.campoPalavras")
+                : t("funil.novo.campoPalavra")
+            }
             destaque
             dica={
               porAnuncios
-                ? t("funil.novo.dicaConcorrentesAnuncios")
-                : t("funil.novo.dicaConcorrentes")
+                ? t("funil.novo.dicaPalavras")
+                : t("funil.novo.dicaPalavra")
+            }
+            erro={tentou ? erroCampo : null}
+          >
+            <Input
+              ref={campo}
+              id="funil-palavra"
+              value={rascunho.palavra}
+              onChange={(e) => mudar({ palavra: e.target.value })}
+              placeholder={
+                porAnuncios
+                  ? t("funil.novo.exemploAnuncios")
+                  : t("funil.novo.exemplo")
+              }
+              maxLength={200}
+              autoComplete="off"
+              aria-invalid={tentou && erroCampo !== null}
+              aria-describedby={
+                tentou && erroCampo
+                  ? "funil-palavra-erro"
+                  : "funil-palavra-dica"
+              }
+            />
+          </Campo>
+        )}
+
+        <div className="grid gap-6 sm:grid-cols-2">
+          {/* A página de uma pessoa mostra os anúncios de todos os países: o país só entra nos modos que buscam por palavra. */}
+          {!porPessoa && (
+            <CampoPais
+              id="funil-pais"
+              valor={rascunho.pais}
+              aoMudar={(pais) => mudar({ pais })}
+              dica={t("funil.novo.paisDica")}
+            />
+          )}
+          <Campo
+            id="funil-concorrentes"
+            rotulo={campoConcorrentes}
+            destaque
+            dica={
+              porPessoa
+                ? t("funil.novo.dicaOfertas")
+                : porAnuncios
+                  ? t("funil.novo.dicaConcorrentesAnuncios")
+                  : t("funil.novo.dicaConcorrentes")
             }
           >
             <Segmentado
-              rotulo={t("funil.novo.campoConcorrentes")}
+              rotulo={campoConcorrentes}
               valor={String(rascunho.concorrentes)}
               opcoes={OPCOES_DE_CONCORRENTES}
               aoMudar={(v) => mudar({ concorrentes: Number(v) })}
@@ -187,6 +219,21 @@ export function NovoFunilForm({
           </Campo>
         </div>
 
+        {porPessoa && (
+          <Campo
+            id="funil-anuncios-da-pagina"
+            rotulo={t("funil.novo.campoAnunciosDaPagina")}
+            destaque
+            dica={t("funil.novo.dicaAnunciosDaPagina")}
+          >
+            <Segmentado
+              rotulo={t("funil.novo.campoAnunciosDaPagina")}
+              valor={String(rascunho.anunciosNaBusca)}
+              opcoes={OPCOES_DE_ANUNCIOS_DA_PAGINA}
+              aoMudar={(v) => mudar({ anunciosNaBusca: Number(v) })}
+            />
+          </Campo>
+        )}
         {porAnuncios && (
           <Campo
             id="funil-anuncios-na-busca"
@@ -206,7 +253,7 @@ export function NovoFunilForm({
         <div className="space-y-3.5">
           <p className="eyebrow">{t("funil.novo.opcoes")}</p>
 
-          {!porAnuncios && (
+          {!porFases && (
             <div className="space-y-3">
               <Opcao
                 marcado={rascunho.anuncios}
@@ -259,9 +306,13 @@ export function NovoFunilForm({
             marcado={rascunho.sintese}
             aoMudar={(sintese) => mudar({ sintese })}
           >
-            {t("funil.novo.sintese")}
+            {porPessoa
+              ? t("funil.novo.sinteseResumo")
+              : t("funil.novo.sintese")}
             <span className="block text-xs text-muted-foreground">
-              {t("funil.novo.sinteseDica")}
+              {porPessoa
+                ? t("funil.novo.sinteseResumoDica")
+                : t("funil.novo.sinteseDica")}
             </span>
           </Opcao>
         </div>
@@ -284,7 +335,12 @@ export function NovoFunilForm({
           <Button
             type="submit"
             size="lg"
-            disabled={criar.isPending || !pronta || situacao.bloqueado}
+            disabled={
+              criar.isPending ||
+              !pronta ||
+              situacao.bloqueado ||
+              (porPessoa && corpo === null)
+            }
             className="h-11 w-full gap-2 text-base sm:w-auto sm:px-6"
           >
             {criar.isPending ? (
@@ -297,14 +353,16 @@ export function NovoFunilForm({
               : t("funil.novo.mapear")}
           </Button>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {porAnuncios
-              ? t("funil.novo.autorizaFase1")
-              : total === undefined
-                ? t("funil.novo.autorizaSemValor")
-                : t("funil.novo.autoriza", {
-                    valor: fmtUsd(total),
-                    teto: fmtUsd(tetoDoFunil(total)),
-                  })}
+            {porPessoa
+              ? t("funil.novo.autorizaFase1Pessoa")
+              : porAnuncios
+                ? t("funil.novo.autorizaFase1")
+                : total === undefined
+                  ? t("funil.novo.autorizaSemValor")
+                  : t("funil.novo.autoriza", {
+                      valor: fmtUsd(total),
+                      teto: fmtUsd(tetoDoFunil(total)),
+                    })}
           </p>
           <p className="text-xs leading-relaxed font-medium text-foreground">
             {t("funil.novo.naoFaz")}

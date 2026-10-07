@@ -4,12 +4,15 @@ import { fmtData } from "@/lib/analise"
 import { t } from "@/lib/i18n"
 import { Bloco } from "@/modulos/pesquisa/components/google-sintese"
 import { ChipDePagina } from "@/modulos/pesquisa/components/google-chip-pagina"
-import { colunaDoCitado, numerosCitaveis } from "../lib/sintese"
+import { colunaDoCitado, numerosCitaveis, sinteseVazia } from "../lib/sintese"
 import type { FunilDetalhe } from "../lib/types"
+import { ResumoExecutivoBloco } from "./funil-resumo"
 
 /**
  * A comparação dos funis no topo: o que se repete e o que quase ninguém faz. Cada achado cita os concorrentes que o sustentam,
- * como chips "#2 domínio" que rolam até a coluna do concorrente. Sem comparação pronta, só diz o que está acontecendo (ou nada).
+ * como chips "#2 domínio" que rolam até a coluna do concorrente. No modo Pessoa vem antes o resumo executivo (o lead, os argumentos, as
+ * quebras de objeção, as estruturas de anúncio e de página e o caminho), e os concorrentes são as ofertas. Sem comparação pronta, só diz o
+ * que está acontecendo (ou nada).
  */
 export function FunilSintese({
   detalhe,
@@ -19,23 +22,30 @@ export function FunilSintese({
   aoIrParaColuna: (coluna: number) => void
 }) {
   const { sintese, funil } = detalhe
+  const ehPessoa = funil.modo === "pessoa"
   if (!sintese) {
     if (funil.sinteseStatus === "gerando")
       return (
         <Aviso icone={<LoaderCircle className="size-4 animate-spin" />}>
-          {t("funil.sintese.gerando")}
+          {ehPessoa
+            ? t("funil.sintese.gerandoPessoa")
+            : t("funil.sintese.gerando")}
         </Aviso>
       )
     if (funil.sinteseStatus === "falhou")
       return (
         <Aviso icone={<AlertTriangle className="size-4" />} tom="atencao">
-          {t("funil.sintese.falhou")}
+          {ehPessoa
+            ? t("funil.sintese.falhouPessoa")
+            : t("funil.sintese.falhou")}
         </Aviso>
       )
     if (funil.sinteseStatus === "pulada")
       return (
         <Aviso icone={<Info className="size-4" />}>
-          {t("funil.sintese.pulada")}
+          {ehPessoa
+            ? t("funil.sintese.puladaPessoa")
+            : t("funil.sintese.pulada")}
         </Aviso>
       )
     return null
@@ -64,13 +74,16 @@ export function FunilSintese({
       />
     )
   }
-  const vazia = sintese.padroes.length + sintese.diferenciais.length === 0
+  const vazia = sinteseVazia(sintese)
+  const paginas = numerosCitaveis(sintese)
 
   return (
     <section aria-labelledby="funil-sintese" className="space-y-5">
       <div className="space-y-2">
         <h2 id="funil-sintese" className="text-lg font-medium">
-          {t("funil.sintese.titulo")}
+          {ehPessoa
+            ? t("funil.sintese.tituloPessoa")
+            : t("funil.sintese.titulo")}
         </h2>
         <p className="text-xs text-muted-foreground">
           {t("funil.sintese.feitaPor", {
@@ -79,32 +92,51 @@ export function FunilSintese({
           })}
         </p>
         <Aviso icone={<Info className="size-4" />}>
-          {t("funil.sintese.indicio")}
+          {ehPessoa
+            ? t("funil.sintese.indicioPessoa")
+            : t("funil.sintese.indicio")}
         </Aviso>
       </div>
       {vazia && (
         <p className="text-sm text-muted-foreground">
-          {t("funil.sintese.vazia")}
+          {ehPessoa ? t("funil.sintese.vaziaPessoa") : t("funil.sintese.vazia")}
         </p>
       )}
+      {ehPessoa && sintese.resumo && (
+        <ResumoExecutivoBloco
+          resumo={sintese.resumo}
+          citar={citar}
+          paginas={paginas}
+        />
+      )}
       <Bloco
-        titulo={t("funil.sintese.padroes")}
+        titulo={
+          ehPessoa
+            ? t("funil.sintese.padroesPessoa")
+            : t("funil.sintese.padroes")
+        }
         nota={
-          funil.modo === "anuncios"
-            ? t("funil.sintese.padroesNotaAnuncios")
-            : t("funil.sintese.padroesNota")
+          ehPessoa
+            ? t("funil.sintese.padroesNotaPessoa")
+            : funil.modo === "anuncios"
+              ? t("funil.sintese.padroesNotaAnuncios")
+              : t("funil.sintese.padroesNota")
         }
         achados={sintese.padroes}
         citar={citar}
-        paginas={numerosCitaveis(sintese)}
+        paginas={paginas}
       />
       <Bloco
-        titulo={t("funil.sintese.diferenciais")}
+        titulo={
+          ehPessoa
+            ? t("funil.sintese.diferenciaisPessoa")
+            : t("funil.sintese.diferenciais")
+        }
         nota={t("funil.sintese.diferenciaisNota")}
         selo={t("funil.sintese.hipotese")}
         achados={sintese.diferenciais}
         citar={citar}
-        paginas={numerosCitaveis(sintese)}
+        paginas={paginas}
       />
       {sintese.ressalvas.length > 0 && (
         <Aviso icone={<Info className="size-4" />}>

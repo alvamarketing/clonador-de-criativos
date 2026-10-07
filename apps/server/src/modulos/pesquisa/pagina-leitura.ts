@@ -35,12 +35,14 @@ Responda somente com JSON, sem texto fora dele, neste formato:
   "chamadas": [{"texto": "texto do botão ou da chamada", "destino": "compra|whatsapp|formulario|agenda|teste|outro"}],
   "urgencia": "o que a página diz de prazo, vagas ou escassez, ou vazio",
   "tomDeVoz": "1 frase sobre o jeito de falar (formal, direto, informal, técnico...)",
-  "incerto": ["o que você não conseguiu entender bem"]
+  "incerto": ["o que você não conseguiu entender bem"],
+  "formulario": {"campos": ["o rótulo de cada campo do formulário que a página mostra, como está escrito"], "botao": "o texto do botão de enviar, como está escrito"}
 }
 Em "secoes", liste as seções na ordem em que aparecem, do topo ao fim da página, e dê a cada uma a função que ela cumpre: "gancho" abre a página e prende a atenção; "problema" mostra a dor; "solucao" apresenta a saída; "mecanismo" explica como funciona; "prova" traz depoimentos, números e resultados; "autoridade" mostra quem fala; "oferta" apresenta o que a pessoa leva e o preço; "bonus" são os extras; "garantia" é a garantia; "perguntas" são as dúvidas frequentes; "urgencia" é prazo ou escassez; "chamada" é o convite para agir; "outro" é o resto.
 O "exemplo" de cada seção tem de ser copiado palavra por palavra do texto: nunca resuma, traduza nem junte trechos. Sem uma frase boa para copiar, deixe vazio.
 Se o texto está cortado no meio ("trecho do meio omitido"), descreva só o que viu e anote em "incerto".
-Limite: no máximo 14 itens em "secoes", 8 em "titulosPrincipais", 8 em "perguntasFrequentes", 8 em "bonus", 8 em "provasSociais", 6 em "objecoesTratadas" e 6 em "chamadas".`
+Em "formulario", descreva só um formulário que a página MOSTRA (os campos e o botão de enviar); se a página não mostra formulário, omita o campo. Leia só o que está visível: nunca peça nem tente preencher, enviar ou abrir nada, e nunca invente um campo.
+Limite: no máximo 14 itens em "secoes", 8 em "titulosPrincipais", 8 em "perguntasFrequentes", 8 em "bonus", 8 em "provasSociais", 6 em "objecoesTratadas" e 6 em "chamadas". No máximo 10 campos em "formulario".`
 
 /**
  * O trecho que entra no prompt quando a página tem print: a imagem da página inteira vai junto do texto, na mesma chamada. Ele vem
@@ -104,6 +106,8 @@ const midia = z.object({
   observacao: texto(300),
 })
 
+const formularioDaPagina = z.object({ campos: listaDeTextos(10, 80), botao: texto(80) })
+
 const oferta = z.object({ descricao: texto(600), preco: texto(600), condicoes: listaDeTextos(10, 300), garantia: texto(600) })
 
 export const descricaoPaginaSchema = z.object({
@@ -137,6 +141,11 @@ export const descricaoPaginaSchema = z.object({
   }),
   contatos: listaDeTextos(6, 200),
   ilegivel: listaDeTextos(6, 200),
+  // Só quando a página mostra um formulário: sem campos nem botão, o formulário some.
+  formulario: z.unknown().optional().transform((v): DescricaoPagina["formulario"] => {
+    const r = formularioDaPagina.safeParse(v)
+    return r.success && (r.data.campos.length > 0 || r.data.botao) ? r.data : undefined
+  }),
 })
 
 /** A leitura v2 não pede `estrutura` ao modelo: quando ela vem vazia, é a lista de títulos das seções, na ordem. */
@@ -158,7 +167,7 @@ export function interpretarDescricaoPagina(resposta: string, opcoes: { comImagem
   }
   const r = descricaoPaginaSchema.safeParse(bruto)
   if (!r.success) return { ok: false, erro: t("pesquisa.leitura.formatoInesperado") }
-  const { midia, contatos, ilegivel, ...base } = r.data
+  const { midia, contatos, ilegivel, formulario, ...base } = r.data
   const estrutura = base.estrutura.length === 0 && base.secoes.length > 0 ? estruturaDasSecoes(base.secoes) : base.estrutura
   return {
     ok: true,
@@ -169,6 +178,7 @@ export function interpretarDescricaoPagina(resposta: string, opcoes: { comImagem
       ...(midia ? { midia } : {}),
       ...(contatos.length > 0 ? { contatos } : {}),
       ...(ilegivel.length > 0 ? { ilegivel } : {}),
+      ...(formulario ? { formulario } : {}),
       ...(opcoes.comImagem ? { leituraComImagem: true } : {}),
     },
   }

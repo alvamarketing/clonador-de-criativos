@@ -7,6 +7,7 @@ import { passosDoCaminho } from "./caminho"
 import type {
   ConcorrenteDoFunil,
   EstadoDoFunil,
+  FormularioDaPagina,
   LeituraDaPaginaDoFunil,
   MetricasDoAnunciante,
   OpcoesDoFunil,
@@ -76,6 +77,8 @@ export interface DadosDaPagina {
   preco: string | null
   /** O print da página, ou nulo. Só caminho do próprio servidor vira imagem. */
   capturaUrl: string | null
+  /** O formulário que a página mostra (campos e botão, só texto), ou nulo quando a leitura não viu nenhum. */
+  formulario: FormularioDaPagina | null
 }
 
 export interface DadosDaChamada {
@@ -257,6 +260,30 @@ export function resumoDaLeitura(
   }
 }
 
+/** No máximo tantos campos de formulário por página: o suficiente para dizer o que ela pede, sem despejar uma lista sem fim. */
+export const MAX_CAMPOS_DO_FORMULARIO = 20
+
+const textoLimpo = (v: unknown): string =>
+  typeof v === "string" ? v.replace(/\s+/g, " ").trim() : ""
+
+/**
+ * O formulário que a leitura da página viu: os rótulos dos campos e o texto do botão, só texto (o app nunca preenche nada). Leitura sem
+ * formulário, ou com um formulário vazio, não tem nada a mostrar: nulo. Dado torto (campo que não é texto, lista que não é lista) é
+ * ignorado em vez de quebrar a coluna.
+ */
+export function formularioDaLeitura(
+  leitura: LeituraDaPaginaDoFunil | null | undefined
+): FormularioDaPagina | null {
+  const f = leitura?.formulario
+  if (!f || typeof f !== "object") return null
+  const campos = (Array.isArray(f.campos) ? f.campos : [])
+    .map(textoLimpo)
+    .filter((x) => x !== "")
+    .slice(0, MAX_CAMPOS_DO_FORMULARIO)
+  const botao = textoLimpo(f.botao)
+  return campos.length === 0 && botao === "" ? null : { campos, botao }
+}
+
 function degrauDaPagina(
   c: ConcorrenteDoFunil,
   ctx: ContextoDosDegraus
@@ -277,6 +304,7 @@ function degrauDaPagina(
       // O preço que a leitura entendeu vale mais; sem leitura, o menor preço que a varredura achou no texto.
       preco: leitura.preco ?? semEspacoDuro(menorPreco(p.precos)),
       capturaUrl: p.temCaptura ? enderecoDoPrint(p.capturaUrl) : null,
+      formulario: formularioDaLeitura(p.leitura),
     },
   }
 }
@@ -336,7 +364,10 @@ function degrauDaChamada(
     if (e && !checkout.some((x) => x.texto === e.texto))
       checkout.push({ ...e, plataforma: entrada.plataforma?.trim() ?? "" })
   }
-  const formulario = passosDoCaminho(c.caminho).includes("formulario")
+  // A página que mostra um formulário também leva a ele, mesmo quando o caminho não o marcou.
+  const formulario =
+    passosDoCaminho(c.caminho).includes("formulario") ||
+    formularioDaLeitura(c.pagina?.leitura) !== null
   if (checkout.length === 0 && whatsapp.length === 0 && !formulario)
     return falta(motivoDeNadaNaPagina(c, ctx))
   return {

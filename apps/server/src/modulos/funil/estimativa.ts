@@ -5,7 +5,7 @@ import { t } from "../../i18n"
 import { doProjeto } from "../../projeto-atual"
 import { estimarPedidoUsd } from "../pesquisa/anuncios"
 import { estimarBuscaGoogle, estimarLeituraDePaginas, estimarVarredura, RESULTADOS_MAX, USD } from "../pesquisa/google"
-import { modoDoFunil, type EtapaDoFunil, type OpcoesDoFunil } from "./schema"
+import { modoDoFunil, type EtapaDoFunil, type ModoDoFunil, type OpcoesDoFunil } from "./schema"
 
 /** Até este número de concorrentes, a busca pede 30 resultados (3 páginas de 10), o mesmo padrão da Pesquisa, e dá domínios de sobra. */
 export const CONCORRENTES_COM_BUSCA_PADRAO = 8
@@ -25,6 +25,9 @@ export const ANUNCIOS_POR_CONCORRENTE_MAX = 30
 /** Modo `anuncios`: quantos anúncios pedir à Meta pela palavra. A pessoa escolhe entre estes; cada um custa o preço publicado do Apify. */
 export const ANUNCIOS_NA_BUSCA_OPCOES = [50, 100, 200] as const
 export const ANUNCIOS_NA_BUSCA_PADRAO = 100
+/** Modo `pessoa`: quantos anúncios puxar da página. A pessoa escolhe entre estes; cada um custa o mesmo preço publicado do Apify. */
+export const ANUNCIOS_NA_PAGINA_OPCOES = [30, 50, 100] as const
+export const ANUNCIOS_NA_PAGINA_PADRAO = 50
 /** Dez anúncios por concorrente: com cinco concorrentes e tudo ligado o funil custa cerca de US$ 0,75, abaixo do limite diário padrão (US$ 1). */
 export const ANUNCIOS_POR_CONCORRENTE_PADRAO = 10
 
@@ -61,6 +64,11 @@ export const custoDosAnuncios = (concorrentes: number, anunciosPorConcorrente: n
   arredonda(concorrentes * estimarPedidoUsd("site", anunciosPorConcorrente, true, true).totalUsd)
 /** Modo `anuncios`, Fase 1: um pedido de anúncios da Meta por palavra (US$ 0,0058 por anúncio), sem a leitura por IA de cada anúncio. */
 export const custoDosAnunciosPorPalavra = (anuncios: number) => arredonda(estimarPedidoUsd("palavra", anuncios, true, true).totalUsd)
+/** Modo `pessoa`, Fase 1: todos os anúncios ativos da página (até `anuncios`), a US$ 0,0058 cada, sem a leitura de cada anúncio. */
+export const custoDosAnunciosDaPagina = (anuncios: number) => arredonda(estimarPedidoUsd("pagina", anuncios, true, true).totalUsd)
+/** A síntese do modo `pessoa` escreve também o resumo executivo: uma chamada um pouco maior que a da comparação. */
+export const USD_DA_SINTESE_DA_PESSOA = 0.08
+
 /** Acima de tantos concorrentes, a comparação lê mais texto e escreve um pouco mais: o custo cresce por concorrente a mais. */
 export const CONCORRENTES_DA_SINTESE_COM_PRECO_FIXO = 8
 export const USD_POR_CONCORRENTE_A_MAIS_NA_SINTESE = 0.003
@@ -70,7 +78,8 @@ export const USD_POR_CONCORRENTE_A_MAIS_NA_SINTESE = 0.003
  * prompt cresce (cada funil é um resumo de 700 a 2.200 caracteres, compactado a partir de 9 funis: 20 funis ficam em cerca de
  * 26 mil caracteres, menos de 8 mil tokens) e a resposta também: cada concorrente a mais soma US$ 0,003, e 20 concorrentes ficam em US$ 0,096.
  */
-export const custoDaSintese = (concorrentes = 0) => arredonda(USD.modelo + Math.max(0, concorrentes - CONCORRENTES_DA_SINTESE_COM_PRECO_FIXO) * USD_POR_CONCORRENTE_A_MAIS_NA_SINTESE)
+export const custoDaSintese = (concorrentes = 0, modo?: ModoDoFunil) =>
+  arredonda((modo === "pessoa" ? USD_DA_SINTESE_DA_PESSOA : USD.modelo) + Math.max(0, concorrentes - CONCORRENTES_DA_SINTESE_COM_PRECO_FIXO) * USD_POR_CONCORRENTE_A_MAIS_NA_SINTESE)
 
 export interface EtapaEstimada {
   id: EtapaDoFunil
@@ -91,7 +100,8 @@ export interface EstimativaDoFunil {
 
 /** O custo de cada etapa e o total, com as opções escolhidas. Etapa desligada custa zero e diz que está desligada. */
 export function estimarFunil(opcoes: OpcoesDoFunil): EstimativaDoFunil {
-  return modoDoFunil(opcoes) === "anuncios" ? estimarFunilPorAnuncios(opcoes) : estimarFunilPeloGoogle(opcoes)
+  const modo = modoDoFunil(opcoes)
+  return modo === "pessoa" ? estimarFunilDaPessoa(opcoes) : modo === "anuncios" ? estimarFunilPorAnuncios(opcoes) : estimarFunilPeloGoogle(opcoes)
 }
 
 const somar = (etapas: EtapaEstimada[]) => arredonda(etapas.reduce((soma, e) => soma + e.usd, 0))
@@ -165,17 +175,49 @@ function estimarFunilPorAnuncios(opcoes: OpcoesDoFunil): EstimativaDoFunil {
 }
 
 /**
- * Modo `anuncios`: o que a Fase 2 custa para os concorrentes que a pessoa confirmou. `comPagina` são os que têm página para abrir
- * (quem entra por WhatsApp ou checkout não tem, e a varredura e a leitura ignoram): a conta é mais justa que o máximo da estimativa
+ * O modo `pessoa`, em duas fases como o `anuncios`, mas sem o cruzamento com o Google. A Fase 1 puxa os anúncios ativos da página
+ * (`anunciosNaBusca`, padrão 50); a Fase 2, depois que a pessoa escolhe as ofertas, abre e lê as páginas e escreve o resumo. É teto, não
+ * medição: conta todas as ofertas como página; a conta de verdade usa as que a pessoa marca.
+ */
+function estimarFunilDaPessoa(opcoes: OpcoesDoFunil): EstimativaDoFunil {
+  const n = opcoes.concorrentes
+  const anuncios = opcoes.anunciosNaBusca ?? ANUNCIOS_NA_PAGINA_PADRAO
+  const desligada = t("funil.estimativa.desligada")
+  const etapas: EtapaEstimada[] = [
+    { id: "colhendo", rotulo: t("funil.etapa.colhendoPagina"), usd: custoDosAnunciosDaPagina(anuncios), detalhe: t("funil.estimativa.colhendoPagina", { anuncios }), fase: 1 },
+    { id: "varrendo", rotulo: t("funil.etapa.varrendo"), usd: custoDaVarredura(n), detalhe: t("funil.estimativa.varrendo", { paginas: n }), fase: 2 },
+    {
+      id: "lendo",
+      rotulo: t("funil.etapa.lendo"),
+      usd: opcoes.lerPaginas ? custoDaLeitura(n) : 0,
+      detalhe: opcoes.lerPaginas ? t("funil.estimativa.lendo", { paginas: n }) : desligada,
+      fase: 2,
+    },
+    {
+      id: "sintetizando",
+      rotulo: t("funil.etapa.sintetizandoResumo"),
+      usd: opcoes.sintese ? custoDaSintese(n, "pessoa") : 0,
+      detalhe: opcoes.sintese ? t("funil.estimativa.sintesePessoa", { concorrentes: n }) : desligada,
+      fase: 2,
+    },
+  ]
+  return { etapas, totalUsd: somar(etapas), fase1Usd: somar(etapas.filter((e) => e.fase === 1)), fase2Usd: somar(etapas.filter((e) => e.fase === 2)) }
+}
+
+/**
+ * Modos `anuncios` e `pessoa`: o que a Fase 2 custa para os concorrentes que a pessoa confirmou. `comPagina` são os que têm página para
+ * abrir (quem entra por WhatsApp ou checkout não tem, e a varredura e a leitura ignoram): a conta é mais justa que o máximo da estimativa
  * do início, e é a que se confere contra o limite do dia na hora de confirmar.
  */
 export function estimarFase2(opcoes: OpcoesDoFunil, concorrentes: number, comPagina: number): number {
-  const cruzar = opcoes.cruzarComGoogle ?? true
+  const modo = modoDoFunil(opcoes)
+  // O modo `pessoa` não cruza com o Google.
+  const cruzar = modo !== "pessoa" && (opcoes.cruzarComGoogle ?? true)
   return arredonda(
     (comPagina > 0 ? custoDaVarredura(comPagina) : 0) +
       (opcoes.lerPaginas && comPagina > 0 ? custoDaLeitura(comPagina) : 0) +
       (cruzar ? custoDaBusca(RESULTADOS_DA_BUSCA_PADRAO) : 0) +
-      (opcoes.sintese ? custoDaSintese(concorrentes) : 0),
+      (opcoes.sintese ? custoDaSintese(concorrentes, modo) : 0),
   )
 }
 

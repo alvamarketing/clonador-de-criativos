@@ -113,6 +113,20 @@ export function useFase2DoFunil(
   return { consulta, chaveAtual: chave, chaveConsultada }
 }
 
+/**
+ * Modo Pessoa, "Dos meus favoritos": as páginas de anúncios que o app já conhece. Olha de novo ao abrir a aba (a lista muda quando a
+ * pessoa liga um perfil de anúncios a uma etiqueta em outra tela).
+ */
+export function usePaginasConhecidas() {
+  return useQuery({
+    queryKey: ["funil-paginas-conhecidas"],
+    queryFn: () => apiFunil.paginasConhecidas(),
+    staleTime: 0,
+    refetchInterval: (q) =>
+      q.state.error instanceof ServidorFora ? 5000 : false,
+  })
+}
+
 /** O que um funil mexe: a página dele, a lista e o custo do dia (o que se gastou entra na conta). */
 function atualizarFunil(cliente: QueryClient, id: string) {
   return Promise.all([

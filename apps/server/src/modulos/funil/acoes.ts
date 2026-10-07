@@ -7,13 +7,15 @@ import { t } from "../../i18n"
 import { doProjeto, projetoAtual } from "../../projeto-atual"
 import { chavesConfiguradas, conferirLimite, enfileirarEm, type Executor } from "../pesquisa/acoes-comum"
 import { criarBuscaDePaginas } from "../pesquisa/acoes-google"
-import { palavrasDoPedido } from "../pesquisa/anuncios"
+import { ehNumeroDePagina, palavrasDoPedido } from "../pesquisa/anuncios"
 import { ehPaisBusca, limparTermo } from "../pesquisa/google"
 import type { StatusLeituraPagina } from "../pesquisa/google-tipos"
 import { buscasGoogle, paginasGoogle, pedidos } from "../pesquisa/schema"
 import {
   ANUNCIOS_NA_BUSCA_OPCOES,
   ANUNCIOS_NA_BUSCA_PADRAO,
+  ANUNCIOS_NA_PAGINA_OPCOES,
+  ANUNCIOS_NA_PAGINA_PADRAO,
   CONCORRENTES_COM_BUSCA_PADRAO,
   estimarFase2,
   estimarFunil,
@@ -24,9 +26,9 @@ import {
 import { cancelarPendentes, reviver, tarefasDoTipo, tarefasParadas, temTarefaViva, ZUMBI_APOS_MIN } from "./fila"
 import { MAX_TENTATIVAS_DA_TAREFA } from "./jobs/avancar"
 import { carregarAnunciosDoPedido } from "./mapa"
-import { anunciosQueContam, dominiosDosConcorrentes, rankearAnunciantes } from "./ranking"
-import { EM_ANDAMENTO, funilCandidatos, funilConcorrentes, funis, modoDoFunil, type EstadoDoFunil, type OpcoesDoFunil } from "./schema"
-import { falhaDaExecucaoNoApify, falhaPorFaltaDeAnuncios } from "./sem-anuncios"
+import { anunciosQueContam, dominiosDasOfertas, dominiosDosConcorrentes, rankearAnunciantes } from "./ranking"
+import { EM_ANDAMENTO, funilCandidatos, funilConcorrentes, funis, modoDoFunil, partePorAnuncios, type EstadoDoFunil, type OpcoesDoFunil } from "./schema"
+import { falhaDaExecucaoNoApify, falhaPorFaltaDeAnuncios, mensagemSemAnuncios, mensagemSemCandidatos } from "./sem-anuncios"
 import { termoSeguro } from "./termo"
 
 /** Uma recusa: o status HTTP e a mensagem que a rota devolve. */
@@ -94,11 +96,24 @@ export async function estimativaDoFunil(opcoes: OpcoesDoFunil) {
  *
  * No modo `anuncios`, `termo` leva de 1 a 3 palavras separadas por vírgula (como o pedido de anúncios da Pesquisa), e só o custo da
  * Fase 1 (a busca de anúncios) é conferido contra o limite do dia: a Fase 2 é conferida quando a pessoa confirma quem entra.
+ * No modo `pessoa`, `anunciante` é a página escolhida (o número, só dígitos de 5 a 25, e o nome), `termo` leva o nome dela e a Fase 1
+ * puxa os anúncios ativos dessa página (30, 50 ou 100).
  */
 export async function criarFunil(dados: { termo: string; pais: string } & OpcoesDoFunil): Promise<{ ok: true; id: string } | Recusa> {
   const modo = modoDoFunil(dados)
   let termo: string
-  if (modo === "anuncios") {
+  let anunciante: OpcoesDoFunil["anunciante"]
+  if (modo === "pessoa") {
+    const id = dados.anunciante?.id.trim() ?? ""
+    const nome = (dados.anunciante?.nome ?? "").replace(/\s+/g, " ").trim().slice(0, 200)
+    if (!ehNumeroDePagina(id) || nome.length < 1) return recusa(400, t("funil.corpoInvalido"))
+    anunciante = { id, nome }
+    // O nome da página vira o termo do funil (lista, busca de páginas); sem um termo que a Pesquisa aceite, o próprio nome, cortado.
+    const limpo = limparTermo(dados.termo) ?? limparTermo(nome)
+    if (!limpo) return recusa(400, t("pesquisa.google.termoInvalido"))
+    termo = limpo
+    if (dados.anunciosNaBusca !== undefined && !(ANUNCIOS_NA_PAGINA_OPCOES as readonly number[]).includes(dados.anunciosNaBusca)) return recusa(400, t("funil.corpoInvalido"))
+  } else if (modo === "anuncios") {
     const palavras = palavrasDoPedido(dados.termo)
     if (palavras.length === 0) return recusa(400, t("pesquisa.pedidos.semPalavra"))
     // O termo guardado é o das palavras unidas por ", ", e é com ele que o resto do caminho trabalha: confere a regra da Pesquisa (até 200
@@ -128,6 +143,7 @@ export async function criarFunil(dados: { termo: string; pais: string } & Opcoes
     lerPaginas: dados.lerPaginas,
     sintese: dados.sintese,
     ...(modo === "anuncios" ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_BUSCA_PADRAO, cruzarComGoogle: dados.cruzarComGoogle ?? true } : {}),
+    ...(modo === "pessoa" ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_PAGINA_PADRAO, anunciante } : {}),
   }
   const { totalUsd, fase1Usd } = estimarFunil(opcoes)
   const hoje = await gastoDoDia()
@@ -300,21 +316,22 @@ async function reabrir(tx: Executor, funil: typeof funis.$inferSelect, etapa: Es
 }
 
 /**
- * O funil do modo `anuncios` falhou por não haver o que mapear (e repetir não adianta)? Devolve o conselho que o "Continuar" dá no lugar
+ * O funil dos modos `anuncios` e `pessoa` falhou por não haver o que mapear (e repetir não adianta)? Devolve o conselho que o "Continuar" dá no lugar
  * de pagar de novo, ou nulo quando vale tentar:
  * - em `colhendo`, o pedido falhou porque a Meta não devolveu anúncio algum (um erro do Apify, ao contrário, vale tentar de novo);
  * - em `escolhendo`, o ranking dos anúncios que já estão guardados não tem nenhum candidato (gratuito de refazer, mas daria o mesmo).
  */
 async function falhaSemAnuncios(ex: Executor, funil: typeof funis.$inferSelect, etapa: EstadoDoFunil): Promise<string | null> {
   if (!funil.pedidoId) return null
+  const modo = modoDoFunil(funil.opcoes)
   if (etapa === "colhendo") {
     const [pedido] = await ex.select({ status: pedidos.status, erro: pedidos.erro }).from(pedidos).where(and(eq(pedidos.id, funil.pedidoId), doProjeto(pedidos.espacoId)))
-    return pedido?.status === "falhou" && falhaPorFaltaDeAnuncios(pedido.erro) ? t("funil.semAnunciosAtivos") : null
+    return pedido?.status === "falhou" && falhaPorFaltaDeAnuncios(pedido.erro) ? mensagemSemAnuncios(modo) : null
   }
   if (etapa === "escolhendo") {
     const anuncios = await carregarAnunciosDoPedido(funil.pedidoId)
-    if (rankearAnunciantes(anuncios).candidatos.length > 0) return null
-    return anunciosQueContam(anuncios) === 0 ? t("funil.semAnunciosAtivos") : t("funil.semCandidatos")
+    if (rankearAnunciantes(anuncios, new Date(), modo === "pessoa" ? "destino" : "anunciante").candidatos.length > 0) return null
+    return anunciosQueContam(anuncios) === 0 ? mensagemSemAnuncios(modo) : mensagemSemCandidatos(modo)
   }
   return null
 }
@@ -340,8 +357,8 @@ export async function continuarFunil(id: string): Promise<{ ok: true } | Recusa>
       const etapa = falhou ? funil.etapa : funil.estado
       if (!etapa) return recusa(409, t("funil.soContinuaFalhado"))
 
-      // Modo `anuncios`, funil que falhou por não haver o que mapear: repetir não muda o resultado, e o pedido de anúncios é pago.
-      if (falhou && modoDoFunil(funil.opcoes) === "anuncios") {
+      // Modos `anuncios` e `pessoa`, funil que falhou por não haver o que mapear: repetir não muda o resultado, e o pedido de anúncios é pago.
+      if (falhou && partePorAnuncios(modoDoFunil(funil.opcoes))) {
         const semAnuncios = await falhaSemAnuncios(tx, funil, etapa)
         if (semAnuncios) return recusa(409, semAnuncios)
       }
@@ -512,7 +529,8 @@ export async function confirmarFunil(id: string, candidatoIds: string[]): Promis
     const ids = escolhidos.map((c) => c.id)
     await tx.update(funilCandidatos).set({ escolhido: false }).where(eq(funilCandidatos.funilId, id))
     await tx.update(funilCandidatos).set({ escolhido: true }).where(and(eq(funilCandidatos.funilId, id), inArray(funilCandidatos.id, ids)))
-    const dominios = dominiosDosConcorrentes(escolhidos.map((c) => ({ anuncianteId: c.anuncianteId, entrada: c.entrada })))
+    // No modo `pessoa` o concorrente é uma oferta e se chama pelo destino (`host/caminho`), que já é único; no `anuncios`, pelo domínio da entrada.
+    const dominios = modoDoFunil(funil.opcoes) === "pessoa" ? dominiosDasOfertas(escolhidos.map((c) => ({ nome: c.nome, posicao: c.posicao }))) : dominiosDosConcorrentes(escolhidos.map((c) => ({ anuncianteId: c.anuncianteId, entrada: c.entrada })))
     await tx.insert(funilConcorrentes).values(
       escolhidos.map((c, ordem) => ({
         funilId: id,

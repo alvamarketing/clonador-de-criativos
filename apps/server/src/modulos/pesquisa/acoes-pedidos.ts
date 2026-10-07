@@ -2,7 +2,7 @@ import { t } from "../../i18n"
 import { projetoAtual } from "../../projeto-atual"
 import { servico } from "../../servicos"
 import { chavesConfiguradas, conferirLimite, emTransacao, enfileirarEm, falha, type Contexto, type ResultadoDeAcao } from "./acoes-comum"
-import { estimarPedidoUsd, limparDominio, palavrasDoPedido } from "./anuncios"
+import { ehNumeroDePagina, estimarPedidoUsd, limparDominio, palavrasDoPedido } from "./anuncios"
 import { ehPaisBusca } from "./google"
 import { pedidos, type TipoPedido } from "./schema"
 
@@ -13,7 +13,7 @@ export interface DadosDoPedido {
    */
   id?: string
   tipo: TipoPedido
-  /** Palavras separadas por vírgula (no máximo 3), ou o endereço do site do concorrente. */
+  /** Palavras separadas por vírgula (no máximo 3), o endereço do site do concorrente, ou o número da página da Meta (só dígitos, de 5 a 25). */
   termo: string
   limite: number
   incluirVideos: boolean
@@ -30,7 +30,7 @@ export interface DadosDoPedido {
 
 /**
  * Cria o pedido de anúncios na Meta Ad Library e enfileira a coleta. A rota `POST /pedidos` e o módulo Funil chamam esta função.
- * Confere o que a rota sempre conferiu: palavra ou site, país, chaves, marca e limite do dia.
+ * Confere o que a rota sempre conferiu: palavra, site ou página, país, chaves, marca e limite do dia.
  */
 export async function criarPedidoDeAnuncios(dados: DadosDoPedido, contexto: Contexto = {}): Promise<ResultadoDeAcao<{ id: string }>> {
   let termo: string
@@ -38,6 +38,10 @@ export async function criarPedidoDeAnuncios(dados: DadosDoPedido, contexto: Cont
     const dominio = limparDominio(dados.termo)
     if (!dominio) return falha(400, "site_invalido", t("pesquisa.pedidos.siteInvalido"))
     termo = dominio
+  } else if (dados.tipo === "pagina") {
+    const numero = dados.termo.trim()
+    if (!ehNumeroDePagina(numero)) return falha(400, "pagina_invalida", t("pesquisa.pedidos.paginaInvalida"))
+    termo = numero
   } else {
     const palavras = palavrasDoPedido(dados.termo)
     if (palavras.length === 0) return falha(400, "sem_palavra", t("pesquisa.pedidos.semPalavra"))

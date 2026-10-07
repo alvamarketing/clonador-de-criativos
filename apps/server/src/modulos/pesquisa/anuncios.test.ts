@@ -8,10 +8,12 @@ import {
   type AnuncioParaAnalise,
 } from "./anuncios-analise"
 import {
+  anunciosBuscados,
   chaveDeDestino,
   destinoLimpo,
   diasNoAr,
   dominioDe,
+  ehNumeroDePagina,
   estimarPedidoUsd,
   levaAoSite,
   limparDominio,
@@ -19,6 +21,7 @@ import {
   normalizarAnuncios,
   paisDoPedido,
   palavrasDoPedido,
+  urlDaBibliotecaDaPagina,
   urlsDaBusca,
 } from "./anuncios"
 
@@ -339,5 +342,49 @@ describe("análise do pedido", () => {
     expect(r.porFormato).toEqual({ video: 1, imagem: 3, carrossel: 0 })
     expect(r.porPlataforma).toEqual({ facebook: 3, instagram: 1 })
     expect(r.mediaDiasNoAr).not.toBeNull()
+  })
+})
+
+describe("pedido por página (Pesquisa 1.12.0)", () => {
+  const OPCOES = { apenasAtivos: true, incluirVideos: true }
+
+  it("o endereço da Biblioteca é exatamente o que o ator aceitou no teste real, com a página, só ativos e todos os países", () => {
+    expect(urlsDaBusca("pagina", "738424242687707", OPCOES)).toEqual([
+      "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&view_all_page_id=738424242687707&search_type=page&media_type=all",
+    ])
+    expect(urlDaBibliotecaDaPagina("738424242687707")).toBe(urlsDaBusca("pagina", "738424242687707", OPCOES)[0])
+  })
+
+  it("é um endereço só, sem dobrar nem filtrar: o país do pedido não entra (a página anuncia onde quiser), e o termo é aparado", () => {
+    expect(urlsDaBusca("pagina", " 738424242687707 ", { ...OPCOES, pais: "pt" })).toEqual(urlsDaBusca("pagina", "738424242687707", OPCOES))
+    expect(new URL(urlsDaBusca("pagina", "738424242687707", { ...OPCOES, pais: "us" })[0]!).searchParams.get("country")).toBe("ALL")
+  })
+
+  it("com todos os anúncios (não só os ativos) e sem vídeos, os dois filtros da Biblioteca mudam e o resto fica igual", () => {
+    const p = new URL(urlsDaBusca("pagina", "738424242687707", { apenasAtivos: false, incluirVideos: false })[0]!).searchParams
+    expect(p.get("active_status")).toBe("all")
+    expect(p.get("media_type")).toBe("image")
+    expect([p.get("ad_type"), p.get("country"), p.get("view_all_page_id"), p.get("search_type")]).toEqual(["all", "ALL", "738424242687707", "page"])
+  })
+
+  it("termo que não é um número de página não monta busca nenhuma", () => {
+    for (const termo of ["", "abc", "1234", "12 34 567", "738424242687707, 111111", "pedro sobral", "https://www.facebook.com/pedro", "1".repeat(26), "73842424268770a"]) {
+      expect(urlsDaBusca("pagina", termo, OPCOES), JSON.stringify(termo)).toEqual([])
+    }
+  })
+
+  it("o número da página tem só dígitos, de 5 a 25", () => {
+    for (const ok of ["12345", "738424242687707", "1".repeat(25)]) expect(ehNumeroDePagina(ok), ok).toBe(true)
+    for (const ruim of ["1234", "1".repeat(26), "12 345", "+12345", "12.345", "", " 12345", "1234a"]) expect(ehNumeroDePagina(ruim), JSON.stringify(ruim)).toBe(false)
+  })
+
+  it("a estimativa não dobra o pedido como no tipo `site`: a coleta é o limite pedido a US$ 0,0058 cada, e sem leitura custa só a coleta", () => {
+    expect(anunciosBuscados("pagina", 50)).toBe(50)
+    expect(anunciosBuscados("site", 50)).toBe(100)
+    expect(estimarPedidoUsd("pagina", 50, true, true)).toEqual({ coletaUsd: expect.closeTo(0.29, 4), leituraUsd: 0, totalUsd: expect.closeTo(0.29, 4) })
+    expect(estimarPedidoUsd("pagina", 50, true, true).totalUsd).toBe(estimarPedidoUsd("palavra", 50, true, true).totalUsd)
+    expect(estimarPedidoUsd("pagina", 100, true, true).coletaUsd).toBeCloseTo(0.58, 4)
+    // sem o quarto argumento a leitura de cada anúncio entra, como nos outros tipos
+    expect(estimarPedidoUsd("pagina", 50, true).leituraUsd).toBeGreaterThan(0)
   })
 })

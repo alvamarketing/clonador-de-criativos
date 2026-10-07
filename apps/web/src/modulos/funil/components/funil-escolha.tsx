@@ -29,6 +29,7 @@ import {
   limiteDaEscolha,
   marcadosIniciais,
   quantosMarcados,
+  SELETOR_SEM_MARCAR,
   situacaoDaEscolha,
   situacaoDaFase2,
 } from "../lib/escolha"
@@ -40,38 +41,63 @@ import {
   useFase2DoFunil,
 } from "../lib/queries"
 import type { CandidatoDoFunil, FunilDetalhe } from "../lib/types"
+import { AmostraDeAnuncios } from "./funil-amostra"
+import { DesenhoDoFunilBloco } from "./funil-desenho"
 import {
   EntradaDoAnunciante,
   MetricasDoAnuncianteBloco,
 } from "./funil-anunciante"
 import { useCustoDoFunil } from "./funil-gasto"
 
+/** Os textos da escolha que mudam com o modo: o do modo Anúncios e, depois, o do modo Pessoa (chaves escritas por inteiro, para o guarda das traduções vê-las). */
+const TEXTOS = {
+  titulo: ["funil.escolha.titulo", "funil.escolha.pessoa.titulo"],
+  ranking: ["funil.escolha.ranking", "funil.escolha.pessoa.ranking"],
+  legenda: ["funil.escolha.legenda", "funil.escolha.pessoa.legenda"],
+  total: ["funil.escolha.total", "funil.escolha.pessoa.total"],
+  descartados: [
+    "funil.escolha.descartados",
+    "funil.escolha.pessoa.descartados",
+  ],
+  vazia: ["funil.escolha.vazia", "funil.escolha.pessoa.vazia"],
+  nenhum: ["funil.escolha.nenhum", "funil.escolha.pessoa.nenhum"],
+  contagem: ["funil.escolha.contagem", "funil.escolha.pessoa.contagem"],
+  custoExplicacao: [
+    "funil.escolha.custoExplicacao",
+    "funil.escolha.pessoa.custoExplicacao",
+  ],
+} as const
+
 /**
- * Um candidato do ranking. A caixa de marcar é a única parte que o teclado alcança, e tem alvo de toque de 44 px; o clique em qualquer
- * outro ponto do cartão (fora do nome, que é link) também marca ou desmarca, para o toque no celular não depender de acertar a caixa.
+ * Um candidato do ranking: um anunciante (modo Anúncios) ou uma oferta, o destino para onde os anúncios da página levam (modo Pessoa).
+ * A caixa de marcar é a única parte que o teclado alcança, e tem alvo de toque de 44 px; o clique em qualquer outro ponto do cartão
+ * (fora do nome, que é link, e da amostra de anúncios) também marca ou desmarca, para o toque no celular não depender de acertar a caixa.
+ * No modo Pessoa o nome é o destino, em texto: a página de destino abre pela entrada, e os anúncios da página, num link à parte.
  */
 function CartaoDoCandidato({
   candidato,
   marcado,
   aoAlternar,
   desabilitado,
+  porOferta,
 }: {
   candidato: CandidatoDoFunil
   marcado: boolean
   aoAlternar: () => void
   desabilitado: boolean
+  porOferta: boolean
 }) {
   const idNome = `candidato-${candidato.id}-nome`
   const paginaNoFacebook = urlSegura(candidato.pageUrl)
   // O nome leva aos anúncios dele na Biblioteca de Anúncios (é o que a pessoa quer ver); a página do Facebook fica num link à parte.
-  const link =
-    urlDaBibliotecaDoAnunciante(candidato.anuncianteId) ?? paginaNoFacebook
+  const biblioteca = urlDaBibliotecaDoAnunciante(candidato.anuncianteId)
+  const link = porOferta ? null : (biblioteca ?? paginaNoFacebook)
 
   function cliqueNoCartao(ev: MouseEvent<HTMLLIElement>) {
     const alvo = ev.target instanceof Element ? ev.target : null
     if (
       cliqueAlternaCartao({
-        sobreInterativo: alvo?.closest("a, button, input, label") != null,
+        sobreInterativo: alvo?.closest(SELETOR_SEM_MARCAR) != null,
         haTextoSelecionado: (window.getSelection()?.toString() ?? "") !== "",
         desabilitado,
       })
@@ -134,7 +160,7 @@ function CartaoDoCandidato({
                 </span>
               )}
             </h3>
-            {paginaNoFacebook && link !== paginaNoFacebook && (
+            {!porOferta && paginaNoFacebook && link !== paginaNoFacebook && (
               <a
                 href={paginaNoFacebook}
                 target="_blank"
@@ -149,6 +175,22 @@ function CartaoDoCandidato({
       </div>
       <MetricasDoAnuncianteBloco metricas={candidato.metricas} />
       <EntradaDoAnunciante entrada={candidato.entrada} />
+      {porOferta && (
+        <div className="space-y-2">
+          <AmostraDeAnuncios amostra={candidato.metricas.amostra} />
+          {biblioteca && (
+            <a
+              href={biblioteca}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-6 items-center gap-1 text-xs text-brand-soft underline underline-offset-4"
+            >
+              {t("funil.escolha.pessoa.verAnunciosDaPagina")}
+              <ExternalLink className="size-3 shrink-0" aria-hidden />
+            </a>
+          )}
+        </div>
+      )}
     </li>
   )
 }
@@ -162,6 +204,12 @@ function CartaoDoCandidato({
  */
 export function FunilEscolha({ detalhe }: { detalhe: FunilDetalhe }) {
   const { funil, candidatos, descartados } = detalhe
+  const porOferta = funil.modo === "pessoa"
+  // No modo Pessoa o candidato é uma oferta: os textos mudam de "anunciante" para "oferta", e o desenho de destinos vem antes da lista.
+  const tx = (
+    id: keyof typeof TEXTOS,
+    params?: Record<string, string | number>
+  ) => t(TEXTOS[id][porOferta ? 1 : 0], params)
   const limite = limiteDaEscolha(funil.opcoes)
   const [marcados, setMarcados] = useState(() => marcadosIniciais(candidatos))
   const confirmar = useConfirmarFunil(funil.id)
@@ -193,7 +241,10 @@ export function FunilEscolha({ detalhe }: { detalhe: FunilDetalhe }) {
   const ocupado = confirmar.isPending || cancelar.isPending
   const erro = confirmar.error ?? cancelar.error
   const chaves = estimativa
-    ? situacaoDoFunil(estimativa, parametrosDoFunil(funil.opcoes))
+    ? situacaoDoFunil(
+        estimativa,
+        parametrosDoFunil({ ...funil.opcoes, modo: funil.modo })
+      )
     : null
 
   return (
@@ -204,25 +255,23 @@ export function FunilEscolha({ detalhe }: { detalhe: FunilDetalhe }) {
           className="flex items-center gap-2 text-xl font-semibold tracking-tight"
         >
           <ListChecks className="size-5 text-brand-soft" aria-hidden />
-          {t("funil.escolha.titulo")}
+          {tx("titulo")}
         </h2>
-        <p className="max-w-2xl text-sm leading-relaxed">
-          {t("funil.escolha.ranking")}
-        </p>
+        <p className="max-w-2xl text-sm leading-relaxed">{tx("ranking")}</p>
         <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
-          {t("funil.escolha.legenda", { dias: DIAS_DO_SUSTENTADO })}
+          {tx("legenda", { dias: DIAS_DO_SUSTENTADO })}
         </p>
         <p className="text-xs text-muted-foreground tabular-nums">
-          {t("funil.escolha.total", { count: candidatos.length })}
-          {descartados > 0 && (
-            <> {t("funil.escolha.descartados", { count: descartados })}</>
-          )}
+          {tx("total", { count: candidatos.length })}
+          {descartados > 0 && <> {tx("descartados", { count: descartados })}</>}
         </p>
       </div>
 
+      {porOferta && <DesenhoDoFunilBloco candidatos={candidatos} />}
+
       {candidatos.length === 0 ? (
         <p className="surface px-4 py-6 text-center text-sm text-muted-foreground">
-          {t("funil.escolha.vazia")}
+          {tx("vazia")}
         </p>
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2">
@@ -230,6 +279,7 @@ export function FunilEscolha({ detalhe }: { detalhe: FunilDetalhe }) {
             <CartaoDoCandidato
               key={c.id}
               candidato={c}
+              porOferta={porOferta}
               marcado={marcados.has(c.id)}
               aoAlternar={() => {
                 confirmar.reset()
@@ -277,8 +327,8 @@ export function FunilEscolha({ detalhe }: { detalhe: FunilDetalhe }) {
                     sobra: situacao.marcados - limite,
                   })
                 : situacao.motivo === "nenhum"
-                  ? t("funil.escolha.nenhum")
-                  : t("funil.escolha.contagem", {
+                  ? tx("nenhum")
+                  : tx("contagem", {
                       marcados: situacao.marcados,
                       limite,
                     })}
@@ -301,7 +351,7 @@ export function FunilEscolha({ detalhe }: { detalhe: FunilDetalhe }) {
                       usd: custo.gastoUsd,
                     },
                   ]}
-                  explicacao={t("funil.escolha.custoExplicacao")}
+                  explicacao={tx("custoExplicacao")}
                   hojeUsd={custo.hojeUsd}
                   orcamentoUsdDia={custo.orcamentoUsdDia}
                   novoUsd={custo.fase2Usd}
@@ -369,7 +419,11 @@ export function FunilEscolha({ detalhe }: { detalhe: FunilDetalhe }) {
             />
             <span>
               <Trans
-                chave="funil.escolha.passaLimite"
+                chave={
+                  porOferta
+                    ? "funil.escolha.pessoa.passaLimite"
+                    : "funil.escolha.passaLimite"
+                }
                 componentes={{
                   b: <b className="font-medium" />,
                   link: (

@@ -8,8 +8,9 @@ import { FunisPage } from "./pages/funis"
 import { NovoFunilPage } from "./pages/novo"
 
 /**
- * Módulo Funil: o mapa do funil dos concorrentes de uma palavra, do anúncio à página, da página à chamada e às redes.
- * Depende da Pesquisa, que faz a busca, a leitura das páginas e a coleta dos anúncios. O núcleo descobre este arquivo sozinho.
+ * Módulo Funil: o mapa do funil de uma pessoa ou empresa (a página dela na Biblioteca de Anúncios, o padrão), de uma palavra ou do Google,
+ * do anúncio à página, da página à chamada e às redes. Depende da Pesquisa, que faz a busca, a leitura das páginas e a coleta dos
+ * anúncios. O núcleo descobre este arquivo sozinho.
  */
 export const modulo: ModuloWeb = {
   id: "funil",

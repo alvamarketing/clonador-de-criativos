@@ -433,3 +433,279 @@ describe("o texto do mapa no modo Anúncios", () => {
     expect(modo([doAnunciante()])).toContain("12 active creatives")
   })
 })
+
+describe("o texto do mapa no modo Pessoa", () => {
+  const metricas: AnuncianteDoConcorrente["metricas"] = {
+    criativosAtivos: 12,
+    criativoDias: 2160,
+    sustentados90: 8,
+    maisAntigoDias: 210,
+    copias: 3,
+    distribuicao: {
+      ate30: 2,
+      de31a90: 2,
+      de91a180: 4,
+      de181a365: 4,
+      acima365: 0,
+    },
+    formatos: { video: 8, imagem: 3, carrossel: 1 },
+  }
+  const oferta = (
+    extra: Partial<ConcorrenteDoFunil> = {},
+    comFormulario = true
+  ): ConcorrenteDoFunil => ({
+    ...completo,
+    dominio: "go.pedrosobral.com.br/lives-semanais/cadastro",
+    posicao: 1,
+    anuncios: null,
+    pagina: {
+      ...completo.pagina!,
+      url: "https://go.pedrosobral.com.br/lives-semanais/cadastro",
+      titulo: "Live semanal gratuita",
+      tipo: "captura",
+      leitura: {
+        promessa: "Aprenda a vender todos os dias",
+        oferta: "Live gratuita",
+        ...(comFormulario
+          ? {
+              formulario: {
+                campos: ["Nome", "E-mail", "WhatsApp"],
+                botao: "Quero entrar",
+              },
+            }
+          : {}),
+      },
+    },
+    destinos: { checkout: [], whatsapp: [], redes: [] },
+    caminho: ["anuncio", "pagina", "formulario"],
+    anunciante: {
+      anuncianteId: "738424242687707",
+      nome: "go.pedrosobral.com.br/lives-semanais/cadastro",
+      pageUrl:
+        "https://www.facebook.com/ads/library/?view_all_page_id=738424242687707",
+      metricas,
+      entrada: {
+        tipo: "pagina",
+        url: "https://go.pedrosobral.com.br/lives-semanais/cadastro",
+        dominio: "go.pedrosobral.com.br",
+      },
+    },
+    ...extra,
+  })
+  const resumo: NonNullable<FunilDetalhe["sintese"]>["resumo"] = {
+    lead: {
+      quem: "Dono de negócio pequeno que quer vender mais",
+      nivel: "Iniciante",
+      consciencia: "Sabe o problema, não conhece a solução",
+      dor: "Vende pouco e não sabe por quê",
+      confianca: "media",
+      ofertas: [1, 2],
+    },
+    argumentos: [
+      {
+        titulo: "Aula gratuita como porta de entrada",
+        descricao: "A [1] e a [2] oferecem uma live sem custo.",
+        paginas: [1, 2],
+        confianca: "alta",
+      },
+    ],
+    objecoes: [
+      {
+        titulo: "Garantia de 7 dias",
+        descricao: "A [2] responde ao medo de errar a compra.",
+        paginas: [2],
+        confianca: "media",
+      },
+    ],
+    estruturasDeAnuncio: [
+      {
+        titulo: "Gancho de dor",
+        descricao: "Abre com a dor, depois a live.",
+        paginas: [1],
+        confianca: "alta",
+      },
+    ],
+    estruturasDePagina: [],
+    caminho: [
+      {
+        titulo: "Anúncio, página, formulário",
+        descricao: "Quase tudo passa por formulário.",
+        paginas: [1],
+        confianca: "alta",
+      },
+    ],
+  }
+  const doFunil = (
+    concorrentes: ConcorrenteDoFunil[],
+    extra: Partial<FunilDetalhe> = {}
+  ) =>
+    detalhe({
+      funil: {
+        ...detalhe().funil,
+        modo: "pessoa",
+        termo: "Pedro Sobral - CST",
+        opcoes: {
+          modo: "pessoa",
+          concorrentes: 5,
+          anunciante: { id: "738424242687707", nome: "Pedro Sobral - CST" },
+        },
+      },
+      sintese: null,
+      concorrentes,
+      ...extra,
+    })
+  const texto = (
+    concorrentes: ConcorrenteDoFunil[],
+    extra: Partial<FunilDetalhe> = {}
+  ) => textoDoMapa(doFunil(concorrentes, extra))
+  const com = (sintese: Partial<NonNullable<FunilDetalhe["sintese"]>>) => ({
+    sintese: {
+      ...detalhe().sintese!,
+      concorrentes: [
+        { indice: 1, dominio: "go.pedrosobral.com.br/lives-semanais/cadastro" },
+        { indice: 2, dominio: "pay.hotmart.com/abc" },
+      ],
+      resumo,
+      ...sintese,
+    },
+  })
+
+  it("o topo diz de quem é o funil, com o link da página na Biblioteca, e conta ofertas no lugar de concorrentes", () => {
+    const linhas = texto([oferta(), oferta({ id: "c2", indice: 2 })]).split(
+      "\n"
+    )
+    expect(linhas[0]).toBe("Mapa do funil: Pedro Sobral - CST")
+    expect(linhas[1]).toMatch(/Brasil · .* · 2 ofertas$/)
+    expect(linhas[2]).toBe(
+      "Página de anúncios: https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&view_all_page_id=738424242687707&search_type=page&media_type=all"
+    )
+    expect(linhas).toContain("Ofertas")
+    expect(linhas).not.toContain("Concorrentes")
+  })
+
+  it("com uma oferta só, o contexto fala no singular", () => {
+    expect(texto([oferta()]).split("\n")[1]).toMatch(/ · 1 oferta$/)
+  })
+
+  it("o resumo executivo vem primeiro: o lead, depois cada bloco com os achados e as ofertas que os sustentam", () => {
+    const linhas = texto(
+      [oferta(), oferta({ id: "c2", indice: 2 })],
+      com({})
+    ).split("\n")
+    const i = linhas.indexOf("Resumo executivo")
+    expect(i).toBeGreaterThan(0)
+    expect(linhas.slice(i + 2, i + 11)).toEqual([
+      "",
+      "Quem é o lead (confiança média) [#1 go.pedrosobral.com.br/lives-semanais/cadastro, #2 pay.hotmart.com/abc]",
+      "   Quem é: Dono de negócio pequeno que quer vender mais",
+      "   Nível: Iniciante",
+      "   Consciência: Sabe o problema, não conhece a solução",
+      "   Dor: Vende pouco e não sabe por quê",
+      "",
+      "Principais argumentos",
+      "- Aula gratuita como porta de entrada (confiança alta): A (#1) e a (#2) oferecem uma live sem custo. [#1 go.pedrosobral.com.br/lives-semanais/cadastro, #2 pay.hotmart.com/abc]",
+    ])
+    const resto = linhas.join("\n")
+    expect(resto).toContain(
+      "Quebras de objeção\n- Garantia de 7 dias (confiança média)"
+    )
+    expect(resto).toContain("Estruturas de anúncio\n- Gancho de dor")
+    expect(resto).toContain("Caminho do funil\n- Anúncio, página, formulário")
+    // bloco sem achado não aparece
+    expect(resto).not.toContain("Estruturas de página")
+  })
+
+  it("depois do resumo vêm o que se repete entre as ofertas e as lacunas, com os títulos do modo", () => {
+    const linhas = texto([oferta()], com({})).split("\n")
+    expect(linhas).toContain("O que se repete entre as ofertas")
+    expect(linhas).toContain("Lacunas")
+    expect(linhas.indexOf("Resumo executivo")).toBeLessThan(
+      linhas.indexOf("O que se repete entre as ofertas")
+    )
+    expect(linhas.indexOf("O que se repete entre as ofertas")).toBeLessThan(
+      linhas.indexOf("Ofertas")
+    )
+  })
+
+  it("lead sem resposta nenhuma não escreve o cartão do lead, e síntese sem resumo escreve só o que tem", () => {
+    const vazio = {
+      ...resumo!,
+      lead: { ...resumo!.lead, quem: "", nivel: "", consciencia: "", dor: "" },
+    }
+    const sem = texto([oferta()], com({ resumo: vazio }))
+    expect(sem).not.toContain("Quem é o lead")
+    expect(sem).toContain("Principais argumentos")
+    const semResumo = texto([oferta()], com({ resumo: undefined }))
+    expect(semResumo).not.toContain("Principais argumentos")
+    expect(semResumo).toContain("O que se repete entre as ofertas")
+  })
+
+  it("o formulário da página entra na linha da página: os campos e o botão, só texto", () => {
+    const linha = texto([oferta()])
+      .split("\n")
+      .find((l) => l.startsWith("   Página:"))
+    expect(linha).toContain(
+      "Formulário da página (Campos: Nome, E-mail, WhatsApp; Botão: Quero entrar)"
+    )
+  })
+
+  it("página sem formulário não ganha a frase do formulário", () => {
+    expect(texto([oferta({}, false)])).not.toContain("Formulário da página")
+  })
+
+  it("na oferta o nome do anunciante, que é o destino, não repete como Anunciante", () => {
+    const t = texto([oferta()])
+    expect(t).not.toContain("   Anunciante:")
+    expect(t).toContain(
+      "   Entrada do funil: go.pedrosobral.com.br, https://go.pedrosobral.com.br/lives-semanais/cadastro"
+    )
+  })
+
+  it("a entrada em WhatsApp ou checkout direto sai como texto, nunca como link aberto pelo app", () => {
+    const t = texto(
+      [
+        oferta(
+          {
+            pagina: null,
+            caminho: [],
+            destinos: { checkout: [], whatsapp: [], redes: [] },
+          },
+          false
+        ),
+      ].map((o) => ({
+        ...o,
+        anunciante: {
+          ...o.anunciante!,
+          entrada: {
+            tipo: "whatsapp" as const,
+            url: "https://wa.me/5511999990000",
+          },
+        },
+      }))
+    )
+    expect(t).toContain(
+      "   Entrada do funil: WhatsApp direto, https://wa.me/5511999990000"
+    )
+  })
+
+  it("nos três idiomas, sem travessão nem chave de tradução solta", () => {
+    for (const idioma of ["pt", "en", "es"] as const) {
+      definirIdioma(idioma)
+      const t = texto([oferta()], com({}))
+      expect(t, idioma).not.toMatch(/[—–]/)
+      expect(t, idioma).not.toMatch(/funil\./)
+    }
+    definirIdioma("en")
+    const t = texto([oferta()], com({}))
+    expect(t).toContain("Executive summary")
+    expect(t).toContain("Who the lead is")
+    expect(t).toContain("1 offer")
+  })
+
+  it("o modo Anúncios e o Google seguem com a comparação de sempre, sem resumo executivo", () => {
+    const t = textoDoMapa(detalhe())
+    expect(t).toContain("Comparação dos funis")
+    expect(t).not.toContain("Resumo executivo")
+    expect(t).toContain("Concorrentes")
+  })
+})

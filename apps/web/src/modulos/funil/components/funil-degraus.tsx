@@ -24,7 +24,9 @@ import { textoMaisAntigo } from "@/modulos/pesquisa/components/anuncios-util"
 import { nomeDoFormato } from "@/modulos/pesquisa/lib/analise"
 import { destinoDeAnuncios } from "@/modulos/pesquisa/lib/novo-pedido"
 import { ehRede, redeDe } from "@/modulos/pesquisa/lib/redes"
+import { AmostraDeAnuncios } from "./funil-amostra"
 import { MetricasDoAnuncianteBloco } from "./funil-anunciante"
+import type { FormularioDaPagina } from "../lib/types"
 import {
   formatosPresentes,
   nomeDaRede,
@@ -112,6 +114,7 @@ function DeAnuncios({ d }: { d: DadosDeAnuncios }) {
     return (
       <div className="space-y-2">
         <MetricasDoAnuncianteBloco metricas={d.metricas} />
+        <AmostraDeAnuncios amostra={d.metricas.amostra} />
         {d.pedidoId && (
           <Link
             to={destinoDeAnuncios("site", d.pedidoId)}
@@ -212,6 +215,46 @@ function DaPagina({ d }: { d: DadosDaPagina }) {
             {d.oferta}
           </p>
         </div>
+      )}
+      {d.formulario && <FormularioDaPaginaBloco formulario={d.formulario} />}
+    </div>
+  )
+}
+
+/**
+ * O formulário que a página mostra: os rótulos dos campos e o texto do botão, só texto. O app só lê o que está visível e nunca preenche
+ * nem envia nada: aqui não há campo nem botão que se possa usar.
+ */
+function FormularioDaPaginaBloco({
+  formulario,
+}: {
+  formulario: FormularioDaPagina
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p className="eyebrow">{t("funil.formulario.titulo")}</p>
+      {formulario.campos.length > 0 && (
+        <ul
+          aria-label={t("funil.formulario.campos")}
+          className="flex flex-wrap gap-1.5"
+        >
+          {formulario.campos.map((campo, i) => (
+            <li
+              key={`${campo}-${i}`}
+              className="max-w-full rounded-md border bg-background/60 px-2 py-0.5 text-xs [overflow-wrap:anywhere]"
+            >
+              {campo}
+            </li>
+          ))}
+        </ul>
+      )}
+      {formulario.botao && (
+        <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+          {t("funil.formulario.botao")}:{" "}
+          <span className="font-medium text-foreground">
+            {formulario.botao}
+          </span>
+        </p>
       )}
     </div>
   )

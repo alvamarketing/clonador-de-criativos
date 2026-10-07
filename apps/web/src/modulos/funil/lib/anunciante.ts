@@ -1,6 +1,7 @@
 import { localeAtual, t } from "@/lib/i18n"
 import { urlSegura } from "@/modulos/pesquisa/lib/google"
 import type {
+  AnuncioDaAmostra,
   DistribuicaoDeIdade,
   EntradaDoFunil,
   MetricasDoAnunciante,
@@ -182,7 +183,100 @@ export function resumoDasMetricas(m: MetricasDoAnunciante): string[] {
  * Os anúncios de um anunciante na Biblioteca de Anúncios da Meta (todos os países, só os ativos). Só aceita o identificador numérico da
  * página; qualquer outra coisa dá nulo, e a tela cai no endereço da página do Facebook.
  */
-export function urlDaBibliotecaDoAnunciante(anuncianteId: string): string | null {
+export function urlDaBibliotecaDoAnunciante(
+  anuncianteId: string
+): string | null {
   if (!/^\d{5,25}$/.test(anuncianteId)) return null
   return `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&view_all_page_id=${anuncianteId}&search_type=page&media_type=all`
+}
+
+const ehHostDoFacebook = (host: string): boolean =>
+  host === "facebook.com" || host.endsWith(".facebook.com")
+
+/** O servidor devolve texto, mas dado que falta ou vem torto nunca derruba a tela: o que não é texto vale em branco. */
+const comoTexto = (v: unknown): string => (typeof v === "string" ? v : "")
+
+/** O texto com os espaços arrumados: um espaço entre palavras e nada nas pontas. */
+const arrumado = (v: unknown): string =>
+  comoTexto(v).replace(/\s+/g, " ").trim()
+
+/** O endereço é da Biblioteca de Anúncios da Meta (https, facebook.com, caminho /ads/library). Qualquer outro lugar não vira link. */
+export function ehBibliotecaDeAnuncios(
+  endereco: string | null | undefined
+): boolean {
+  const seguro = urlSegura(endereco)
+  if (!seguro) return false
+  const u = new URL(seguro)
+  return (
+    u.protocol === "https:" &&
+    ehHostDoFacebook(u.hostname.toLowerCase()) &&
+    u.pathname.startsWith("/ads/library")
+  )
+}
+
+/**
+ * Onde conferir uma página na Biblioteca de Anúncios: o endereço montado com o número dela; sem número que valha, o que o servidor mandou,
+ * só se for da Biblioteca. Outro endereço não vira link.
+ */
+export function linkDaPaginaNaBiblioteca(
+  anuncianteId: string,
+  pageUrl?: string | null
+): string | null {
+  return (
+    urlDaBibliotecaDoAnunciante(anuncianteId.trim()) ??
+    (ehBibliotecaDeAnuncios(pageUrl) ? urlSegura(pageUrl) : null)
+  )
+}
+
+/**
+ * Onde conferir um anúncio da amostra na Biblioteca de Anúncios. Com o número do anúncio, o endereço é montado aqui (nunca depende do que
+ * veio de fora); sem ele, vale o que o servidor mandou, só se for da Biblioteca. Outro endereço não vira link.
+ */
+export function urlDoAnuncio(
+  a: Pick<AnuncioDaAmostra, "id" | "url">
+): string | null {
+  const id = comoTexto(a.id).trim()
+  if (/^\d{5,25}$/.test(id))
+    return `https://www.facebook.com/ads/library/?id=${id}`
+  return ehBibliotecaDeAnuncios(a.url) ? urlSegura(a.url) : null
+}
+
+/** O anúncio da amostra em poucas linhas: espaços arrumados e, passando do limite, cortado numa palavra inteira e terminado em reticências. */
+export function trechoDoAnuncio(texto: string, limite = 220): string {
+  const limpo = arrumado(texto)
+  if (limpo.length <= limite) return limpo
+  const corte = limpo.slice(0, limite)
+  const ultimoEspaco = corte.lastIndexOf(" ")
+  const inteiro =
+    ultimoEspaco > limite * 0.6 ? corte.slice(0, ultimoEspaco) : corte
+  return `${inteiro.replace(/[\s,.;:!?-]+$/, "")}\u2026`
+}
+
+/** O título do anúncio da amostra: o que a Meta devolveu e, sem título, o começo do texto. Sem nenhum dos dois, nulo. */
+export function tituloDoAnuncioDaAmostra(
+  a: Pick<AnuncioDaAmostra, "titulo" | "texto">
+): string | null {
+  const titulo = arrumado(a.titulo)
+  if (titulo) return titulo
+  const trecho = trechoDoAnuncio(a.texto, 90)
+  return trecho || null
+}
+
+/** Há quanto tempo o anúncio está no ar, em frase curta. Sem data, nulo. */
+export function textoDoTempoNoAr(dias: number | null): string | null {
+  if (dias === null) return null
+  if (dias <= 0) return t("funil.amostra.hoje")
+  return t("funil.amostra.noAr", { count: dias })
+}
+
+/** O anúncio da amostra de uma oferta cujos dados não valem (sem id nem texto) fica de fora: não há o que mostrar nem o que conferir. */
+export function amostraParaMostrar(
+  amostra: readonly AnuncioDaAmostra[] | undefined
+): AnuncioDaAmostra[] {
+  return (Array.isArray(amostra) ? amostra : []).filter(
+    (a) =>
+      urlDoAnuncio(a) !== null ||
+      arrumado(a.titulo) !== "" ||
+      arrumado(a.texto) !== ""
+  )
 }

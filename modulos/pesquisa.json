@@ -1,10 +1,10 @@
 {
   "id": "pesquisa",
   "nome": "Pesquisa",
-  "versao": "1.11.0",
+  "versao": "1.12.0",
   "depende": [],
   "nucleoMinimo": "1.6.0",
-  "descricao": "Espie concorrentes e perfis num pedido só: anúncios da Meta Ad Library por palavra ou por site, buscas pela palavra no Google (com leitura das páginas e a síntese do que elas têm em comum) e perfis de redes sociais (Instagram, TikTok, Facebook e YouTube), com leitura por IA, atualização automática e padrões do que funciona.",
+  "descricao": "Espie concorrentes e perfis num pedido só: anúncios da Meta Ad Library por palavra, por site ou por página, buscas pela palavra no Google (com leitura das páginas e a síntese do que elas têm em comum) e perfis de redes sociais (Instagram, TikTok, Facebook e YouTube), com leitura por IA, atualização automática e padrões do que funciona.",
   "base": true,
   "chaves": [
     "OpenRouter",
@@ -28,7 +28,7 @@
   ],
   "traducoes": {
     "en": {
-      "descricao": "Spy on competitors and profiles in a single request: Meta Ad Library ads by keyword or by website, Google keyword searches (with the pages read and a summary of what they have in common) and social media profiles (Instagram, TikTok, Facebook and YouTube), read by AI, with automatic updates and the patterns that work.",
+      "descricao": "Spy on competitors and profiles in a single request: Meta Ad Library ads by keyword, by website or by page, Google keyword searches (with the pages read and a summary of what they have in common) and social media profiles (Instagram, TikTok, Facebook and YouTube), read by AI, with automatic updates and the patterns that work.",
       "telas": [
         "New request",
         "Ads",
@@ -38,7 +38,7 @@
       ]
     },
     "es": {
-      "descricao": "Espía a competidores y perfiles en un solo pedido: anuncios de la Meta Ad Library por palabra o por sitio web, búsquedas por palabra en Google (con las páginas leídas y un resumen de lo que tienen en común) y perfiles de redes sociales (Instagram, TikTok, Facebook y YouTube), leídos por IA, con actualización automática y los patrones que funcionan.",
+      "descricao": "Espía a competidores y perfiles en un solo pedido: anuncios de la Meta Ad Library por palabra, por sitio web o por página, búsquedas por palabra en Google (con las páginas leídas y un resumen de lo que tienen en común) y perfiles de redes sociales (Instagram, TikTok, Facebook y YouTube), leídos por IA, con actualización automática y los patrones que funcionan.",
       "telas": [
         "Nuevo pedido",
         "Anuncios",

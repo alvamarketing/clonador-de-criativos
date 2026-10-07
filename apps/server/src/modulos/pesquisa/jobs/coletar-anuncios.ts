@@ -95,7 +95,7 @@ async function executarColeta(tarefa: Tarefa) {
 
   let anuncios = normalizarAnuncios(linhas)
   const lidosDoApify = anuncios.length
-  // Busca por site traz anúncios que só citam o domínio: fica quem leva ao site.
+  // Busca por site traz anúncios que só citam o domínio: fica quem leva ao site. A busca por página traz só os da página: nada a filtrar.
   if (pedido.tipo === "site") anuncios = anuncios.filter((a) => levaAoSite(a.dados, pedido.termo))
   if (!pedido.incluirVideos) anuncios = anuncios.filter((a) => a.formato !== "video")
   anuncios = anuncios.slice(0, pedido.limite)
@@ -105,7 +105,7 @@ async function executarColeta(tarefa: Tarefa) {
     if (lidosDoApify === 0) {
       await falhar(
         pedido.id,
-        pedido.tipo === "site" ? t("pesquisa.coleta.semAnunciosSite") : t("pesquisa.coleta.semAnunciosPalavras"),
+        pedido.tipo === "site" ? t("pesquisa.coleta.semAnunciosSite") : pedido.tipo === "pagina" ? t("pesquisa.coleta.semAnunciosPagina") : t("pesquisa.coleta.semAnunciosPalavras"),
       )
     }
     await falhar(

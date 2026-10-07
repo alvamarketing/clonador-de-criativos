@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest"
 import {
   FOLGA_DO_TETO_USD,
+  ANUNCIOS_DA_PAGINA,
   ANUNCIOS_NA_BUSCA,
+  ANUNCIOS_NA_BUSCA_PADRAO,
   ANUNCIOS_POR_CONCORRENTE,
   CONCORRENTES,
   OPCOES_PADRAO,
   TETO_DO_GASTO,
+  anunciosNaBuscaPadraoDoModo,
   anunciosNaBuscaValidos,
   anunciosPorConcorrenteValidos,
   concorrentesValidos,
@@ -15,6 +18,7 @@ import {
   excessoDoDia,
   gruposDoCusto,
   linhasDoCusto,
+  modoComFases,
   situacaoDoFunil,
   tetoDoFunil,
 } from "./estimativa"
@@ -51,32 +55,66 @@ function estimativa(extra: Partial<EstimativaDoFunil> = {}): EstimativaDoFunil {
 const TUDO = { lerPaginas: true, sintese: true }
 
 describe("as escolhas permitidas", () => {
-  it("o padrão começa pelos anúncios: 100 anúncios, cinco concorrentes, cruzar com o Google e as etapas ligadas", () => {
+  it("o padrão começa pela pessoa ou empresa: 50 anúncios da página, cinco ofertas, cruzar com o Google e as etapas ligadas", () => {
     expect(OPCOES_PADRAO).toEqual({
       concorrentes: 5,
       anuncios: true,
       anunciosPorConcorrente: 10,
       lerPaginas: true,
       sintese: true,
-      modo: "anuncios",
-      anunciosNaBusca: 100,
+      modo: "pessoa",
+      anunciosNaBusca: 50,
       cruzarComGoogle: true,
     })
     expect(CONCORRENTES).toContain(OPCOES_PADRAO.concorrentes)
     expect(ANUNCIOS_POR_CONCORRENTE).toContain(
       OPCOES_PADRAO.anunciosPorConcorrente
     )
-    expect(ANUNCIOS_NA_BUSCA).toContain(OPCOES_PADRAO.anunciosNaBusca)
+    expect(ANUNCIOS_DA_PAGINA).toContain(OPCOES_PADRAO.anunciosNaBusca)
   })
 
-  it("a busca de anúncios aceita 50, 100 e 200: o resto volta ao padrão", () => {
+  it("a busca de anúncios por palavra aceita 50, 100 e 200: o resto volta ao padrão, 100", () => {
     expect(ANUNCIOS_NA_BUSCA).toEqual([50, 100, 200])
-    expect(ANUNCIOS_NA_BUSCA.map(anunciosNaBuscaValidos)).toEqual([
+    expect(ANUNCIOS_NA_BUSCA.map((n) => anunciosNaBuscaValidos(n))).toEqual([
       50, 100, 200,
     ])
     expect(
-      [0, 10, 99, 150, 201, 1000, NaN].map(anunciosNaBuscaValidos)
+      [0, 10, 99, 150, 201, 1000, NaN].map((n) => anunciosNaBuscaValidos(n))
     ).toEqual([100, 100, 100, 100, 100, 100, 100])
+  })
+
+  it("os anúncios puxados da página aceitam 30, 50 e 100: o resto volta ao padrão, 50", () => {
+    expect(ANUNCIOS_DA_PAGINA).toEqual([30, 50, 100])
+    expect(
+      ANUNCIOS_DA_PAGINA.map((n) => anunciosNaBuscaValidos(n, "pessoa"))
+    ).toEqual([30, 50, 100])
+    expect(
+      [0, 10, 99, 150, 200, 1000, NaN].map((n) =>
+        anunciosNaBuscaValidos(n, "pessoa")
+      )
+    ).toEqual([50, 50, 50, 50, 50, 50, 50])
+  })
+
+  it("cada modo tem a lista dele: 200 só vale por palavra e 30 só vale na página", () => {
+    expect(anunciosNaBuscaValidos(200, "anuncios")).toBe(200)
+    expect(anunciosNaBuscaValidos(200, "pessoa")).toBe(50)
+    expect(anunciosNaBuscaValidos(30, "pessoa")).toBe(30)
+    expect(anunciosNaBuscaValidos(30, "anuncios")).toBe(100)
+  })
+
+  it("o padrão de anúncios a buscar é 50 na pessoa e 100 por palavra (o Google vale o de palavra)", () => {
+    expect(ANUNCIOS_NA_BUSCA_PADRAO).toEqual({ anuncios: 100, pessoa: 50 })
+    expect(anunciosNaBuscaPadraoDoModo("pessoa")).toBe(50)
+    expect(anunciosNaBuscaPadraoDoModo("anuncios")).toBe(100)
+    expect(anunciosNaBuscaPadraoDoModo("google")).toBe(100)
+    expect(anunciosNaBuscaPadraoDoModo(undefined)).toBe(100)
+  })
+
+  it("Pessoa e Anúncios se pagam em duas fases; o Google, não", () => {
+    expect(modoComFases("pessoa")).toBe(true)
+    expect(modoComFases("anuncios")).toBe(true)
+    expect(modoComFases("google")).toBe(false)
+    expect(modoComFases(undefined)).toBe(false)
   })
 
   it("número fora das listas volta ao padrão, e o das listas passa", () => {
@@ -481,5 +519,114 @@ describe("o custo na pausa da escolha, para os marcados", () => {
     expect(c.linhas).toEqual([])
     expect(c.fase2Usd).toBe(0.1)
     expect(c.totalUsd).toBeCloseTo(0.68, 6)
+  })
+})
+
+/**
+ * O modo Pessoa: Fase 1 é puxar os anúncios da página (50 anúncios a US$ 0,0058 cada); Fase 2 é varrer e ler as páginas das ofertas
+ * marcadas, consultar o Transparency Center do Google e resumir. Os valores são os do contrato (estimativa de teto, não medição).
+ */
+describe("o custo do modo Pessoa, em duas fases", () => {
+  const PESSOA = { ...TUDO, modo: "pessoa" as const }
+  const ETAPAS_DA_PESSOA: EtapaDaEstimativa[] = [
+    { ...etapa("colhendo", 0.29), fase: 1 },
+    { ...etapa("varrendo", 0.05), fase: 2 },
+    { ...etapa("lendo", 0.026), fase: 2 },
+    { ...etapa("cruzando", 0.2), fase: 2 },
+    { ...etapa("sintetizando", 0.08), fase: 2 },
+  ]
+  const e = (extra: Partial<EstimativaDoFunil> = {}) =>
+    estimativa({
+      etapas: ETAPAS_DA_PESSOA,
+      totalUsd: 0.646,
+      fase1Usd: 0.29,
+      fase2Usd: 0.356,
+      ...extra,
+    })
+
+  it("a janela do cifrão separa a Fase 1 (anúncios da página) da Fase 2 (o resto), cada uma com o subtotal do servidor", () => {
+    const grupos = gruposDoCusto(e())
+    expect(grupos?.map((g) => [g.fase, g.subtotalUsd])).toEqual([
+      [1, 0.29],
+      [2, 0.356],
+    ])
+    expect(grupos?.[0]?.linhas.map((l) => l.rotulo)).toEqual(["Etapa colhendo"])
+    expect(grupos?.[1]?.linhas.map((l) => l.rotulo)).toEqual([
+      "Etapa varrendo",
+      "Etapa lendo",
+      "Etapa cruzando",
+      "Etapa sintetizando",
+    ])
+  })
+
+  it("o clique autoriza só a Fase 1: ela cabe no limite do dia mesmo que o funil inteiro não coubesse", () => {
+    const s = situacaoDoFunil(e({ hojeUsd: 0.5, orcamentoUsdDia: 1 }), PESSOA)
+    expect(s.excesso).toBe(0)
+    expect(s.bloqueado).toBe(false)
+    expect(s.fase2PassaLimite).toBe(true)
+  })
+
+  it("a Fase 1 que não cabe no limite bloqueia, e o aviso da Fase 2 não aparece junto", () => {
+    const s = situacaoDoFunil(e({ hojeUsd: 0.8, orcamentoUsdDia: 1 }), PESSOA)
+    expect(s.excesso).toBeCloseTo(0.09, 6)
+    expect(s.bloqueado).toBe(true)
+    expect(s.fase2PassaLimite).toBe(false)
+  })
+
+  it("com o funil inteiro dentro do limite, não há aviso nenhum", () => {
+    expect(
+      situacaoDoFunil(e({ hojeUsd: 0, orcamentoUsdDia: 5 }), PESSOA)
+    ).toMatchObject({ excesso: 0, bloqueado: false, fase2PassaLimite: false })
+  })
+
+  it("falta chave de IA bloqueia só quando há leitura ou resumo ligados", () => {
+    const semOpenRouter = e({
+      chaves: { apify: true, openrouter: false, jev: true },
+    })
+    expect(situacaoDoFunil(semOpenRouter, PESSOA).faltam).toEqual([
+      "OpenRouter",
+    ])
+    expect(
+      situacaoDoFunil(semOpenRouter, {
+        modo: "pessoa",
+        lerPaginas: false,
+        sintese: false,
+      }).faltam
+    ).toEqual([])
+  })
+
+  it("na pausa da escolha só a Fase 1 entra no custo do funil que existe, e nada falta gastar", () => {
+    const c = custoDoFunilExistente(e(), {
+      estado: "aguardando",
+      gastoUsd: 0.29,
+    })
+    expect(c.totalUsd).toBe(0.29)
+    expect(c.grupos?.map((g) => g.fase)).toEqual([1])
+    expect(c.faltaGastarUsd).toBe(0)
+  })
+
+  it("na consulta ao Google Transparency (cruzando), falta o que a estimativa tem e o funil ainda não gastou", () => {
+    const c = custoDoFunilExistente(e(), { estado: "cruzando", gastoUsd: 0.4 })
+    expect(c.faltaGastarUsd).toBeCloseTo(0.246, 6)
+    expect(c.grupos?.map((g) => g.fase)).toEqual([1, 2])
+  })
+
+  it("na escolha, o total é a Fase 1 mais a Fase 2 dos marcados, e as etapas da Fase 2 só dizem o que cobrem", () => {
+    const c = custoDaEscolha(
+      e(),
+      { gastoUsd: 0.29 },
+      {
+        fase2Usd: 0.12,
+        hojeUsd: 0.3,
+        orcamentoUsdDia: 1,
+        passaLimite: false,
+      }
+    )
+    expect(c.totalUsd).toBeCloseTo(0.41, 6)
+    expect(c.grupos?.map((g) => [g.fase, g.subtotalUsd])).toEqual([
+      [1, 0.29],
+      [2, 0.12],
+    ])
+    expect(c.grupos?.[1]?.linhas.every((l) => l.usd === undefined)).toBe(true)
   })
 })

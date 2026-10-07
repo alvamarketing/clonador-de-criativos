@@ -1,5 +1,6 @@
 import type {
   AchadoDaSintese,
+  Confianca,
   PrecoDaPagina,
   StatusLeituraPagina,
   StatusSintese,
@@ -27,8 +28,17 @@ export type EstadoDoFunil =
   | "falhou"
   | "cancelado"
 
-/** Por onde o funil começa: pelos anúncios da Meta que a palavra encontra, ou pela busca no Google (o funil de antes). */
-export type ModoDoFunil = "anuncios" | "google"
+/**
+ * Por onde o funil começa: por uma pessoa ou empresa (a página dela na Biblioteca de Anúncios, o padrão), pelos anúncios da Meta que uma
+ * palavra encontra, ou pela busca no Google (o funil de antes).
+ */
+export type ModoDoFunil = "pessoa" | "anuncios" | "google"
+
+/** A página de anúncios escolhida no modo Pessoa: o número da página (só dígitos, 5 a 25) e o nome mostrado. */
+export interface AnuncianteEscolhido {
+  id: string
+  nome: string
+}
 
 /** Como a comparação dos funis está. `pulada`: havia menos de dois concorrentes com dados, e ela nem começou. */
 export type StatusSinteseDoFunil = StatusSintese | "pulada"
@@ -42,7 +52,8 @@ export type PassoDoCaminho =
 
 /**
  * O que a pessoa escolhe ao pedir um funil. `modo`, `anunciosNaBusca` e `cruzarComGoogle` só existem a partir do modo Anúncios:
- * funil mais antigo não os tem, e `modo` ausente vale `google`.
+ * funil mais antigo não os tem, e `modo` ausente vale `google`. No modo Pessoa, `concorrentes` é quantas ofertas mapear,
+ * `anunciosNaBusca` é quantos anúncios puxar da página (30, 50 ou 100) e `anunciante` é a página escolhida (obrigatório nesse modo).
  */
 export interface OpcoesDoFunil {
   concorrentes: number
@@ -51,13 +62,15 @@ export interface OpcoesDoFunil {
   lerPaginas: boolean
   sintese: boolean
   modo?: ModoDoFunil
-  /** Quantos anúncios da Meta a Fase 1 busca (50, 100 ou 200). Só no modo Anúncios. */
+  /** Quantos anúncios da Meta a Fase 1 busca: 50, 100 ou 200 por palavra (modo Anúncios); 30, 50 ou 100 da página (modo Pessoa). */
   anunciosNaBusca?: number
-  /** Marca, ao final, quem também aparece no Google. Só no modo Anúncios. */
+  /** Marca, ao final, quem também aparece no Google (modo Anúncios). No modo Pessoa a tela manda sempre falso: ela ainda não mostra o Transparency Center. */
   cruzarComGoogle?: boolean
+  /** Só no modo Pessoa: a página de anúncios cujo funil se mapeia. */
+  anunciante?: AnuncianteEscolhido
 }
 
-/** O corpo do pedido de um funil novo. A tela sempre manda o `modo`. */
+/** O corpo do pedido de um funil novo. A tela sempre manda o `modo`. No modo Pessoa, `termo` leva o mesmo nome de `anunciante.nome`. */
 export interface NovoFunil extends OpcoesDoFunil {
   termo: string
   pais: string
@@ -73,7 +86,7 @@ export interface EtapaDaEstimativa {
   rotulo: string
   usd: number
   detalhe: string
-  /** Só no modo Anúncios. No modo Google a etapa não tem fase. */
+  /** Só nos modos Anúncios e Pessoa. No modo Google a etapa não tem fase. */
   fase?: FaseDoFunil
 }
 
@@ -111,11 +124,19 @@ export interface EtapaDoFunil {
   detalhe: string
 }
 
+/** Os rótulos dos campos que a página mostra e o texto do botão de enviar. Só texto. */
+export interface FormularioDaPagina {
+  campos: string[]
+  botao: string
+}
+
 /**
  * O que a leitura com IA entregou de cada página, resumido. O servidor manda `promessa`, `oferta` e `preco` em texto; a forma da Pesquisa
  * (`promessaPrincipal` e `oferta` com descrição e preço) também é aceita. Todo campo pode faltar.
  */
 export interface LeituraDaPaginaDoFunil {
+  /** O formulário que a página mostra (só o que está visível: o app nunca o preenche). Ausente quando não há formulário. */
+  formulario?: FormularioDaPagina
   promessa?: string
   oferta?: string | { descricao?: string; preco?: string }
   preco?: string
@@ -162,7 +183,19 @@ export interface AnunciosDoConcorrente {
   destinoMaisComum: string | null
 }
 
-/** Os anúncios de um anunciante, vistos pelos criativos distintos que ele sustenta. */
+/** Um anúncio da amostra de uma oferta (ou de um anunciante), com o que a Meta devolveu, já cortado pelo servidor. */
+export interface AnuncioDaAmostra {
+  id: string
+  /** O anúncio na Biblioteca de Anúncios (`https://www.facebook.com/ads/library/?id=<id>`). */
+  url: string
+  formato: "video" | "imagem" | "carrossel"
+  diasNoAr: number | null
+  titulo: string
+  texto: string
+  cta: string
+}
+
+/** Os anúncios de um anunciante (ou de uma oferta, no modo Pessoa), vistos pelos criativos distintos que ele sustenta. */
 export interface MetricasDoAnunciante {
   /** Criativos distintos ativos. */
   criativosAtivos: number
@@ -175,6 +208,8 @@ export interface MetricasDoAnunciante {
   copias: number
   distribuicao: DistribuicaoDeIdade
   formatos: { video: number; imagem: number; carrossel: number }
+  /** Até 10 anúncios, os mais antigos primeiro. Só no modo Pessoa; ausente nos outros. */
+  amostra?: AnuncioDaAmostra[]
 }
 
 /** Quantos criativos ativos caem em cada faixa de idade. */
@@ -240,6 +275,7 @@ export interface ConcorrenteDoFunil {
   id: string
   /** O número do concorrente (1 em diante): o que a comparação cita e a coluna mostra. */
   indice: number
+  /** No modo Pessoa é o destino da oferta (`host/caminho`). */
   dominio: string
   /**
    * No modo Google, a posição que a página tinha no Google. No modo Anúncios, a posição do anunciante no ranking.
@@ -256,10 +292,33 @@ export interface ConcorrenteDoFunil {
   google: GoogleDoConcorrente | null
 }
 
+/** Quem é o lead do funil de uma pessoa, e quais ofertas sustentam essa leitura. */
+export interface LeadDoResumo {
+  quem: string
+  nivel: string
+  consciencia: string
+  dor: string
+  confianca: Confianca
+  /** Os números das ofertas (o `indice` dos concorrentes) que sustentam a leitura. */
+  ofertas: number[]
+}
+
+/** O resumo executivo do funil de uma pessoa (modo Pessoa): cada achado cita as ofertas que o sustentam. */
+export interface ResumoExecutivo {
+  lead: LeadDoResumo
+  argumentos: AchadoDaSintese[]
+  objecoes: AchadoDaSintese[]
+  estruturasDeAnuncio: AchadoDaSintese[]
+  estruturasDePagina: AchadoDaSintese[]
+  caminho: AchadoDaSintese[]
+}
+
 export interface SinteseDoFunil {
   modelo: string
   geradaEm: string
-  /** Os achados citam os concorrentes pelo número (1 em diante). */
+  /** Só no modo Pessoa, quando a comparação rodou. */
+  resumo?: ResumoExecutivo
+  /** Os achados citam os concorrentes pelo número (1 em diante). Ofertas, no modo Pessoa. */
   padroes: AchadoDaSintese[]
   diferenciais: AchadoDaSintese[]
   /** `nome` é o do anunciante, no modo Anúncios. */
@@ -293,4 +352,16 @@ export interface FunilDetalhe {
   descartados: number
   concorrentes: ConcorrenteDoFunil[]
   sintese: SinteseDoFunil | null
+}
+
+/** Uma página de anúncios que o app já conhece, ligada a uma etiqueta de Pessoas e negócios (perfil de anúncios). */
+export interface PaginaConhecida {
+  etiquetaId: string
+  etiquetaNome: string
+  favorita: boolean
+  /** O número da página na Meta. */
+  anuncianteId: string
+  nome: string
+  /** Quantos anúncios dessa página o app já viu. */
+  anunciosVistos: number
 }

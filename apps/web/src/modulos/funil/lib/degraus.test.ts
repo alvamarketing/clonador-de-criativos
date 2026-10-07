@@ -177,6 +177,7 @@ describe("o funil completo de um concorrente", () => {
         oferta: "Curso com certificado",
         preco: "R$ 1.497",
         capturaUrl: "/api/buscas-google/b1/paginas/p1/captura",
+        formulario: null,
       },
     })
   })
@@ -902,5 +903,134 @@ describe("os pequenos formatadores", () => {
     expect(nomeDaRede("instagram")).toBe("Instagram")
     expect(nomeDaRede("tiktok")).toBe("TikTok")
     expect(nomeDaRede("linkedin")).toBe("Linkedin")
+  })
+})
+
+describe("o formulário que a página mostra (modo Pessoa)", () => {
+  const comFormulario = (formulario: unknown) =>
+    concorrente({
+      pagina: pagina({
+        leitura: {
+          promessa: "Aprenda a vender",
+          formulario: formulario as never,
+        },
+      }),
+    })
+  const formularioDa = (c: ConcorrenteDoFunil) => {
+    const g = degrausDoConcorrente(c, PRONTO)
+    return g.pagina.achado ? g.pagina.dados.formulario : "sem página"
+  }
+
+  it("os campos e o botão vão ao degrau da página, só como texto", () => {
+    expect(
+      formularioDa(
+        comFormulario({
+          campos: ["Nome", "E-mail", "WhatsApp"],
+          botao: "Quero entrar",
+        })
+      )
+    ).toEqual({ campos: ["Nome", "E-mail", "WhatsApp"], botao: "Quero entrar" })
+  })
+
+  it("espaço de sobra sai, campo em branco some, e nada passa de 20 campos", () => {
+    const f = formularioDa(
+      comFormulario({
+        campos: ["  Nome   completo ", "", "   ", "E-mail"],
+        botao: "  Quero   entrar ",
+      })
+    ) as { campos: string[]; botao: string }
+    expect(f).toEqual({
+      campos: ["Nome completo", "E-mail"],
+      botao: "Quero entrar",
+    })
+    const muitos = formularioDa(
+      comFormulario({
+        campos: Array.from({ length: 30 }, (_, i) => `Campo ${i + 1}`),
+        botao: "",
+      })
+    ) as { campos: string[] }
+    expect(muitos.campos).toHaveLength(20)
+    expect(muitos.campos[19]).toBe("Campo 20")
+  })
+
+  it("só o botão, ou só os campos, já é um formulário", () => {
+    expect(
+      formularioDa(comFormulario({ campos: [], botao: "Enviar" }))
+    ).toEqual({
+      campos: [],
+      botao: "Enviar",
+    })
+    expect(
+      formularioDa(comFormulario({ campos: ["Nome"], botao: "" }))
+    ).toEqual({
+      campos: ["Nome"],
+      botao: "",
+    })
+  })
+
+  it("formulário vazio, ausente ou torto não aparece e não quebra a coluna", () => {
+    expect(formularioDa(comFormulario({ campos: [], botao: "" }))).toBeNull()
+    expect(formularioDa(comFormulario({ campos: [], botao: "  " }))).toBeNull()
+    expect(formularioDa(comFormulario(undefined))).toBeNull()
+    expect(formularioDa(comFormulario(null))).toBeNull()
+    expect(formularioDa(comFormulario("texto"))).toBeNull()
+    expect(formularioDa(comFormulario({ campos: "Nome", botao: 3 }))).toBeNull()
+    expect(
+      formularioDa(comFormulario({ campos: [1, null, "Nome"], botao: null }))
+    ).toEqual({ campos: ["Nome"], botao: "" })
+  })
+
+  it("leitura antiga, sem o campo do formulário, segue válida", () => {
+    expect(formularioDa(concorrente())).toBeNull()
+    expect(
+      formularioDa(concorrente({ pagina: pagina({ leitura: null }) }))
+    ).toBeNull()
+  })
+
+  it("a página que mostra um formulário também leva a ele, mesmo que o caminho não o tenha marcado", () => {
+    const c = comFormulario({ campos: ["Nome"], botao: "Enviar" })
+    expect(c.caminho).not.toContain("formulario")
+    const g = degrausDoConcorrente(c, PRONTO)
+    expect(g.chamada).toMatchObject({
+      achado: true,
+      dados: { formulario: true, checkout: [], whatsapp: [] },
+    })
+  })
+
+  it("sem formulário e sem passo no caminho, a chamada continua sem formulário", () => {
+    const g = degrausDoConcorrente(concorrente(), PRONTO)
+    expect(g.chamada.achado).toBe(false)
+  })
+})
+
+describe("a oferta do modo Pessoa nos degraus", () => {
+  it("o degrau dos anúncios vem das métricas da oferta, com a amostra, sem pedido por concorrente", () => {
+    const amostra = [
+      {
+        id: "1234567890123456",
+        url: "https://www.facebook.com/ads/library/?id=1234567890123456",
+        formato: "video" as const,
+        diasNoAr: 40,
+        titulo: "Live gratuita",
+        texto: "Aprenda",
+        cta: "Cadastre-se",
+      },
+    ]
+    const base = anunciante()
+    const c = concorrente({
+      anuncios: null,
+      anunciante: {
+        ...base,
+        metricas: { ...base.metricas, amostra },
+      },
+    })
+    const g = degrausDoConcorrente(c, {
+      opcoes: { modo: "pessoa", anuncios: true },
+      estado: "pronto",
+    })
+    expect(g.anuncios).toMatchObject({
+      achado: true,
+      dados: { pedidoId: null, metricas: { amostra } },
+    })
   })
 })

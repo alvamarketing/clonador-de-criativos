@@ -1,5 +1,10 @@
+import { t } from "@/lib/i18n"
 import type { AchadoDaSintese } from "@/modulos/pesquisa/lib/google"
-import type { ConcorrenteDoFunil, SinteseDoFunil } from "./types"
+import type {
+  ConcorrenteDoFunil,
+  ResumoExecutivo,
+  SinteseDoFunil,
+} from "./types"
 
 /**
  * A comparação dos funis cita os concorrentes pelo número (1 em diante). Aqui o número vira o concorrente, e o concorrente vira a coluna
@@ -53,3 +58,62 @@ export const numerosCitaveis = (
 
 /** O id do elemento da coluna do concorrente, para o chip rolar até ela. */
 export const idDaColuna = (coluna: number): string => `concorrente-${coluna}`
+
+/** Os blocos de achados do resumo executivo, na ordem em que a tela e o texto copiado os escrevem. O lead tem forma própria e vem antes. */
+export const BLOCOS_DO_RESUMO = [
+  "argumentos",
+  "objecoes",
+  "estruturasDeAnuncio",
+  "estruturasDePagina",
+  "caminho",
+] as const
+
+export type BlocoDoResumo = (typeof BLOCOS_DO_RESUMO)[number]
+
+/** O título do bloco, no idioma da tela. */
+export const tituloDoBlocoDoResumo = (id: BlocoDoResumo): string =>
+  t(`funil.resumo.${id}`)
+
+/** O que o bloco diz, em uma frase (o jargão com tradução colada), no idioma da tela. */
+export const notaDoBlocoDoResumo = (id: BlocoDoResumo): string =>
+  t(`funil.resumo.${id}Nota`)
+
+/** Os blocos do resumo que têm achado, com o título e a nota já traduzidos. Bloco sem achado não aparece. */
+export function blocosDoResumo(resumo: ResumoExecutivo): {
+  id: BlocoDoResumo
+  titulo: string
+  nota: string
+  achados: AchadoDaSintese[]
+}[] {
+  return BLOCOS_DO_RESUMO.flatMap((id) => {
+    const achados = resumo[id] ?? []
+    return achados.length > 0
+      ? [
+          {
+            id,
+            titulo: tituloDoBlocoDoResumo(id),
+            nota: notaDoBlocoDoResumo(id),
+            achados,
+          },
+        ]
+      : []
+  })
+}
+
+/** O lead que o resumo descreveu tem ao menos uma resposta escrita: sem nenhuma, o cartão do lead não aparece. */
+export const leadTemConteudo = (
+  lead: ResumoExecutivo["lead"] | undefined
+): boolean =>
+  !!lead &&
+  [lead.quem, lead.nivel, lead.consciencia, lead.dor].some(
+    (x) => typeof x === "string" && x.trim() !== ""
+  )
+
+/** A síntese não trouxe nada para mostrar: nem padrões, nem lacunas, nem resumo. */
+export function sinteseVazia(sintese: SinteseDoFunil): boolean {
+  const resumo = sintese.resumo
+  const doResumo =
+    resumo !== undefined &&
+    (leadTemConteudo(resumo.lead) || blocosDoResumo(resumo).length > 0)
+  return sintese.padroes.length + sintese.diferenciais.length === 0 && !doResumo
+}

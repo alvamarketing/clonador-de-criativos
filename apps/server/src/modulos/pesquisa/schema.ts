@@ -199,18 +199,22 @@ export const publicacoes = pgTable(
   ],
 )
 
-export type TipoPedido = "palavra" | "site"
+/**
+ * `palavra`: busca por palavra. `site`: busca pelo domínio do concorrente (filtrada depois). `pagina`: todos os anúncios de UMA página da Meta,
+ * pelo número dela (o termo guarda só os dígitos); é o que o funil por pessoa usa.
+ */
+export type TipoPedido = "palavra" | "site" | "pagina"
 /** `coletando` enquanto o Apify busca; `coletado` quando os anúncios entraram (a leitura segue na fila); `falhou` se a busca não deu certo. */
 export type StatusPedido = "coletando" | "coletado" | "falhou"
 
-/** Uma busca de anúncios na Meta Ad Library, por palavra-chave ou pelo site de um concorrente. */
+/** Uma busca de anúncios na Meta Ad Library, por palavra-chave, pelo site de um concorrente ou pela página de quem anuncia. */
 export const pedidos = pgTable(
   "pedidos",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     espacoId: uuid("espaco_id").notNull().references(() => espacos.id),
     tipo: text("tipo").$type<TipoPedido>().notNull(),
-    /** Palavras separadas por vírgula, ou o domínio do concorrente. */
+    /** Palavras separadas por vírgula, o domínio do concorrente ou o número da página (só dígitos). */
     termo: text("termo").notNull(),
     limite: integer("limite").notNull(),
     incluirVideos: boolean("incluir_videos").notNull().default(true),

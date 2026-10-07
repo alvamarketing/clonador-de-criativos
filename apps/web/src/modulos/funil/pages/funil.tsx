@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Ban,
   CircleAlert,
+  ExternalLink,
   LoaderCircle,
   Plus,
   RotateCcw,
@@ -11,6 +12,7 @@ import {
   Search,
   ServerOff,
   Square,
+  UserRound,
 } from "lucide-react"
 import { Aviso } from "@/components/aviso"
 import { EmptyState } from "@/components/empty-state"
@@ -40,6 +42,7 @@ import {
   podeCancelar,
   podeContinuarFunil,
 } from "../lib/andamento"
+import { linkDaPaginaNaBiblioteca } from "../lib/anunciante"
 import { caminhoDoNovoFunil } from "../lib/novo"
 import { useCancelarFunil, useContinuarFunil, useFunil } from "../lib/queries"
 import type { ContextoDosDegraus } from "../lib/degraus"
@@ -178,10 +181,18 @@ function FaixaDoEstado({ detalhe }: { detalhe: FunilDetalhe }) {
             <p>{funil.erro ?? t("funil.falhou.semMotivo")}</p>
             {falhouSemAnuncios(funil) ? (
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                <p className="text-sm">{t("funil.falhou.outrasPalavras")}</p>
+                <p className="text-sm">
+                  {funil.modo === "pessoa"
+                    ? t("funil.falhou.outraPagina")
+                    : t("funil.falhou.outrasPalavras")}
+                </p>
                 <Button asChild size="sm" variant="outline">
                   <Link
-                    to={caminhoDoNovoFunil(funil.termo)}
+                    to={caminhoDoNovoFunil(
+                      // No modo Pessoa não há palavra a repetir: o formulário abre no modo, para escolher outra página.
+                      funil.modo === "pessoa" ? "" : funil.termo,
+                      funil.modo
+                    )}
                     className="gap-1.5"
                   >
                     <Plus className="size-4" aria-hidden />
@@ -230,7 +241,11 @@ function FunilConteudo({ detalhe }: { detalhe: FunilDetalhe }) {
     relogio.current = setTimeout(() => setDestacada(null), 1800)
   }
 
-  const contexto = { opcoes: funil.opcoes, estado: funil.estado }
+  // O modo do funil vale também dentro das opções: funil antigo pode não o ter guardado nelas.
+  const contexto = {
+    opcoes: { ...funil.opcoes, modo: funil.modo },
+    estado: funil.estado,
+  }
 
   return (
     <>
@@ -263,15 +278,20 @@ function SecaoDosConcorrentes({
   destacada: number | null
 }) {
   const { funil, concorrentes } = detalhe
+  const porOferta = funil.modo === "pessoa"
   return (
     <section aria-labelledby="funil-concorrentes-titulo" className="space-y-4">
       <div className="space-y-3">
         <div>
           <h2 id="funil-concorrentes-titulo" className="text-lg font-medium">
-            {t("funil.concorrentes.titulo")}
+            {porOferta
+              ? t("funil.concorrentes.tituloPessoa")
+              : t("funil.concorrentes.titulo")}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            {t("funil.concorrentes.texto")}
+            {porOferta
+              ? t("funil.concorrentes.textoPessoa")
+              : t("funil.concorrentes.texto")}
           </p>
         </div>
         {concorrentes.length > 0 && <CopiarMapa detalhe={detalhe} />}
@@ -281,18 +301,26 @@ function SecaoDosConcorrentes({
         <p className="surface px-4 py-6 text-center text-sm text-muted-foreground">
           {emAndamento(funil.estado)
             ? t(
-                funil.modo === "anuncios"
-                  ? "funil.concorrentes.aguardandoAnuncios"
-                  : "funil.concorrentes.aguardando"
+                porOferta
+                  ? "funil.concorrentes.aguardandoPessoa"
+                  : funil.modo === "anuncios"
+                    ? "funil.concorrentes.aguardandoAnuncios"
+                    : "funil.concorrentes.aguardando"
               )
-            : t("funil.concorrentes.nenhum")}
+            : porOferta
+              ? t("funil.concorrentes.nenhumPessoa")
+              : t("funil.concorrentes.nenhum")}
         </p>
       ) : (
         // A faixa rola para os lados e o teclado também rola: sem o foco, quem não usa o mouse não alcançaria as últimas colunas.
         // O contain tira a largura das colunas da conta de largura mínima da página: sem ele, a página inteira passaria da tela.
         <div
           role="region"
-          aria-label={t("funil.concorrentes.titulo")}
+          aria-label={
+            porOferta
+              ? t("funil.concorrentes.tituloPessoa")
+              : t("funil.concorrentes.titulo")
+          }
           tabIndex={0}
           className="-mx-4 overflow-x-auto rounded-xl px-4 pb-3 [contain:inline-size] outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mx-0 sm:px-0"
         >
@@ -341,12 +369,17 @@ export function FunilPage() {
     )
 
   const { funil } = data
-  const porAnuncios = funil.modo === "anuncios"
+  const porPessoa = funil.modo === "pessoa"
+  // O funil que começa pelos anúncios (de uma pessoa ou de uma palavra) guarda as páginas da Pesquisa; o do Google guarda a busca.
+  const porFases = funil.modo !== "google"
   const meta = [
-    t(porAnuncios ? "funil.modo.anuncios" : "funil.modo.google"),
+    t(`funil.modo.${funil.modo}`),
     nomeDoPais(funil.pais, localeAtual()),
     fmtData(funil.criadoEm),
   ].join(" · ")
+  const biblioteca = funil.opcoes.anunciante
+    ? linkDaPaginaNaBiblioteca(funil.opcoes.anunciante.id)
+    : null
 
   return (
     <div className="space-y-6">
@@ -357,13 +390,27 @@ export function FunilPage() {
         descricao={meta}
         acao={<AcoesDoFunil detalhe={data} />}
       />
+      {porPessoa && biblioteca && (
+        <a
+          href={biblioteca}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex w-fit max-w-full items-start gap-1.5 text-sm text-brand-soft underline underline-offset-4"
+        >
+          <UserRound className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {t("funil.deQuem", { nome: funil.termo })}
+          </span>
+          <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        </a>
+      )}
       {funil.buscaId && (
         <Link
           to={destinoDoGoogle(funil.buscaId)}
           className="inline-flex items-center gap-1.5 text-sm text-brand-soft underline underline-offset-4"
         >
           <Search className="size-4" aria-hidden />
-          {porAnuncios ? t("funil.verPaginas") : t("funil.verBusca")}
+          {porFases ? t("funil.verPaginas") : t("funil.verBusca")}
         </Link>
       )}
       <FunilConteudo detalhe={data} />

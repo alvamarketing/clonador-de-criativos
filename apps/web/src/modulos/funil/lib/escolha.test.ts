@@ -9,6 +9,7 @@ import {
   marcacaoValida,
   marcadosIniciais,
   quantosMarcados,
+  SELETOR_SEM_MARCAR,
   situacaoDaEscolha,
   situacaoDaFase2,
   type EntradaDaFase2,
@@ -276,6 +277,73 @@ describe("o clique no cartão do candidato", () => {
   it("não alterna para quem estava selecionando texto do cartão", () => {
     expect(cliqueAlternaCartao({ ...livre, haTextoSelecionado: true })).toBe(
       false
+    )
+  })
+})
+
+describe("a escolha das ofertas no modo Pessoa", () => {
+  it("o limite é o número de ofertas pedido: 3, 5, 8 ou 20", () => {
+    for (const n of [3, 5, 8, 20])
+      expect(limiteDaEscolha({ modo: "pessoa", concorrentes: n })).toBe(n)
+  })
+
+  it("já vêm marcadas as primeiras do ranking, as que o servidor marcou", () => {
+    const ofertas = Array.from({ length: 8 }, (_, i) =>
+      candidato(`o${i + 1}`, i + 1, i < 5)
+    )
+    expect([...marcadosIniciais(ofertas)]).toEqual([
+      "o1",
+      "o2",
+      "o3",
+      "o4",
+      "o5",
+    ])
+  })
+
+  it("marcar mais que o limite desliga o Continuar, e o custo da Fase 2 só é pedido com a marcação válida", () => {
+    const limite = limiteDaEscolha({ modo: "pessoa", concorrentes: 3 })
+    expect(situacaoDaEscolha(3, limite).pode).toBe(true)
+    expect(situacaoDaEscolha(4, limite)).toMatchObject({
+      pode: false,
+      motivo: "acima",
+    })
+    expect(marcacaoValida(4, limite)).toBe(false)
+    expect(marcacaoValida(0, limite)).toBe(false)
+    expect(marcacaoValida(3, limite)).toBe(true)
+  })
+
+  it("o botão Continuar só liga com o custo da Fase 2 dos marcados de agora à vista", () => {
+    const valida = situacaoDaEscolha(3, 5)
+    expect(continuarLigado(valida, "pronta")).toBe(true)
+    for (const fase2 of ["calculando", "erro", "ociosa"] as const)
+      expect(continuarLigado(valida, fase2)).toBe(false)
+  })
+
+  it("o custo da Fase 2 é pedido pela rota existente: os ids dos marcados, na ordem do ranking", () => {
+    const ofertas = [candidato("a", 1), candidato("b", 2), candidato("c", 3)]
+    const marcados = new Set(["c", "a"])
+    expect(consultaDaFase2(idsParaConfirmar(ofertas, marcados))).toBe(
+      "candidatos=a,c"
+    )
+  })
+
+  it("o clique no cartão alterna, menos sobre link, botão, caixa, rótulo e a amostra de anúncios", () => {
+    const base = {
+      sobreInterativo: false,
+      haTextoSelecionado: false,
+      desabilitado: false,
+    }
+    expect(cliqueAlternaCartao(base)).toBe(true)
+    expect(cliqueAlternaCartao({ ...base, sobreInterativo: true })).toBe(false)
+    expect(SELETOR_SEM_MARCAR.split(",").map((x) => x.trim())).toEqual(
+      expect.arrayContaining([
+        "a",
+        "button",
+        "input",
+        "label",
+        "summary",
+        "[data-sem-marcar]",
+      ])
     )
   })
 })

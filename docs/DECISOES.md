@@ -407,6 +407,17 @@ analisar o que ele curte e salva, com o mesmo olhar da análise do orgânico.
 - **Fora desta versão:** resumo escrito pelo modelo forte; ler o vídeo ou a imagem dos salvos; botão "Acompanhar em Redes sociais" (cria coleta paga); alimentar o Lead ideal; formato antigo de exportação.
 - **Teste de banco:** o teste de integração usa um banco só de teste; sujeira deixada por experiências de mutação num banco compartilhado fez 5 testes falharem. Em banco novo a suíte inteira passa (66 arquivos, 1.206 testes).
 
+## Funil por pessoa ou empresa (7 de outubro de 2026)
+
+Desenho em `docs/superpowers/specs/2026-10-07-funil-por-pessoa-design.md`. Funil 1.2.0 e Pesquisa 1.12.0. Dois funis por palavra ("agência de marketing digital, tráfego pago") trouxeram quase só quem não era concorrente: a Biblioteca de Anúncios não ordena por quem investe e o app via 1 anúncio por anunciante. O Tai pediu o funil completo de UMA pessoa ou empresa, a começar pela V4.
+
+- **Provado antes de construir:** o Apify aceita buscar anúncios por página (`view_all_page_id`). Teste de US$ 0,058: 10 anúncios da página "Pedro Sobral - CST", todos dela, todos ativos, todos levando à mesma página de cadastro.
+- **Como funciona:** a pessoa escolhe a página (dos favoritos, ou colando o número ou o link da Biblioteca); o app puxa os anúncios ativos (padrão 50) e agrupa pelo destino de cada um, sem rastreio: cada destino é uma oferta, ordenada por criativo-dias, com o micro-desenho de quais anúncios levam para onde e uma amostra de anúncios com link. A pessoa marca as ofertas, o app lê as páginas (inclusive o que há no formulário, só lendo) e escreve o resumo executivo: lead, argumentos, quebras de objeção, estruturas de anúncio e de página, caminho. Reaproveita a máquina do modo `anuncios` (pausa, Fase 1 e Fase 2, reivindicações, retomada e cancelamento), então as travas de dinheiro são as mesmas. WhatsApp, checkout e encurtador só são registrados.
+- **O que ficou para uma segunda etapa (corte pedido pelo Tai para gastar menos):** consultar o Google Ads Transparency pelos domínios (o ator `scrapesage~google-ads-transparency-scraper` aceita `domains` e devolve os anúncios, com há quantos dias rodam, mas só casa por domínio e **nunca rodou aqui**) e "Procurar pelo nome" (achar a página pelo nome).
+- **Não provado ao vivo:** o ranking por oferta e o resumo nunca rodaram com dados reais; o teste real com a V4 custa cerca de US$ 0,45 (teto).
+- **Desempate:** passou a ser o criativo mais antigo antes do nome, nos dois modos (nos testes por palavra o empate caía em ordem alfabética).
+- **Como se construiu:** núcleo primeiro, sem revisores caros e sem provas repetidas do que já estava provado, por pedido do Tai (cota semanal em 80%). Testes: servidor 1.544, tela 749.
+
 ## Pendências
 
 - Manifesto com versão mínima de um módulo do qual se depende (hoje só o núcleo é conferido; Criação 1.2.0 exige Pesquisa 1.4.0).

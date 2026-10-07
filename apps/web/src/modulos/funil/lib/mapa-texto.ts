@@ -11,6 +11,7 @@ import {
   formatosDoAnunciante,
   resumoDasMetricas,
   textoDaDistribuicao,
+  urlDaBibliotecaDoAnunciante,
 } from "./anunciante"
 import { rotuloDoPasso, passosDoCaminho } from "./caminho"
 import {
@@ -24,12 +25,19 @@ import {
   type DegrausDoConcorrente,
   type Endereco,
 } from "./degraus"
-import { citadosDoAchado, numerosCitaveis } from "./sintese"
+import {
+  blocosDoResumo,
+  citadosDoAchado,
+  leadTemConteudo,
+  numerosCitaveis,
+} from "./sintese"
 import type {
   ConcorrenteDoFunil,
   EntradaDoFunil,
+  FormularioDaPagina,
   FunilDetalhe,
   GoogleDoConcorrente,
+  LeadDoResumo,
   SinteseDoFunil,
 } from "./types"
 
@@ -49,25 +57,66 @@ function linhasDoAchado(a: AchadoDaSintese, sintese: SinteseDoFunil): string {
   return `- ${a.titulo} (${t(`pesquisa.google.confianca.${a.confianca}`).toLowerCase()}): ${comCitacoes(a.descricao, numerosCitaveis(sintese))}${quem}`
 }
 
-function linhasDaSintese(sintese: SinteseDoFunil): string[] {
+/** O lead do resumo: quem é, o nível, a consciência e a dor, com a confiança e as ofertas que sustentam a leitura. */
+function linhasDoLead(lead: LeadDoResumo, sintese: SinteseDoFunil): string[] {
+  const citados = citadosDoAchado({ paginas: lead.ofertas ?? [] }, sintese)
+  const quem =
+    citados.length > 0
+      ? ` [${citados.map((c) => `#${c.indice} ${c.dominio}`).join(", ")}]`
+      : ""
+  const campo = (rotulo: string, valor: string): string[] =>
+    typeof valor === "string" && valor.trim()
+      ? [`${RECUO}${rotulo}: ${valor.trim()}`]
+      : []
+  return [
+    `${t("funil.resumo.lead")} (${t(`pesquisa.google.confianca.${lead.confianca}`).toLowerCase()})${quem}`,
+    ...campo(t("funil.resumo.leadQuem"), lead.quem),
+    ...campo(t("funil.resumo.leadNivel"), lead.nivel),
+    ...campo(t("funil.resumo.leadConsciencia"), lead.consciencia),
+    ...campo(t("funil.resumo.leadDor"), lead.dor),
+  ]
+}
+
+/** O resumo executivo (modo Pessoa): o lead e, em cada bloco, os achados com as ofertas que os sustentam. */
+function linhasDoResumo(sintese: SinteseDoFunil): string[] {
+  const resumo = sintese.resumo
+  if (!resumo) return []
+  const linhas: string[] = []
+  if (leadTemConteudo(resumo.lead))
+    linhas.push("", ...linhasDoLead(resumo.lead, sintese))
+  for (const bloco of blocosDoResumo(resumo))
+    linhas.push(
+      "",
+      bloco.titulo,
+      ...bloco.achados.map((a) => linhasDoAchado(a, sintese))
+    )
+  return linhas
+}
+
+function linhasDaSintese(sintese: SinteseDoFunil, ehPessoa: boolean): string[] {
   const linhas = [
     "",
-    t("funil.sintese.titulo"),
+    t(ehPessoa ? "funil.sintese.tituloPessoa" : "funil.sintese.titulo"),
     t("funil.sintese.feitaPor", {
       modelo: sintese.modelo,
       data: fmtData(sintese.geradaEm),
     }),
+    ...linhasDoResumo(sintese),
   ]
   if (sintese.padroes.length > 0)
     linhas.push(
       "",
-      t("funil.sintese.padroes"),
+      t(ehPessoa ? "funil.sintese.padroesPessoa" : "funil.sintese.padroes"),
       ...sintese.padroes.map((a) => linhasDoAchado(a, sintese))
     )
   if (sintese.diferenciais.length > 0)
     linhas.push(
       "",
-      t("funil.sintese.diferenciais"),
+      t(
+        ehPessoa
+          ? "funil.sintese.diferenciaisPessoa"
+          : "funil.sintese.diferenciais"
+      ),
       ...sintese.diferenciais.map((a) => linhasDoAchado(a, sintese))
     )
   if (sintese.ressalvas.length > 0)
@@ -77,6 +126,15 @@ function linhasDaSintese(sintese: SinteseDoFunil): string[] {
       ...sintese.ressalvas.map((r) => `- ${r}`)
     )
   return linhas
+}
+
+/** O formulário que a página mostra, em uma frase: os campos e o botão. Só texto. */
+export function textoDoFormulario(f: FormularioDaPagina): string {
+  const partes: string[] = []
+  if (f.campos.length > 0)
+    partes.push(`${t("funil.formulario.campos")}: ${f.campos.join(", ")}`)
+  if (f.botao) partes.push(`${t("funil.formulario.botao")}: ${f.botao}`)
+  return `${t("funil.formulario.titulo")} (${partes.join("; ")})`
 }
 
 /** "Rótulo: o que há". Degrau sem dado diz por quê, na mesma linha. */
@@ -129,6 +187,7 @@ function linhasDosDegraus(g: DegrausDoConcorrente): string[] {
     if (p.promessa) partes.push(`${t("funil.pagina.promessa")}: ${p.promessa}`)
     if (p.oferta) partes.push(`${t("funil.pagina.oferta")}: ${p.oferta}`)
     if (p.preco) partes.push(`${t("funil.pagina.preco")}: ${p.preco}`)
+    if (p.formulario) partes.push(textoDoFormulario(p.formulario))
     return partes.join(". ")
   })
 
@@ -194,7 +253,12 @@ function linhasDoConcorrente(
     `${c.indice}. ${c.dominio} (${posicaoEscrita(c)})`,
     ...(anunciante
       ? [
-          `${RECUO}${t("funil.anunciante.titulo")}: ${anunciante.nome}${anunciante.pageUrl ? `, ${anunciante.pageUrl}` : ""}`,
+          // No modo Pessoa o nome do anunciante é o destino da oferta, que a linha de cima já escreve; a página de anúncios é uma só e vai no topo.
+          ...(funil.modo === "pessoa"
+            ? []
+            : [
+                `${RECUO}${t("funil.anunciante.titulo")}: ${anunciante.nome}${anunciante.pageUrl ? `, ${anunciante.pageUrl}` : ""}`,
+              ]),
           linhaDaEntrada(anunciante.entrada),
         ]
       : []),
@@ -206,17 +270,26 @@ function linhasDoConcorrente(
 
 export function textoDoMapa(d: FunilDetalhe): string {
   const { funil, concorrentes, sintese } = d
+  const ehPessoa = funil.modo === "pessoa"
   const linhas = [
     t("funil.mapa.titulo", { termo: funil.termo }),
-    t("funil.mapa.contexto", {
+    t(ehPessoa ? "funil.mapa.contextoPessoa" : "funil.mapa.contexto", {
       pais: nomeDoPais(funil.pais, localeAtual()),
       data: fmtData(funil.criadoEm),
       count: concorrentes.length,
     }),
   ]
-  if (sintese) linhas.push(...linhasDaSintese(sintese))
+  const biblioteca = funil.opcoes.anunciante
+    ? urlDaBibliotecaDoAnunciante(funil.opcoes.anunciante.id)
+    : null
+  if (ehPessoa && biblioteca)
+    linhas.push(t("funil.mapa.paginaDeAnuncios", { url: biblioteca }))
+  if (sintese) linhas.push(...linhasDaSintese(sintese, ehPessoa))
   if (concorrentes.length > 0) {
-    linhas.push("", t("funil.mapa.concorrentes"))
+    linhas.push(
+      "",
+      t(ehPessoa ? "funil.mapa.ofertas" : "funil.mapa.concorrentes")
+    )
     for (const c of concorrentes) linhas.push(...linhasDoConcorrente(c, funil))
   }
   return linhas.join("\n")

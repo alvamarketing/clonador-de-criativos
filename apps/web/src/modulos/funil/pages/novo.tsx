@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/page-header"
 import { t } from "@/lib/i18n"
 import { NovoFunilForm } from "../components/novo-funil-form"
 import { aguardandoEscolha, funilEmAndamento } from "../lib/andamento"
-import { termoDaConsulta } from "../lib/novo"
+import { modoDaConsulta, termoDaConsulta } from "../lib/novo"
 import { useFunis } from "../lib/queries"
 
 /** `titulo` e `texto` guardam a chave do dicionário: quem desenha traduz na hora. */
@@ -101,9 +101,10 @@ export function NovoFunilPage() {
   // O servidor só deixa começar um funil novo quando o do projeto terminou ou foi cancelado: a tela avisa antes, e o botão segue livre.
   const { data: funis } = useFunis()
   const andando = funilEmAndamento(funis)
-  // De um funil que falhou sem anúncios, o botão Novo funil traz a palavra já escrita.
+  // De um funil que falhou sem anúncios, o botão Novo funil traz a palavra (ou o nome da página) já escrita e o modo em que ele foi pedido.
   const [consulta] = useSearchParams()
   const termoInicial = termoDaConsulta(consulta.get("termo"))
+  const modoInicial = modoDaConsulta(consulta.get("modo")) ?? undefined
   // Funil parado na escolha também segura o novo: o aviso diz que falta a pessoa decidir, não que algo anda.
   const esperaEscolha = andando !== null && aguardandoEscolha(andando.estado)
   return (
@@ -147,6 +148,7 @@ export function NovoFunilPage() {
           <NovoFunilForm
             funilAndando={andando !== null}
             termoInicial={termoInicial}
+            modoInicial={modoInicial}
           />
         </div>
         <div className="lg:sticky lg:top-24">

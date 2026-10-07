@@ -15,6 +15,11 @@ const SEM_VALOR = [
   "funil.escolha.passaLimite",
   "funil.escolha.custoExplicacao",
   "funil.escolha.calculando",
+  // modo Pessoa
+  "funil.novo.autorizaFase1Pessoa",
+  "funil.custo.explicacaoPessoa",
+  "funil.escolha.pessoa.passaLimite",
+  "funil.escolha.pessoa.custoExplicacao",
 ] as const
 
 const IDIOMAS = { pt, en, es } as Record<string, Record<string, string>>
@@ -45,5 +50,27 @@ describe("textos do modo Anúncios sem valor em dólar", () => {
     expect(pt["funil.concorrentes.aguardandoAnuncios"]).not.toMatch(
       /o funil os escolher/
     )
+  })
+
+  it("Anúncios por palavra diz com honestidade que traz uma amostra e manda para Pessoa ou empresa medir o funil, nos três idiomas", () => {
+    expect(pt["funil.novo.modo.dicaAnuncios"]).toMatch(
+      /Traz uma amostra: serve para descobrir quem anuncia; para medir o funil de alguém, use Pessoa ou empresa/
+    )
+    expect(en["funil.novo.modo.dicaAnuncios"]).toMatch(
+      /sample.*to find out who advertises.*to measure someone's funnel, use Person or company/
+    )
+    expect(es["funil.novo.modo.dicaAnuncios"]).toMatch(
+      /muestra.*descubrir quién anuncia.*medir el embudo de alguien, usa Persona o empresa/
+    )
+  })
+
+  it("a escolha das ofertas e as abas de quem entender têm os textos combinados", () => {
+    expect(pt["funil.escolha.pessoa.titulo"]).toBe(
+      "Escolha as ofertas que entram no mapa"
+    )
+    expect(pt["funil.novo.modo.pessoa"]).toMatch(/^Pessoa ou empresa/)
+    expect(pt["funil.novo.pessoa.aba.favoritos"]).toBe("Dos meus favoritos")
+    expect(pt["funil.novo.pessoa.aba.colar"]).toBe("Colar link ou número")
+    expect(pt["funil.novo.pessoa.erroLink"]).toMatch(/view_all_page_id/)
   })
 })

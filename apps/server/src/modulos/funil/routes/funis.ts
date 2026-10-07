@@ -1,13 +1,17 @@
 import { zValidator } from "@hono/zod-validator"
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 import { db } from "../../../db"
 import { t } from "../../../i18n"
 import { doProjeto } from "../../../projeto-atual"
+import { etiquetas, perfis, publicacoes } from "../../pesquisa/schema"
 import { cancelarFunil, confirmarFunil, continuarFunil, criarFunil, estimativaDoFunil, fase2DoFunil } from "../acoes"
 import {
+  ANUNCIOS_NA_BUSCA_OPCOES,
   ANUNCIOS_NA_BUSCA_PADRAO,
+  ANUNCIOS_NA_PAGINA_OPCOES,
+  ANUNCIOS_NA_PAGINA_PADRAO,
   ANUNCIOS_POR_CONCORRENTE_MAX,
   ANUNCIOS_POR_CONCORRENTE_MIN,
   ANUNCIOS_POR_CONCORRENTE_PADRAO,
@@ -25,10 +29,12 @@ const idParam = z.object({ id: z.string().uuid() })
 const concorrentes = z.number().int().min(CONCORRENTES_MIN).max(CONCORRENTES_MAX)
 const anunciosPorConcorrente = z.number().int().min(ANUNCIOS_POR_CONCORRENTE_MIN).max(ANUNCIOS_POR_CONCORRENTE_MAX)
 
-const modo = z.enum(["anuncios", "google"])
-/** Modo `anuncios`: quantos anúncios pedir à Meta pela palavra. */
-const ANUNCIOS_NA_BUSCA = [50, 100, 200]
-const anunciosNaBuscaValido = (v: unknown) => typeof v === "number" && ANUNCIOS_NA_BUSCA.includes(v)
+const modo = z.enum(["anuncios", "google", "pessoa"])
+/** Quantos anúncios pedir à Meta: pela palavra (modo `anuncios`: 50, 100 ou 200) ou da página (modo `pessoa`: 30, 50 ou 100). */
+const anunciosNaBuscaValido = (m: "anuncios" | "pessoa", v: unknown) => typeof v === "number" && (m === "pessoa" ? ANUNCIOS_NA_PAGINA_OPCOES : ANUNCIOS_NA_BUSCA_OPCOES).some((n) => n === v)
+const MENSAGEM_ANUNCIOS_NA_BUSCA = (m: "anuncios" | "pessoa") => (m === "pessoa" ? "30, 50 ou 100" : "50, 100 ou 200")
+/** Modo `pessoa`: a página escolhida. O número tem só dígitos, de 5 a 25, e o nome é o que a tela mostra. */
+const anunciante = z.object({ id: z.string().trim().regex(/^\d{5,25}$/), nome: z.string().trim().min(1).max(200) })
 
 const corpoFunil = z
   .object({
@@ -42,14 +48,24 @@ const corpoFunil = z
     anunciosPorConcorrente: anunciosPorConcorrente.default(ANUNCIOS_POR_CONCORRENTE_PADRAO),
     lerPaginas: z.boolean().default(true),
     sintese: z.boolean().default(true),
-    // Só vale no modo `anuncios` (50, 100 ou 200): no modo `google` o campo é ignorado, seja qual for o valor.
+    // Só vale nos modos `anuncios` (50, 100 ou 200) e `pessoa` (30, 50 ou 100): no modo `google` o campo é ignorado, seja qual for o valor.
     anunciosNaBusca: z.unknown().optional(),
     cruzarComGoogle: z.boolean().default(true),
+    // Só no modo `pessoa` (e obrigatória nele): a página cujo funil se mapeia. Nos outros modos é ignorada.
+    anunciante: z.unknown().optional(),
   })
   .superRefine((c, ctx) => {
-    if (c.modo === "anuncios" && c.anunciosNaBusca !== undefined && !anunciosNaBuscaValido(c.anunciosNaBusca)) ctx.addIssue({ code: "custom", path: ["anunciosNaBusca"], message: "50, 100 ou 200" })
+    if ((c.modo === "anuncios" || c.modo === "pessoa") && c.anunciosNaBusca !== undefined && !anunciosNaBuscaValido(c.modo, c.anunciosNaBusca)) ctx.addIssue({ code: "custom", path: ["anunciosNaBusca"], message: MENSAGEM_ANUNCIOS_NA_BUSCA(c.modo) })
+    if (c.modo === "pessoa" && !anunciante.safeParse(c.anunciante).success) ctx.addIssue({ code: "custom", path: ["anunciante"], message: "id de 5 a 25 dígitos e nome" })
   })
-  .transform((c) => ({ ...c, anunciosNaBusca: c.modo === "anuncios" && anunciosNaBuscaValido(c.anunciosNaBusca) ? (c.anunciosNaBusca as number) : ANUNCIOS_NA_BUSCA_PADRAO }))
+  .transform((c) => ({
+    ...c,
+    anunciosNaBusca:
+      c.modo === "pessoa"
+        ? anunciosNaBuscaValido("pessoa", c.anunciosNaBusca) ? (c.anunciosNaBusca as number) : ANUNCIOS_NA_PAGINA_PADRAO
+        : c.modo === "anuncios" && anunciosNaBuscaValido("anuncios", c.anunciosNaBusca) ? (c.anunciosNaBusca as number) : ANUNCIOS_NA_BUSCA_PADRAO,
+    anunciante: c.modo === "pessoa" ? anunciante.parse(c.anunciante) : undefined,
+  }))
 
 /** O corpo de `POST /funis/:id/confirmar`: os ids dos candidatos que entram no funil. */
 const corpoConfirmar = z.object({ candidatos: z.array(z.string().uuid()).min(1).max(CONCORRENTES_MAX) })
@@ -69,9 +85,14 @@ const consultaEstimativa = z
     cruzarComGoogle: booleano("true"),
   })
   .superRefine((q, ctx) => {
-    if (q.modo === "anuncios" && q.anunciosNaBusca !== undefined && !anunciosNaBuscaValido(Number(q.anunciosNaBusca))) ctx.addIssue({ code: "custom", path: ["anunciosNaBusca"], message: "50, 100 ou 200" })
+    if ((q.modo === "anuncios" || q.modo === "pessoa") && q.anunciosNaBusca !== undefined && !anunciosNaBuscaValido(q.modo, Number(q.anunciosNaBusca))) ctx.addIssue({ code: "custom", path: ["anunciosNaBusca"], message: MENSAGEM_ANUNCIOS_NA_BUSCA(q.modo) })
   })
-  .transform((q) => ({ ...q, anunciosNaBusca: q.modo === "anuncios" && q.anunciosNaBusca !== undefined ? Number(q.anunciosNaBusca) : ANUNCIOS_NA_BUSCA_PADRAO }))
+  .transform((q) => ({
+    ...q,
+    anunciosNaBusca: q.modo !== "google" && q.anunciosNaBusca !== undefined ? Number(q.anunciosNaBusca) : q.modo === "pessoa" ? ANUNCIOS_NA_PAGINA_PADRAO : ANUNCIOS_NA_BUSCA_PADRAO,
+  }))
+
+
 
 export const rotasFunis = new Hono()
 
@@ -96,8 +117,27 @@ rotasFunis.get("/funis/estimativa", zValidator("query", consultaEstimativa, corp
     lerPaginas: q.lerPaginas,
     sintese: q.sintese,
     ...(q.modo === "anuncios" ? { anunciosNaBusca: q.anunciosNaBusca, cruzarComGoogle: q.cruzarComGoogle } : {}),
+    ...(q.modo === "pessoa" ? { anunciosNaBusca: q.anunciosNaBusca } : {}),
   }
   return c.json(await estimativaDoFunil(opcoes))
+})
+
+/**
+ * Modo `pessoa`, o caminho "Dos meus favoritos": as páginas de anúncio que o app já conhece, ligadas a etiquetas de Pessoas e negócios (o
+ * perfil de anúncios `meta_ads` de cada uma). Do projeto atual, as favoritas primeiro, e sem custo: nada é buscado, só lido do que já está
+ * guardado. Etiqueta oculta não aparece.
+ */
+rotasFunis.get("/funis/paginas-conhecidas", async (c) => {
+  const vistos = sql<number>`count(${publicacoes.id}) filter (where ${publicacoes.anuncio} is not null)::int`
+  const linhas = await db
+    .select({ etiquetaId: etiquetas.id, etiquetaNome: etiquetas.nome, favorita: etiquetas.favorita, anuncianteId: perfis.usuario, nome: perfis.nome, anunciosVistos: vistos })
+    .from(perfis)
+    .innerJoin(etiquetas, eq(etiquetas.id, perfis.etiquetaId))
+    .leftJoin(publicacoes, eq(publicacoes.perfilId, perfis.id))
+    .where(and(doProjeto(perfis.espacoId), doProjeto(etiquetas.espacoId), eq(perfis.plataforma, "meta_ads"), eq(etiquetas.oculta, false), sql`${perfis.usuario} ~ '^[0-9]{5,25}$'`))
+    .groupBy(etiquetas.id, etiquetas.nome, etiquetas.favorita, perfis.id, perfis.usuario, perfis.nome)
+    .orderBy(desc(etiquetas.favorita), desc(vistos), asc(etiquetas.nome), asc(perfis.usuario))
+  return c.json(linhas.map((l) => ({ ...l, nome: l.nome?.trim() || l.etiquetaNome })))
 })
 
 rotasFunis.post("/funis", zValidator("json", corpoFunil, corpoInvalido), async (c) => {
@@ -146,7 +186,7 @@ rotasFunis.get("/funis/:id", zValidator("param", idParam), async (c) => {
   const candidatos = dados.candidatos ?? []
   // Quantos anunciantes ficaram de fora do ranking por não levarem a página, WhatsApp nem checkout. Sai dos mesmos anúncios, por código:
   // o ranking não guarda os descartados.
-  const descartados = candidatos.length > 0 && funil.pedidoId ? rankearAnunciantes(await carregarAnunciosDoPedido(funil.pedidoId)).descartados : 0
+  const descartados = candidatos.length > 0 && funil.pedidoId ? rankearAnunciantes(await carregarAnunciosDoPedido(funil.pedidoId), new Date(), modoDoFunil(funil.opcoes) === "pessoa" ? "destino" : "anunciante").descartados : 0
   return c.json({
     funil: {
       id: funil.id,
@@ -166,7 +206,7 @@ rotasFunis.get("/funis/:id", zValidator("param", idParam), async (c) => {
       concluidoEm: funil.concluidoEm,
     },
     etapas: montarEtapas(dados, funil),
-    // `anunciante` e `google` só existem no modo `anuncios`; no `google` vão nulos.
+    // `anunciante` e `google` só existem nos modos `anuncios` e `pessoa`; no `google` vão nulos.
     concorrentes: dados.concorrentes.map((x) => ({ ...x, anunciante: x.anunciante ?? null, google: x.google ?? null })),
     candidatos,
     descartados,

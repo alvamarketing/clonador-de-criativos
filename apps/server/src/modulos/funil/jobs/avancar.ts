@@ -18,11 +18,13 @@ import { dominioDoPedidoDeAnuncios, escolherConcorrentes } from "../escolha"
 import { motivoDaTarefaParada } from "../fila"
 import {
   ANUNCIOS_NA_BUSCA_PADRAO,
+  ANUNCIOS_NA_PAGINA_PADRAO,
   custoDaBusca,
   custoDaLeitura,
   custoDaSintese,
   custoDaVarredura,
   custoDosAnuncios,
+  custoDosAnunciosDaPagina,
   custoDosAnunciosPorPalavra,
   gastoDoFunil,
   RESULTADOS_DA_BUSCA_PADRAO,
@@ -33,8 +35,8 @@ import { carregarAnunciosDoPedido, carregarDadosDoFunil } from "../mapa"
 import { interpretarSinteseDoFunil, montarPromptDoFunil, CONCORRENTES_MINIMOS_DA_SINTESE, temDadosParaComparar } from "../modelo-funil"
 import { anunciosQueContam, rankearAnunciantes } from "../ranking"
 import { termoSeguro } from "../termo"
-import { EM_ANDAMENTO, ETAPAS_DO_MODO, etapaDoEstado, etapasLigadas, funilCandidatos, funilConcorrentes, funis, modoDoFunil, type EstadoDoFunil, type OpcoesDoFunil } from "../schema"
-import { falhaPorFaltaDeAnuncios } from "../sem-anuncios"
+import { EM_ANDAMENTO, ETAPAS_DO_MODO, etapaDoEstado, etapasLigadas, funilCandidatos, funilConcorrentes, funis, modoDoFunil, partePorAnuncios, type EstadoDoFunil, type OpcoesDoFunil } from "../schema"
+import { falhaPorFaltaDeAnuncios, mensagemSemAnuncios, mensagemSemCandidatos } from "../sem-anuncios"
 
 /**
  * `funil_avancar`: a máquina de estados do funil. Uma tarefa por funil, e IDEMPOTENTE: cada chamada olha o estado real no banco (nunca
@@ -147,7 +149,7 @@ async function conferirTeto(funil: Funil) {
 function passo(funil: Funil): Promise<Resultado> {
   switch (funil.estado) {
     case "criado":
-      return modoDoFunil(funil.opcoes) === "anuncios" ? iniciarColheita(funil) : iniciarBusca(funil)
+      return partePorAnuncios(modoDoFunil(funil.opcoes)) ? iniciarColheita(funil) : iniciarBusca(funil)
     case "colhendo":
       return passoColhendo(funil)
     case "escolhendo":
@@ -278,12 +280,12 @@ async function escolherConcorrentesDaBusca(funil: Funil, buscaId: string): Promi
 // ---- 2 e 3. varrer e ler as páginas ---------------------------------------------------------------------------------------
 
 /**
- * As páginas dos concorrentes, com o que importa para saber em que ponto a varredura e a leitura estão. No modo `anuncios`, quem entra
- * por WhatsApp ou checkout não tem página: a varredura e a leitura o ignoram, e sem nenhuma página (a busca de páginas nem existe) elas
+ * As páginas dos concorrentes, com o que importa para saber em que ponto a varredura e a leitura estão. Nos modos `anuncios` e `pessoa`,
+ * quem entra por WhatsApp ou checkout não tem página: a varredura e a leitura o ignoram, e sem nenhuma página (a busca de páginas nem existe) elas
  * não têm nada a fazer.
  */
 async function paginasDosConcorrentes(funil: Funil) {
-  const porAnuncios = modoDoFunil(funil.opcoes) === "anuncios"
+  const porAnuncios = partePorAnuncios(modoDoFunil(funil.opcoes))
   const concorrentes = await db.select({ paginaId: funilConcorrentes.paginaId }).from(funilConcorrentes).where(eq(funilConcorrentes.funilId, funil.id))
   const ids = concorrentes.flatMap((c) => (c.paginaId ? [c.paginaId] : []))
   if (porAnuncios && ids.length === 0) return { buscaId: funil.buscaId, paginas: [] }
@@ -414,16 +416,20 @@ async function passoAnuncios(funil: Funil): Promise<Resultado> {
   return avancarPara(funil, "anuncios")
 }
 
-// ---- modo anuncios: o funil parte dos anúncios da Meta que a palavra encontra ------------------------------------------------
+// ---- modos anuncios e pessoa: o funil parte dos anúncios da Meta ---------------------------------------------------------------
 
 /**
- * Fase 1, paga: reserva o id do pedido no funil e cria o pedido de anúncios por palavra (só ativos, com vídeos, sem a leitura por IA de
- * cada anúncio), tudo numa transação. O UPDATE com `pedido_id is null` é a reivindicação: só uma chamada a ganha.
+ * Fase 1, paga: reserva o id do pedido no funil e cria o pedido de anúncios (só ativos, com vídeos, sem a leitura por IA de cada
+ * anúncio), tudo numa transação. No modo `anuncios` o pedido é por palavra; no modo `pessoa`, é por página (o número dela, sem
+ * filtrar por domínio). O UPDATE com `pedido_id is null` é a reivindicação: só uma chamada a ganha.
  */
 async function iniciarColheita(funil: Funil): Promise<Resultado> {
-  const anuncios = funil.opcoes.anunciosNaBusca ?? ANUNCIOS_NA_BUSCA_PADRAO
+  const pessoa = modoDoFunil(funil.opcoes) === "pessoa"
+  const anunciante = funil.opcoes.anunciante
+  if (pessoa && !anunciante) throw new FalhaDoFunil(t("funil.corpoInvalido"))
+  const anuncios = funil.opcoes.anunciosNaBusca ?? (pessoa ? ANUNCIOS_NA_PAGINA_PADRAO : ANUNCIOS_NA_BUSCA_PADRAO)
   await conferirTeto(funil)
-  await conferirOrcamento(custoDosAnunciosPorPalavra(anuncios))
+  await conferirOrcamento(pessoa ? custoDosAnunciosDaPagina(anuncios) : custoDosAnunciosPorPalavra(anuncios))
   const pedidoId = randomUUID()
   try {
     const ganhou = await db.transaction(async (tx) => {
@@ -433,7 +439,10 @@ async function iniciarColheita(funil: Funil): Promise<Resultado> {
         .where(and(funilDoProjeto(funil.id), isNull(funis.pedidoId), inArray(funis.estado, ["criado", "colhendo"])))
         .returning({ id: funis.id })
       if (reservado.length === 0) return false
-      const r = await criarPedidoDeAnuncios({ id: pedidoId, tipo: "palavra", termo: funil.termo, limite: anuncios, incluirVideos: true, apenasAtivos: true, pais: funil.pais, semLeitura: true }, { tx })
+      const r = await criarPedidoDeAnuncios(
+        { id: pedidoId, tipo: pessoa ? "pagina" : "palavra", termo: pessoa ? anunciante!.id : funil.termo, limite: anuncios, incluirVideos: true, apenasAtivos: true, pais: funil.pais, semLeitura: true },
+        { tx },
+      )
       if (!r.ok) throw new RecusaDaAcao(r)
       return true
     })
@@ -449,7 +458,7 @@ async function passoColhendo(funil: Funil): Promise<Resultado> {
   if (!funil.pedidoId) return iniciarColheita(funil)
   const [pedido] = await db.select().from(pedidos).where(and(eq(pedidos.id, funil.pedidoId), doProjeto(pedidos.espacoId)))
   if (!pedido) throw new FalhaDoFunil(t("funil.pedidoApagado"))
-  if (pedido.status === "falhou") throw new FalhaDoFunil(falhaPorFaltaDeAnuncios(pedido.erro) ? t("funil.semAnunciosAtivos") : (pedido.erro ?? t("pesquisa.pedidos.buscaFalhou")))
+  if (pedido.status === "falhou") throw new FalhaDoFunil(falhaPorFaltaDeAnuncios(pedido.erro) ? mensagemSemAnuncios(modoDoFunil(funil.opcoes)) : (pedido.erro ?? t("pesquisa.pedidos.buscaFalhou")))
   if (pedido.status === "coletando") {
     const parou = await motivoDaTarefaParada("coletar_anuncios", "pedidoId", [pedido.id])
     if (parou !== null) throw new FalhaDoFunil(t("funil.tarefaParou", { etapa: t("funil.etapa.colhendo"), motivo: parou || t("funil.semMotivo") }))
@@ -460,14 +469,16 @@ async function passoColhendo(funil: Funil): Promise<Resultado> {
 }
 
 /**
- * Sem custo, só código: agrupa os anúncios por anunciante, calcula o criativo-dias, escolhe a entrada de cada um e grava o ranking. Os N
- * primeiros (N = `concorrentes`) vêm marcados. Depois disso o funil para em `aguardando`, à espera da pessoa.
+ * Sem custo, só código: agrupa os anúncios por anunciante (modo `anuncios`) ou pelo destino deles (modo `pessoa`: cada destino é uma
+ * oferta), calcula o criativo-dias, escolhe a entrada de cada um e grava o ranking. Os N primeiros (N = `concorrentes`) vêm marcados.
+ * Depois disso o funil para em `aguardando`, à espera da pessoa.
  */
 async function passoEscolhendo(funil: Funil): Promise<Resultado> {
   if (!funil.pedidoId) throw new FalhaDoFunil(t("funil.pedidoApagado"))
+  const modo = modoDoFunil(funil.opcoes)
   const anuncios = await carregarAnunciosDoPedido(funil.pedidoId)
-  const { candidatos } = rankearAnunciantes(anuncios)
-  if (candidatos.length === 0) throw new FalhaDoFunil(anunciosQueContam(anuncios) === 0 ? t("funil.semAnunciosAtivos") : t("funil.semCandidatos"))
+  const { candidatos } = rankearAnunciantes(anuncios, new Date(), modo === "pessoa" ? "destino" : "anunciante")
+  if (candidatos.length === 0) throw new FalhaDoFunil(anunciosQueContam(anuncios) === 0 ? mensagemSemAnuncios(modo) : mensagemSemCandidatos(modo))
 
   await db.transaction(async (tx) => {
     const passou = await tx
@@ -569,6 +580,7 @@ async function passoSintese(funil: Funil): Promise<Resultado> {
     throw new FalhaDoFunil(t("funil.sinteseInterrompida"))
   }
 
+  const modo = modoDoFunil(funil.opcoes)
   const dados = await carregarDadosDoFunil(funil)
   const comDados = dados.concorrentes.filter(temDadosParaComparar)
   if (comDados.length < CONCORRENTES_MINIMOS_DA_SINTESE) {
@@ -578,7 +590,7 @@ async function passoSintese(funil: Funil): Promise<Resultado> {
   }
   if (!(await chavesConfiguradas()).openrouter) throw new FalhaDoFunil(t("pesquisa.google.faltaOpenrouter"))
   await conferirTeto(funil)
-  await conferirOrcamento(custoDaSintese(comDados.length))
+  await conferirOrcamento(custoDaSintese(comDados.length, modo))
 
   // A reivindicação: só quem muda `nenhuma` para `gerando` paga a chamada. Duas tarefas ao mesmo tempo, ou uma repetição, param aqui.
   const reivindicada = await db
@@ -588,16 +600,16 @@ async function passoSintese(funil: Funil): Promise<Resultado> {
     .returning({ id: funis.id })
   if (reivindicada.length === 0) return esperar(t("funil.aguardando.sintese"))
 
-  const prompt = montarPromptDoFunil({ termo: funil.termo, pais: funil.pais, concorrentes: comDados, modo: modoDoFunil(funil.opcoes) })
+  const prompt = montarPromptDoFunil({ termo: funil.termo, pais: funil.pais, concorrentes: comDados, modo, anunciante: funil.opcoes.anunciante?.nome })
   const quem = comDados.map((c) => ({ indice: c.indice, dominio: c.dominio, ...(c.anunciante ? { nome: c.anunciante.nome } : {}) }))
   let motivo = t("funil.sinteseFalhou")
   for (let tentativa = 1; tentativa <= TENTATIVAS_DA_SINTESE; tentativa++) {
     try {
-      await conferirOrcamento(custoDaSintese(comDados.length))
+      await conferirOrcamento(custoDaSintese(comDados.length, modo))
       const r = await gerarSintese(prompt)
       // O custo já foi gasto, então entra a cada tentativa paga, mesmo quando a resposta vem torta.
       await registrarCusto({ provedor: "openrouter", modelo: r.modelo, operacao: "sintese_funil", usd: r.usd, tokensEntrada: r.tokensEntrada, tokensSaida: r.tokensSaida })
-      const interpretada = interpretarSinteseDoFunil(r.texto, { concorrentes: quem, modelo: r.modelo || config.openrouter.modeloSintese })
+      const interpretada = interpretarSinteseDoFunil(r.texto, { concorrentes: quem, modelo: r.modelo || config.openrouter.modeloSintese }, modo)
       if (interpretada.ok) {
         // A busca do cruzamento falhou e o funil seguiu sem os selos: a síntese diz isso, para ninguém achar que nenhum concorrente aparece no Google.
         if (dados.cruzamento?.status === "falhou") interpretada.sintese.ressalvas = [t("funil.ressalvaCruzamento"), ...interpretada.sintese.ressalvas].slice(0, 8)

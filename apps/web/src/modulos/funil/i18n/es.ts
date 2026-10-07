@@ -5,14 +5,14 @@ export default {
   "funil.eyebrow": "Embudo",
   "funil.verBusca": "Ver la búsqueda en Google",
 
-  "funil.lista.titulo": "Embudos de la competencia",
+  "funil.lista.titulo": "Embudos trazados",
   "funil.lista.descricao":
-    "Escribe hasta 3 palabras y la app encuentra quién paga anuncios por ellas, te deja elegir quién entra y traza el camino de cada uno: del anuncio a la página, de la página a la llamada y a las redes.",
+    "Elige una persona o empresa y la app trae sus anuncios activos, los agrupa por destino, te deja elegir las ofertas que entran y traza el camino de cada una: del anuncio a la página, de la página a la llamada y a las redes. También puedes empezar por palabras o por Google.",
   "funil.lista.novo": "Nuevo embudo",
   "funil.lista.erroCarregar": "No pude cargar los embudos.",
   "funil.lista.vazioTitulo": "Todavía no mapeaste ningún embudo",
   "funil.lista.vazioTexto":
-    "Escribe las palabras que escribe tu cliente y la app muestra, competidor por competidor, el camino del anuncio hasta la llamada para comprar.",
+    "Dime a quién quieres entender y la app muestra, oferta por oferta, el camino del anuncio hasta la llamada para comprar.",
   "funil.lista.vazioAcao": "Mapear el primer embudo",
 
   "funil.card.abrir": "Abrir el embudo de {termo}",
@@ -38,9 +38,9 @@ export default {
   "funil.estado.cancelado": "Cancelado",
 
   "funil.novo.etiqueta": "Nuevo embudo",
-  "funil.novo.titulo": "Mapear el embudo de la competencia",
+  "funil.novo.titulo": "Trazar el embudo de quien quieres entender",
   "funil.novo.descricao":
-    "Escribe hasta 3 palabras y la app encuentra quién paga anuncios en Meta por ellas, muestra quién sostiene más creatividades por más tiempo y traza el camino de cada competidor que elijas, con el costo a la vista antes de confirmar. También puedes empezar por Google.",
+    "Indica la persona o empresa (un favorito o el enlace de la Biblioteca de Anuncios) y la app trae sus anuncios activos, muestra a dónde llevan y traza el camino de cada oferta que elijas, con el costo a la vista antes de confirmar. También puedes empezar por palabras o por Google.",
   "funil.novo.legenda": "Datos del nuevo embudo",
   "funil.novo.campoPalavra": "Palabra de búsqueda",
   "funil.novo.dicaPalavra":
@@ -84,18 +84,18 @@ export default {
     "<b>Supera el límite del día en {valor}.</b> Elige menos competidores, quita los anuncios o <link>sube el límite en Costos</link>.",
 
   "funil.comoFunciona.titulo": "Cómo funciona",
-  "funil.comoFunciona.passo1.titulo": "Los competidores",
+  "funil.comoFunciona.passo1.titulo": "La persona o empresa",
   "funil.comoFunciona.passo1.texto":
-    "La app busca tus palabras en la Biblioteca de Anuncios de Meta y agrupa por anunciante. Quien sostiene más creatividades por más tiempo va primero. También puedes empezar por Google.",
-  "funil.comoFunciona.passo2.titulo": "Tú eliges quién entra",
+    "Dices a quién entender: un favorito o el enlace de la Biblioteca de Anuncios. La app trae los anuncios activos de la página y los agrupa por destino: cada página de venta es una oferta. También puedes empezar por palabras o por Google.",
+  "funil.comoFunciona.passo2.titulo": "Tú eliges las ofertas",
   "funil.comoFunciona.passo2.texto":
-    "El embudo se detiene y muestra el ranking. Tú marcas quién entra en el mapa antes de pagar por las páginas.",
+    "El embudo se detiene y muestra a dónde llevan los anuncios. Marcas qué ofertas entran en el mapa antes de pagar por las páginas.",
   "funil.comoFunciona.passo3.titulo": "El camino del cliente",
   "funil.comoFunciona.passo3.texto":
-    "Abre la página de cada uno y anota el checkout, el WhatsApp y las redes, con la captura. Lo une todo con los anuncios en cuatro peldaños.",
-  "funil.comoFunciona.passo4.titulo": "La comparación",
+    "Abre la página de cada oferta y anota la promesa, el precio, el formulario, el checkout y el WhatsApp, con la captura.",
+  "funil.comoFunciona.passo4.titulo": "El resumen",
   "funil.comoFunciona.passo4.texto":
-    "Señala lo que los competidores repiten y lo que casi nadie hace.",
+    "Escribe el resumen ejecutivo: quién es el lead, los argumentos, el manejo de objeciones y el camino del embudo, citando las ofertas que sostienen cada punto.",
   "funil.nunca.titulo": "Lo que el Embudo nunca hace",
   "funil.nunca.compra": "No compra nada.",
   "funil.nunca.formulario": "No llena formularios ni deja tus datos.",
@@ -206,17 +206,17 @@ export default {
     "Ese embudo no existe en este proyecto o fue borrado.",
 
   "funil.verPaginas": "Ver las páginas en Investigación",
-  "funil.modo.anuncios": "Anuncios",
+  "funil.modo.anuncios": "Anuncios por palabra",
   "funil.modo.google": "Google",
   "funil.estado.colhendo": "Buscando los anuncios",
   "funil.estado.escolhendo": "Armando el ranking",
   "funil.estado.aguardando": "Falta que elijas",
   "funil.estado.cruzando": "Cruzando con Google",
   "funil.novo.campoModo": "Empezar por",
-  "funil.novo.modo.anuncios": "Anuncios (recomendado)",
+  "funil.novo.modo.anuncios": "Anuncios por palabra",
   "funil.novo.modo.google": "Google",
   "funil.novo.modo.dicaAnuncios":
-    "Encuentra quién paga anuncios en Meta por tus palabras y traza quién sostiene más creatividades por más tiempo.",
+    "Encuentra quién paga anuncios en Meta por tus palabras y muestra quién sostiene más creatividades por más tiempo. Trae una muestra: sirve para descubrir quién anuncia; para medir el embudo de alguien, usa Persona o empresa.",
   "funil.novo.modo.dicaGoogle":
     "Encuentra a los competidores por su posición en Google, como era el embudo antes.",
   "funil.novo.campoPalavras": "Palabras de búsqueda",
@@ -333,4 +333,155 @@ export default {
     "Primero la app arma el ranking de anunciantes. Después tú eliges quién entra en el mapa, y los competidores aparecen aquí.",
   "funil.gasto.explicacaoEspera":
     "En la pausa, solo se pagó la Fase 1. El costo de la Fase 2 aparece en la barra de elección, y cambia según lo que marques.",
+
+  "funil.modo.pessoa": "Persona",
+  "funil.novo.modo.pessoa": "Persona o empresa (recomendado)",
+  "funil.novo.modo.dicaPessoa":
+    "Dices a quién entender. La app trae los anuncios activos de su página y los agrupa por destino: cada página de venta es una oferta. Es el embudo completo de una persona o empresa.",
+  "funil.deQuem":
+    "Embudo de {nome}: ver los anuncios en la Biblioteca de Anuncios",
+  "funil.novo.campoOfertas": "Cuántas ofertas",
+  "funil.novo.dicaOfertas":
+    "Cada oferta es un destino de los anuncios, como una página de venta. Las que sostienen más anuncios por más tiempo van primero, y antes de gastar en las páginas eliges cuáles entran.",
+  "funil.novo.campoAnunciosDaPagina": "Cuántos anuncios traer de la página",
+  "funil.novo.dicaAnunciosDaPagina":
+    "Más anuncios muestran más ofertas, y cuestan más. Si la página tiene más anuncios que el límite elegido, el mapa muestra solo una parte.",
+  "funil.novo.sinteseResumo": "Comparar y resumir",
+  "funil.novo.sinteseResumoDica":
+    "Un modelo más fuerte compara las ofertas y escribe el resumen ejecutivo: quién es el lead, los argumentos, el manejo de objeciones y el camino del embudo.",
+  "funil.novo.autorizaFase1Pessoa":
+    "Al hacer clic, autorizas solo la Fase 1, con el costo en el ícono del dólar de arriba. Antes de la Fase 2 el embudo se detiene y tú eliges qué ofertas entran en el mapa. El embudo entero se detiene solo si el gasto supera por mucho la estimación.",
+  "funil.custo.explicacaoPessoa":
+    "Fase 1: Apify cobra los anuncios activos de la página, antes de que elijas las ofertas. Fase 2: tras tu elección, Apify cobra el rastreo de las páginas, y la IA cobra la lectura de las páginas y el resumen. Cada etapa respeta el límite de gasto del día.",
+  "funil.novo.pessoa.titulo": "A quién quieres entender",
+  "funil.novo.pessoa.comoDizer": "Cómo decir a quién",
+  "funil.novo.pessoa.aba.favoritos": "De mis favoritos",
+  "funil.novo.pessoa.aba.colar": "Pegar enlace o número",
+  "funil.novo.pessoa.favoritosTexto":
+    "Etiquetas de Personas y negocios que tienen un perfil de anuncios, las favoritas primero. Sin costo: la app ya conoce la página.",
+  "funil.novo.pessoa.semFavoritos":
+    "Ninguna etiqueta de Personas y negocios tiene un perfil de anuncios todavía. Pega el enlace de la página o su número.",
+  "funil.novo.pessoa.favorita": "Favorita",
+  "funil.novo.pessoa.paginaNome": "Página: {nome}",
+  "funil.novo.pessoa.anunciosVistos_one": "{count} anuncio ya visto",
+  "funil.novo.pessoa.anunciosVistos_other": "{count} anuncios ya vistos",
+  "funil.novo.pessoa.conferir": "Comprobar en la Biblioteca de Anuncios",
+  "funil.novo.pessoa.campoLink":
+    "Enlace de la Biblioteca de Anuncios o número de la página",
+  "funil.novo.pessoa.dicaLink":
+    "En la Biblioteca de Anuncios de Meta, abre la página y copia el enlace: trae view_all_page_id=número. También vale pegar solo el número.",
+  "funil.novo.pessoa.exemploLink": "ej.: 738424242687707",
+  "funil.novo.pessoa.erroVazio":
+    "Pega el enlace de la Biblioteca de Anuncios o el número de la página.",
+  "funil.novo.pessoa.erroNumero":
+    "El número de la página tiene de 5 a 25 dígitos.",
+  "funil.novo.pessoa.erroLink":
+    "Pega el enlace de la Biblioteca de Anuncios, el que tiene view_all_page_id, o el número de la página.",
+  "funil.novo.pessoa.campoNomeColado": "Nombre de la página (opcional)",
+  "funil.novo.pessoa.dicaNomeColado":
+    "Solo para que reconozcas el embudo en la lista. Sin nombre, vale Página y el número.",
+  "funil.novo.pessoa.nomePeloNumero": "Página {id}",
+  "funil.novo.pessoa.paginaEntendida": "Página número {id}.",
+  "funil.novo.pessoa.escolhida": "Página elegida",
+  "funil.novo.pessoa.numeroDaPagina": "Número de la página: {id}",
+  "funil.novo.pessoa.trocar": "Cambiar",
+  "funil.novo.pessoa.trocarDica": "Quitar esta página y elegir otra",
+  "funil.novo.pessoa.semEscolha":
+    "Elige la página de arriba para habilitar el botón Trazar el embudo.",
+  "funil.escolha.pessoa.titulo": "Elige las ofertas que entran en el mapa",
+  "funil.escolha.pessoa.ranking":
+    "Cada oferta es un destino a donde llevan los anuncios de la página. La que sostiene más anuncios por más tiempo va primero. Es un indicio: nadie ve cuánto gasta ni cuánto vende cada oferta.",
+  "funil.escolha.pessoa.legenda":
+    "Creatividad-días es la suma de los días en el aire de cada anuncio activo. Sostenida es una creatividad activa desde hace {dias} días o más. Desmarca las ofertas que no te interesan.",
+  "funil.escolha.pessoa.total_one": "{count} oferta en el ranking.",
+  "funil.escolha.pessoa.total_other": "{count} ofertas en el ranking.",
+  "funil.escolha.pessoa.descartados_one":
+    "{count} destino quedó fuera: solo red social, tienda de aplicaciones o sin destino.",
+  "funil.escolha.pessoa.descartados_other":
+    "{count} destinos quedaron fuera: solo red social, tienda de aplicaciones o sin destino.",
+  "funil.escolha.pessoa.vazia":
+    "La página no trajo ningún destino que la app pueda trazar. Cancela y elige otra página.",
+  "funil.escolha.pessoa.contagem": "{marcados} de {limite} marcadas",
+  "funil.escolha.pessoa.nenhum": "Marca al menos una oferta para continuar.",
+  "funil.escolha.pessoa.passaLimite":
+    "<b>La Fase 2 de las marcadas pasa del límite del día.</b> Marca menos ofertas o <link>sube el límite en Costos</link>.",
+  "funil.escolha.pessoa.custoExplicacao":
+    "La Fase 2 solo se paga después de Continuar: rastreo y lectura de las páginas de las ofertas marcadas, y el resumen. El valor cambia según lo que marques: una oferta que lleva a WhatsApp o checkout directo no tiene página que abrir, así que no cuesta rastreo ni lectura. Lo gastado hasta ahora es la Fase 1, que ya se pagó.",
+  "funil.escolha.pessoa.verAnunciosDaPagina":
+    "Ver los anuncios de la página en la Biblioteca de Anuncios",
+  "funil.desenho.titulo": "A dónde llevan los anuncios",
+  "funil.desenho.texto_one":
+    "{count} anuncio activo de la página lleva a un destino que la app traza. Si la página tiene más anuncios que el límite elegido, el mapa muestra solo una parte.",
+  "funil.desenho.texto_other":
+    "{count} anuncios activos de la página llevan a un destino que la app traza. Si la página tiene más anuncios que el límite elegido, el mapa muestra solo una parte.",
+  "funil.desenho.anuncios_one": "{count} anuncio",
+  "funil.desenho.anuncios_other": "{count} anuncios",
+  "funil.desenho.levam": "llevan a",
+  "funil.desenho.parte": "{pct} del total de anuncios",
+  "funil.desenho.outros_one": "{count} otro destino",
+  "funil.desenho.outros_other": "{count} otros destinos",
+  "funil.amostra.titulo_one": "Ver {count} anuncio de ejemplo",
+  "funil.amostra.titulo_other": "Ver {count} anuncios de ejemplo",
+  "funil.amostra.nota":
+    "Los más antiguos primero. Título y texto son lo que devolvió Meta, recortados.",
+  "funil.amostra.hoje": "en el aire desde hoy",
+  "funil.amostra.noAr_one": "en el aire desde hace {count} día",
+  "funil.amostra.noAr_other": "en el aire desde hace {count} días",
+  "funil.amostra.verAnuncio": "Ver anuncio",
+  "funil.amostra.verAnuncioDe": "Ver anuncio: {titulo}",
+  "funil.sintese.tituloPessoa": "Resumen ejecutivo",
+  "funil.sintese.gerandoPessoa": "Escribiendo el resumen ejecutivo...",
+  "funil.sintese.falhouPessoa":
+    "El resumen ejecutivo no salió. La columna de cada oferta sigue aquí.",
+  "funil.sintese.puladaPessoa":
+    "No se hizo el resumen: menos de dos ofertas tenían datos para comparar.",
+  "funil.sintese.indicioPessoa":
+    "Es un indicio, no una prueba: la IA resume solo lo que la app recolectó. Comprueba en los anuncios, las capturas y los enlaces de cada oferta.",
+  "funil.sintese.vaziaPessoa":
+    "El resumen no encontró qué decir sobre los embudos recolectados.",
+  "funil.sintese.padroesPessoa": "Lo que se repite entre las ofertas",
+  "funil.sintese.padroesNotaPessoa":
+    "Decisiones que varias ofertas de esta persona o empresa toman.",
+  "funil.sintese.diferenciaisPessoa": "Vacíos",
+  "funil.resumo.lead": "Quién es el lead",
+  "funil.resumo.leadQuem": "Quién es",
+  "funil.resumo.leadNivel": "Nivel",
+  "funil.resumo.leadConsciencia": "Conciencia",
+  "funil.resumo.leadConscienciaDica":
+    "Cuánto ya percibe el problema y conoce la solución.",
+  "funil.resumo.leadDor": "Dolor",
+  "funil.resumo.confiancaDica":
+    "Cuánto confía la IA en esta lectura, por lo que la app recolectó.",
+  "funil.resumo.argumentos": "Principales argumentos",
+  "funil.resumo.argumentosNota":
+    "Las razones que dan los anuncios y las páginas para que la persona compre.",
+  "funil.resumo.objecoes": "Manejo de objeciones",
+  "funil.resumo.objecoesNota":
+    "Lo que haría desistir a la persona, y cómo responde la oferta.",
+  "funil.resumo.estruturasDeAnuncio": "Estructuras de anuncio",
+  "funil.resumo.estruturasDeAnuncioNota":
+    "Cómo se arman los anuncios: el gancho, el formato y la llamada.",
+  "funil.resumo.estruturasDePagina": "Estructuras de página",
+  "funil.resumo.estruturasDePaginaNota":
+    "Cómo se arman las páginas: el orden de las secciones, las pruebas y las llamadas.",
+  "funil.resumo.caminho": "Camino del embudo",
+  "funil.resumo.caminhoNota":
+    "Por dónde pasa la persona, del anuncio hasta la compra o el contacto.",
+  "funil.concorrentes.tituloPessoa": "Las ofertas, una por columna",
+  "funil.concorrentes.textoPessoa":
+    "Cada columna es una oferta, un destino de los anuncios, del anuncio a las redes. Un escalón apagado es un escalón que la app no encontró. La app solo lee el formulario que muestra la página y nunca lo rellena.",
+  "funil.concorrentes.aguardandoPessoa":
+    "Primero la app trae los anuncios de la página y los agrupa por destino. Después tú eliges qué ofertas entran en el mapa, y aparecen aquí.",
+  "funil.concorrentes.nenhumPessoa": "El embudo no trazó ninguna oferta.",
+  "funil.concorrente.rankingOferta": "posición {n} entre las ofertas",
+  "funil.formulario.titulo": "Formulario de la página",
+  "funil.formulario.campos": "Campos",
+  "funil.formulario.botao": "Botón",
+  "funil.card.ofertas_one": "{count} oferta",
+  "funil.card.ofertas_other": "{count} ofertas",
+  "funil.falhou.outraPagina": "Elige otra página.",
+  "funil.mapa.contextoPessoa_one": "{pais} · {data} · {count} oferta",
+  "funil.mapa.contextoPessoa_other": "{pais} · {data} · {count} ofertas",
+  "funil.mapa.ofertas": "Ofertas",
+  "funil.mapa.paginaDeAnuncios": "Página de anuncios: {url}",
 } satisfies Record<string, string>

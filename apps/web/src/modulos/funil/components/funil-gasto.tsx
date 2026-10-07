@@ -16,7 +16,10 @@ type DoFunil = FunilDetalhe["funil"]
  * o gasto de hoje e o que ainda falta gastar. Enquanto a estimativa não chega, `custo` vem nulo e a tela mostra só o gasto.
  */
 export function useCustoDoFunil(funil: DoFunil) {
-  const estimativa = useEstimativaDoFunil(parametrosDoFunil(funil.opcoes))
+  // O modo do funil vale também dentro das opções: um funil pode não o ter guardado nelas.
+  const estimativa = useEstimativaDoFunil(
+    parametrosDoFunil({ ...funil.opcoes, modo: funil.modo })
+  )
   const e = estimativa.data
   return {
     consulta: estimativa,

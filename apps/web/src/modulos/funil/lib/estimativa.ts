@@ -4,6 +4,7 @@ import type {
   EtapaDaEstimativa,
   FaseDoFunil,
   Fase2DoFunil,
+  ModoDoFunil,
   OpcoesDoFunil,
 } from "./types"
 import { estadoFinal } from "./andamento"
@@ -19,15 +20,38 @@ export const CONCORRENTES = [3, 5, 8, 20] as const
 export const ANUNCIOS_POR_CONCORRENTE = [5, 10, 15, 30] as const
 /** Quantos anúncios da Meta a Fase 1 busca pela palavra (modo Anúncios). */
 export const ANUNCIOS_NA_BUSCA = [50, 100, 200] as const
+/** Quantos anúncios a Fase 1 puxa da página escolhida (modo Pessoa). */
+export const ANUNCIOS_DA_PAGINA = [30, 50, 100] as const
+/** O padrão de anúncios a buscar em cada modo que busca anúncios: 100 por palavra, 50 da página. */
+export const ANUNCIOS_NA_BUSCA_PADRAO = { anuncios: 100, pessoa: 50 } as const
 
-export const OPCOES_PADRAO: Required<OpcoesDoFunil> = {
+/** Os modos em que a Fase 1 busca anúncios. */
+export type ModoQueBuscaAnuncios = keyof typeof ANUNCIOS_NA_BUSCA_PADRAO
+
+/** O funil se paga em duas fases (busca de anúncios, pausa para escolher, o resto) nos modos Pessoa e Anúncios; o Google não tem fases. */
+export const modoComFases = (modo: ModoDoFunil | undefined): boolean =>
+  modo === "pessoa" || modo === "anuncios"
+
+/** As escolhas completas, sem a página escolhida: ela não muda o custo e vai à parte, só no pedido. */
+export type OpcoesCompletas = Required<Omit<OpcoesDoFunil, "anunciante">>
+
+/** O padrão de anúncios a buscar no modo dado (o Google não busca por palavra nem por página: vale o do modo Anúncios). */
+export const anunciosNaBuscaPadraoDoModo = (
+  modo: ModoDoFunil | undefined
+): number =>
+  modo === "pessoa"
+    ? ANUNCIOS_NA_BUSCA_PADRAO.pessoa
+    : ANUNCIOS_NA_BUSCA_PADRAO.anuncios
+
+/** O funil começa pela pessoa ou empresa, o padrão da tela. */
+export const OPCOES_PADRAO: OpcoesCompletas = {
   concorrentes: 5,
   anuncios: true,
   anunciosPorConcorrente: 10,
   lerPaginas: true,
   sintese: true,
-  modo: "anuncios",
-  anunciosNaBusca: 100,
+  modo: "pessoa",
+  anunciosNaBusca: ANUNCIOS_NA_BUSCA_PADRAO.pessoa,
   cruzarComGoogle: true,
 }
 
@@ -57,10 +81,14 @@ export function anunciosPorConcorrenteValidos(n: number): number {
     : OPCOES_PADRAO.anunciosPorConcorrente
 }
 
-export function anunciosNaBuscaValidos(n: number): number {
-  return (ANUNCIOS_NA_BUSCA as readonly number[]).includes(n)
-    ? n
-    : OPCOES_PADRAO.anunciosNaBusca
+/** Cada modo tem a sua lista: 50, 100 ou 200 por palavra; 30, 50 ou 100 da página. Número fora da lista do modo vira o padrão dele. */
+export function anunciosNaBuscaValidos(
+  n: number,
+  modo: ModoQueBuscaAnuncios = "anuncios"
+): number {
+  const lista: readonly number[] =
+    modo === "pessoa" ? ANUNCIOS_DA_PAGINA : ANUNCIOS_NA_BUSCA
+  return lista.includes(n) ? n : ANUNCIOS_NA_BUSCA_PADRAO[modo]
 }
 
 /** As etapas que custam alguma coisa. Etapa de custo zero (sem Apify, sem IA) não precisa de linha na conta. */
@@ -97,7 +125,7 @@ export interface GrupoDoCusto {
 
 /**
  * As etapas separadas em Fase 1 (a busca de anúncios, antes da escolha) e Fase 2 (o resto), cada uma com o subtotal que o servidor
- * mandou. Nulo no modo Google (sem fase nem subtotal): a janela do custo mostra uma lista só.
+ * mandou, nos modos Pessoa e Anúncios. Nulo no modo Google (sem fase nem subtotal): a janela do custo mostra uma lista só.
  */
 export function gruposDoCusto(
   e: Pick<EstimativaDoFunil, "etapas" | "fase1Usd" | "fase2Usd">
@@ -225,15 +253,15 @@ export interface SituacaoDoFunil {
   /** Falta chave ou o que se autoriza ao clicar não cabe no limite do dia. */
   bloqueado: boolean
   /**
-   * Modo Anúncios: a Fase 1 cabe, mas o funil inteiro não caberia hoje. Só aviso: o clique autoriza a Fase 1, e a Fase 2 pede outra
-   * confirmação, com o custo dela à vista.
+   * Modos Pessoa e Anúncios: a Fase 1 cabe, mas o funil inteiro não caberia hoje. Só aviso: o clique autoriza a Fase 1, e a Fase 2 pede
+   * outra confirmação, com o custo dela à vista.
    */
   fase2PassaLimite: boolean
 }
 
 /**
- * O que a estimativa diz sobre poder pedir, dadas as opções escolhidas. Sem estimativa ainda, o pedido fica bloqueado. O clique do modo
- * Anúncios autoriza só a Fase 1, então é ela que o limite do dia confere (como o servidor faz); o modo Google confere o total.
+ * O que a estimativa diz sobre poder pedir, dadas as opções escolhidas. Sem estimativa ainda, o pedido fica bloqueado. O clique dos modos
+ * Pessoa e Anúncios autoriza só a Fase 1, então é ela que o limite do dia confere (como o servidor faz); o modo Google confere o total.
  */
 export function situacaoDoFunil(
   e:
@@ -251,7 +279,7 @@ export function situacaoDoFunil(
     !e.chaves.apify && "Apify",
     precisaDeIA && !e.chaves.openrouter && "OpenRouter",
   ].filter((x): x is string => x !== false)
-  const porFases = opcoes.modo === "anuncios" && e.fase1Usd != null
+  const porFases = modoComFases(opcoes.modo) && e.fase1Usd != null
   const autorizado = porFases ? e.fase1Usd! : e.totalUsd
   const excesso = excessoDoDia(e.hojeUsd, autorizado, e.orcamentoUsdDia)
   return {

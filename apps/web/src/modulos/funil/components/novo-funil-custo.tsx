@@ -11,16 +11,18 @@ import { t } from "@/lib/i18n"
 import {
   gruposDoCusto,
   linhasDoCusto,
+  modoComFases,
   situacaoDoFunil,
 } from "../lib/estimativa"
 import type { EstimativaDoFunil, OpcoesDoFunil } from "../lib/types"
 
 /**
  * O custo do funil, sempre à vista antes do clique, no jeito do app todo: o total pequeno e o cifrão, que abre a janela com uma linha por
- * etapa e o gasto de hoje. No modo Anúncios a janela separa a Fase 1 (anúncios, antes da escolha) da Fase 2 (depois dela), cada uma com o
- * subtotal. Aqui ficam também os avisos que travam o pedido (chave faltando, limite do dia) ou só informam (os que o servidor manda no modo
- * Google, como o do Jev que não está configurado: a tela não cria aviso próprio sobre isso). No modo Anúncios o clique autoriza só a Fase 1:
- * é ela que trava o pedido pelo limite do dia, e a Fase 2 vira uma nota curta, sem valor solto (os valores estão no cifrão).
+ * etapa e o gasto de hoje. Nos modos Pessoa e Anúncios a janela separa a Fase 1 (anúncios, antes da escolha) da Fase 2 (depois dela), cada
+ * uma com o subtotal. Aqui ficam também os avisos que travam o pedido (chave faltando, limite do dia) ou só informam (os que o servidor
+ * manda no modo Google, como o do Jev que não está configurado: a tela não cria aviso próprio sobre isso). Nos modos com fases o clique
+ * autoriza só a Fase 1: é ela que trava o pedido pelo limite do dia, e a Fase 2 vira uma nota curta, sem valor solto (os valores estão no
+ * cifrão).
  */
 export function NovoFunilCusto({
   consulta,
@@ -46,10 +48,10 @@ export function NovoFunilCusto({
   const temAvisoProprio = faltam.length > 0 || excesso > 0 || avisoNoTopo
   // O número da escolha anterior fica esmaecido enquanto o novo chega, para a conta não piscar.
   const desatualizado = consulta.isPlaceholderData
-  const porAnuncios = opcoes.modo === "anuncios"
+  const porFases = modoComFases(opcoes.modo)
   const grupos = gruposDoCusto(e)
-  // No modo Anúncios os avisos do servidor repetem os da tela (chave, outro funil, Fase 1 e Fase 2), alguns com valores soltos: não entram.
-  const mostraAvisosDoServidor = !porAnuncios && !temAvisoProprio
+  // Nos modos com fases os avisos do servidor repetem os da tela (chave, outro funil, Fase 1 e Fase 2), alguns com valores soltos: não entram.
+  const mostraAvisosDoServidor = !porFases && !temAvisoProprio
 
   return (
     <div className="space-y-3">
@@ -62,13 +64,15 @@ export function NovoFunilCusto({
           linhas: g.linhas,
         }))}
         explicacao={
-          porAnuncios
-            ? t("funil.custo.explicacaoAnuncios")
-            : t("funil.custo.explicacao")
+          opcoes.modo === "pessoa"
+            ? t("funil.custo.explicacaoPessoa")
+            : opcoes.modo === "anuncios"
+              ? t("funil.custo.explicacaoAnuncios")
+              : t("funil.custo.explicacao")
         }
         hojeUsd={e.hojeUsd}
         orcamentoUsdDia={e.orcamentoUsdDia}
-        novoUsd={porAnuncios ? (e.fase1Usd ?? undefined) : undefined}
+        novoUsd={porFases ? (e.fase1Usd ?? undefined) : undefined}
         desatualizado={desatualizado}
       />
 
@@ -94,11 +98,11 @@ export function NovoFunilCusto({
         <Aviso tom="atencao" icone={<TriangleAlert className="size-4" />}>
           <Trans
             chave={
-              porAnuncios
+              porFases
                 ? "funil.custo.passaLimiteAnuncios"
                 : "funil.custo.passaLimite"
             }
-            params={porAnuncios ? undefined : { valor: fmtUsd(excesso) }}
+            params={porFases ? undefined : { valor: fmtUsd(excesso) }}
             componentes={{
               b: <b className="font-medium" />,
               link: (

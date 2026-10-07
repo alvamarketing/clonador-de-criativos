@@ -1,15 +1,15 @@
 {
   "id": "funil",
   "nome": "Funil",
-  "versao": "1.1.0",
+  "versao": "1.2.0",
   "depende": [
     "pesquisa"
   ],
   "dependeVersoes": {
-    "pesquisa": "1.11.0"
+    "pesquisa": "1.12.0"
   },
   "nucleoMinimo": "1.8.0",
-  "descricao": "Digite uma palavra e veja, com o custo à vista, o caminho que cada concorrente faz o cliente percorrer: do anúncio à página, da página à chamada (checkout, WhatsApp, formulário) e às redes sociais, com a prova de cada passo e uma comparação dos padrões entre os concorrentes. O funil parte dos anúncios da Meta que a palavra encontra e mapeia quem sustenta mais criativos por mais tempo, ou da busca no Google.",
+  "descricao": "Escolha uma pessoa ou empresa (a página dela na Biblioteca de Anúncios) e veja, com o custo à vista, o funil completo dela: para onde cada anúncio leva, o que cada página de venda diz, o que o Google mostra, e um resumo de quem é o lead, dos argumentos e do caminho. Também mapeia os concorrentes de uma palavra, pelos anúncios da Meta que quem sustenta mais criativos por mais tempo mostra, ou pela busca no Google.",
   "chaves": [
     "Apify",
     "OpenRouter",
@@ -23,14 +23,14 @@
   "oferece": [],
   "traducoes": {
     "en": {
-      "descricao": "Type a keyword and see, with the cost shown up front, the path each competitor makes the customer walk: from the ad to the page, from the page to the call to action (checkout, WhatsApp, form) and to the social networks, with the proof of each step and a comparison of the patterns across competitors. The funnel starts from the Meta ads the keyword finds and maps who keeps the most creatives running the longest, or from the Google search.",
+      "descricao": "Pick a person or a company (their page in the Ad Library) and see, with the cost shown up front, their whole funnel: where each ad leads, what each sales page says, what Google shows, and a summary of who the lead is, the arguments and the path. It also maps the competitors of a keyword, through the Meta ads of whoever keeps the most creatives running the longest, or through the Google search.",
       "telas": [
         "Funnel",
         "New funnel"
       ]
     },
     "es": {
-      "descricao": "Escribe una palabra y mira, con el costo a la vista, el camino que cada competidor hace recorrer al cliente: del anuncio a la página, de la página a la llamada (checkout, WhatsApp, formulario) y a las redes sociales, con la prueba de cada paso y una comparación de los patrones entre competidores. El embudo parte de los anuncios de Meta que encuentra la palabra y mapea a quien mantiene más creativos por más tiempo, o de la búsqueda en Google.",
+      "descricao": "Elige una persona o una empresa (su página en la Biblioteca de Anuncios) y mira, con el costo a la vista, su embudo completo: a dónde lleva cada anuncio, qué dice cada página de venta, qué muestra Google y un resumen de quién es el lead, los argumentos y el camino. También mapea a los competidores de una palabra, por los anuncios de Meta de quien mantiene más creativos por más tiempo, o por la búsqueda en Google.",
       "telas": [
         "Embudo",
         "Nuevo embudo"

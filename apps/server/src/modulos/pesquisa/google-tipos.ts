@@ -101,6 +101,11 @@ export interface DescricaoPagina {
   contatos?: string[]
   /** Leitura com o print: o que ficou pequeno ou borrado demais para ler na imagem. Ausente quando não há nada assim. */
   ilegivel?: string[]
+  /**
+   * Os rótulos dos campos que a página MOSTRA num formulário e o texto do botão de enviar. Só o que está visível: o app nunca preenche nem
+   * envia nada. Ausente quando a página não tem formulário, e nas leituras de antes de existir o campo.
+   */
+  formulario?: { campos: string[]; botao: string }
   /** Gravado pelo servidor (nunca pedido ao modelo): a leitura recebeu o texto e o print da página na mesma chamada. */
   leituraComImagem?: boolean
 }

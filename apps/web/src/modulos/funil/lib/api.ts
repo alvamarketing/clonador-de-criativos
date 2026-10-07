@@ -7,6 +7,7 @@ import type {
   FunilDetalhe,
   FunilResumo,
   NovoFunil,
+  PaginaConhecida,
 } from "./types"
 
 /** O módulo Funil no servidor. Criar um funil é o único clique que gasta: a tela mostra a estimativa antes. */
@@ -24,6 +25,13 @@ export const apiFunil = {
 
   obter: (id: string) =>
     servidor<FunilDetalhe>(`/funis/${encodeURIComponent(id)}`),
+
+  /**
+   * Modo Pessoa: as páginas de anúncios que o app já conhece, ligadas a etiquetas de Pessoas e negócios (perfis de anúncios), as favoritas
+   * primeiro. Sem custo.
+   */
+  paginasConhecidas: () =>
+    servidor<PaginaConhecida[]>("/funis/paginas-conhecidas"),
 
   /**
    * Modo Anúncios, na pausa da escolha: o custo da Fase 2 para os candidatos marcados, com a mesma conta do Confirmar e a mesma regra do

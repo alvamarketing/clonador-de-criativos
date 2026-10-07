@@ -228,8 +228,32 @@ export interface OpcoesBusca {
   incluirVideos: boolean
 }
 
-/** Endereços da Ad Library que o Apify abre. Palavra: uma busca por palavra. Site: uma busca pelo domínio (filtrada depois). */
+/** O número de uma página da Meta: só dígitos, de 5 a 25 (os `pageId` que a Ad Library devolve têm de 3 a 25, mas buscar uma página exige um número de verdade). */
+export const ehNumeroDePagina = (texto: string) => /^\d{5,25}$/.test(texto)
+
+/**
+ * Todos os anúncios de UMA página, na Ad Library, pelo número dela. O país é sempre `ALL`: a página anuncia onde quiser, e o app quer o
+ * funil dela inteiro. Este é o endereço que o ator `apify~facebook-ads-scraper` aceitou no teste real (7 de outubro de 2026, 10 anúncios
+ * da página 738424242687707, todos dela e todos ativos) e é também o link "ver na Biblioteca" que a tela mostra.
+ */
+export function urlDaBibliotecaDaPagina(paginaId: string, opcoes: Pick<OpcoesBusca, "apenasAtivos" | "incluirVideos"> = { apenasAtivos: true, incluirVideos: true }): string {
+  const p = new URLSearchParams({
+    active_status: opcoes.apenasAtivos ? "active" : "all",
+    ad_type: "all",
+    country: "ALL",
+    view_all_page_id: paginaId,
+    search_type: "page",
+    media_type: opcoes.incluirVideos ? "all" : "image",
+  })
+  return `https://www.facebook.com/ads/library/?${p.toString()}`
+}
+
+/**
+ * Endereços da Ad Library que o Apify abre. Palavra: uma busca por palavra. Site: uma busca pelo domínio (filtrada depois). Página: um só
+ * endereço, o da página (nunca dobrado, nunca filtrado por domínio); termo que não é um número de página não monta busca.
+ */
 export function urlsDaBusca(tipo: TipoPedido, termo: string, opcoes: OpcoesBusca): string[] {
+  if (tipo === "pagina") return ehNumeroDePagina(termo.trim()) ? [urlDaBibliotecaDaPagina(termo.trim(), opcoes)] : []
   const consultas = tipo === "site" ? [limparDominio(termo)].filter((d): d is string => d !== null) : palavrasDoPedido(termo)
   return consultas.map((q) => {
     const p = new URLSearchParams({
@@ -260,7 +284,7 @@ const USD_LEITURA_POR_IMAGEM = 0.0055
 /** Hipótese de estimativa: se vídeos entram, 40% dos anúncios são vídeo. */
 const FRACAO_DE_VIDEOS = 0.4
 
-/** Na busca por site, vem muita coisa que não leva ao site: o app pede o dobro para sobrar o que serve. */
+/** Na busca por site, vem muita coisa que não leva ao site: o app pede o dobro para sobrar o que serve. A busca por página traz só os anúncios dela, então pede o que precisa. */
 export const FATOR_BUSCA_POR_SITE = 2
 export const MAX_BUSCADOS = 200
 

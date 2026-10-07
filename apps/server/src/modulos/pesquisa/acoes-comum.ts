@@ -25,6 +25,7 @@ export type CodigoDeErro =
   | "corpo_invalido"
   | "termo_invalido"
   | "site_invalido"
+  | "pagina_invalida"
   | "sem_palavra"
   | "pais_invalido"
   | "sem_paginas"

@@ -115,6 +115,13 @@ export const continuarLigado = (
 ): boolean => escolha.pode && fase2 === "pronta"
 
 /**
+ * O que, dentro do cartão, tem ação própria e por isso não marca nem desmarca o candidato: link, botão, caixa, rótulo e a amostra de
+ * anúncios da oferta (que se abre e se lê sem mexer na marcação). O elemento da amostra leva `data-sem-marcar`.
+ */
+export const SELETOR_SEM_MARCAR =
+  "a, button, input, label, summary, [data-sem-marcar]"
+
+/**
  * O clique no cartão marca ou desmarca o candidato, para o toque não depender de acertar a caixa. Fica de fora o que já tem ação própria
  * (o nome, que é link, a caixa, botões), o cartão travado (enquanto o servidor responde) e o clique de quem estava selecionando texto.
  */

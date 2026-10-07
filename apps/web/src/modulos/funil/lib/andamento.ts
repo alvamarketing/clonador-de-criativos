@@ -64,8 +64,9 @@ export function funilEmAndamento<T extends { estado: EstadoDoFunil }>(
 }
 
 /**
- * O funil do modo Anúncios que falhou na busca dos anúncios (`colhendo`): a Meta não devolveu anúncio ativo para essas palavras. Continuar
- * não adianta, o servidor responde 409 com o mesmo conselho: o caminho é tentar outras palavras, num funil novo.
+ * O funil (do modo Anúncios ou Pessoa) que falhou na busca dos anúncios (`colhendo`): a Meta não devolveu anúncio ativo para essas
+ * palavras, ou a página não tem anúncio ativo agora. Continuar não adianta, o servidor responde 409 com o mesmo conselho: o caminho é
+ * tentar outras palavras (ou outra página), num funil novo.
  */
 export const falhouSemAnuncios = (funil: {
   estado: EstadoDoFunil
@@ -78,6 +79,18 @@ export const podeContinuarFunil = (funil: {
   etapa: string | null
 }): boolean => podeContinuar(funil.estado) && !falhouSemAnuncios(funil)
 
+/** Os estados dos modos Pessoa e Anúncios, na ordem em que o funil passa por eles (o Google não faz parte). */
+const ESTADOS_COM_PAUSA: readonly EstadoDoFunil[] = [
+  "criado",
+  "colhendo",
+  "escolhendo",
+  "aguardando",
+  "varrendo",
+  "lendo",
+  "cruzando",
+  "sintetizando",
+]
+
 /** A ordem em que o funil passa pelos estados que andam, em cada modo. Estado fora da lista (final) não entra. */
 const ORDEM_DOS_ESTADOS: Record<ModoDoFunil, readonly EstadoDoFunil[]> = {
   google: [
@@ -88,16 +101,8 @@ const ORDEM_DOS_ESTADOS: Record<ModoDoFunil, readonly EstadoDoFunil[]> = {
     "anuncios",
     "sintetizando",
   ],
-  anuncios: [
-    "criado",
-    "colhendo",
-    "escolhendo",
-    "aguardando",
-    "varrendo",
-    "lendo",
-    "cruzando",
-    "sintetizando",
-  ],
+  anuncios: ESTADOS_COM_PAUSA,
+  pessoa: ESTADOS_COM_PAUSA,
 }
 
 /**

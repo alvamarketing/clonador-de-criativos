@@ -327,3 +327,48 @@ describe("leitura com imagem: o prompt", () => {
     expect(PROMPT_PAGINA).not.toMatch(/[\u2014\u2013]/)
   })
 })
+
+describe("formulário que a página mostra (Pesquisa 1.12.0)", () => {
+  const COM_FORMULARIO = { ...RESPOSTA_V2, formulario: { campos: ["Nome", "E-mail", "WhatsApp com DDD"], botao: "Quero entrar na live" } }
+
+  it("lê os rótulos dos campos e o texto do botão, como estão escritos", () => {
+    expect(ler(COM_FORMULARIO).formulario).toEqual({ campos: ["Nome", "E-mail", "WhatsApp com DDD"], botao: "Quero entrar na live" })
+  })
+
+  it("sem formulário (ausente, vazio, torto ou sem nada dentro), a leitura não ganha a chave: continua com o formato de antes", () => {
+    for (const formulario of [undefined, null, "tem formulário", 7, [], {}, { campos: [], botao: "" }, { campos: [null, "", { a: 1 }, ["x"]], botao: null }, { campos: "Nome", botao: [] }]) {
+      const d = ler({ ...RESPOSTA_V2, formulario })
+      expect("formulario" in d, JSON.stringify(formulario)).toBe(false)
+    }
+    // uma leitura de antes de existir o campo continua válida
+    expect("formulario" in ler(RESPOSTA_V2)).toBe(false)
+    expect(ler(RESPOSTA_V2).leituraVersao).toBe(LEITURA_VERSAO)
+  })
+
+  it("só os campos, ou só o botão, já valem; campo que não é texto some, e os limites são 10 campos de 80 caracteres e um botão de 80", () => {
+    expect(ler({ formulario: { campos: ["Nome", "", null, "E-mail"] } }).formulario).toEqual({ campos: ["Nome", "E-mail"], botao: "" })
+    expect(ler({ formulario: { botao: "Enviar" } }).formulario).toEqual({ campos: [], botao: "Enviar" })
+    const muitos = ler({ formulario: { campos: Array.from({ length: 14 }, (_, i) => `Campo ${i}`.padEnd(120, "x")), botao: "b".repeat(200) } }).formulario!
+    expect(muitos.campos).toHaveLength(10)
+    expect(muitos.campos.every((c) => c.length === 80)).toBe(true)
+    expect(muitos.botao).toHaveLength(80)
+  })
+
+  it("convive com os campos do print: com imagem, o formulário vem junto da mídia e dos contatos", () => {
+    const d = ler({ ...COM_FORMULARIO, midia: { temVideo: false, quantidadeDeImagens: "poucas" }, contatos: ["contato@escola.com.br"] }, { comImagem: true })
+    expect(d.formulario?.botao).toBe("Quero entrar na live")
+    expect(d.contatos).toEqual(["contato@escola.com.br"])
+    expect(d.leituraComImagem).toBe(true)
+  })
+
+  it("o prompt só pede o que está visível: descreve o formulário quando a página o mostra, omite quando não, e nunca pede para preencher nem enviar", () => {
+    expect(PROMPT_PAGINA).toContain('"formulario"')
+    expect(PROMPT_PAGINA).toContain('Em "formulario", descreva só um formulário que a página MOSTRA')
+    expect(PROMPT_PAGINA).toContain("se a página não mostra formulário, omita o campo")
+    expect(PROMPT_PAGINA).toContain("nunca peça nem tente preencher, enviar ou abrir nada")
+    expect(PROMPT_PAGINA).toContain('No máximo 10 campos em "formulario"')
+    // os limites de antes continuam intactos na mesma frase
+    expect(PROMPT_PAGINA).toContain('6 em "objecoesTratadas" e 6 em "chamadas".')
+    expect(PROMPT_PAGINA).not.toMatch(/[\u2014\u2013]/)
+  })
+})

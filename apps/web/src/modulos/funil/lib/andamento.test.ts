@@ -334,3 +334,46 @@ describe("o funil que falhou sem anúncios", () => {
       )
   })
 })
+
+describe("o modo Pessoa", () => {
+  it("passa pelos mesmos estados do modo Anúncios, com a pausa da escolha no meio", () => {
+    const valores = ANDANDO_ANUNCIOS.map((e) => andamentoDoEstado(e, "pessoa"))
+    expect(valores).toEqual(
+      ANDANDO_ANUNCIOS.map((e) => andamentoDoEstado(e, "anuncios"))
+    )
+    expect(valores[0]).toBe(0)
+    expect(valores).toEqual([...valores].sort((a, b) => a - b))
+    expect(new Set(valores).size).toBe(valores.length)
+    expect(andamentoDoEstado("pronto", "pessoa")).toBe(100)
+    expect(andamentoDoEstado("buscando", "pessoa")).toBe(0)
+  })
+
+  it("a pausa segura o um funil por projeto e nada anda sozinho, como no modo Anúncios", () => {
+    expect(emAndamento("aguardando")).toBe(true)
+    expect(andaSozinho("aguardando")).toBe(false)
+    expect(aguardandoEscolha("aguardando")).toBe(true)
+    expect(contadorDoAndamento("aguardando", { feitas: 2, total: 6 })).toEqual({
+      tipo: "escolher",
+    })
+  })
+
+  it("falhou sem anúncio ativo na página (colhendo): esconde o Continuar e pede outra página; falha em outra etapa continua valendo", () => {
+    expect(falhouSemAnuncios({ estado: "falhou", etapa: "colhendo" })).toBe(
+      true
+    )
+    expect(podeContinuarFunil({ estado: "falhou", etapa: "colhendo" })).toBe(
+      false
+    )
+    expect(podeContinuarFunil({ estado: "falhou", etapa: "cruzando" })).toBe(
+      true
+    )
+  })
+})
+
+describe("o modo do funil nas três portas", () => {
+  it("funil sem modo vale Google; os outros dois ficam como foram guardados", () => {
+    expect(modoDoFunil({})).toBe("google")
+    expect(modoDoFunil({ modo: "pessoa" })).toBe("pessoa")
+    expect(modoDoFunil({ modo: "anuncios" })).toBe("anuncios")
+  })
+})

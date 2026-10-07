@@ -5,14 +5,14 @@ export default {
   "funil.eyebrow": "Funnel",
   "funil.verBusca": "See the Google search",
 
-  "funil.lista.titulo": "Competitor funnels",
+  "funil.lista.titulo": "Mapped funnels",
   "funil.lista.descricao":
-    "Type up to 3 keywords and the app finds who is paying for ads on them, lets you pick who goes in and maps the path each one takes: from the ad to the page, from the page to the call to action and the social networks.",
+    "Pick a person or company and the app pulls their active ads, groups them by destination, lets you pick the offers that go in and maps the path of each one: from the ad to the page, from the page to the call to action and the social networks. You can also start from keywords or from Google.",
   "funil.lista.novo": "New funnel",
   "funil.lista.erroCarregar": "I could not load the funnels.",
   "funil.lista.vazioTitulo": "You have not mapped any funnel yet",
   "funil.lista.vazioTexto":
-    "Type the keywords your customer searches and the app shows, competitor by competitor, the path from the ad to the call to buy.",
+    "Say who you want to understand and the app shows, offer by offer, the path from the ad to the call to buy.",
   "funil.lista.vazioAcao": "Map the first funnel",
 
   "funil.card.abrir": "Open the funnel for {termo}",
@@ -38,9 +38,9 @@ export default {
   "funil.estado.cancelado": "Canceled",
 
   "funil.novo.etiqueta": "New funnel",
-  "funil.novo.titulo": "Map your competitors' funnel",
+  "funil.novo.titulo": "Map the funnel of who you want to understand",
   "funil.novo.descricao":
-    "Type up to 3 keywords and the app finds who is paying for Meta ads on them, shows who keeps the most creatives running for the longest and maps the path of each competitor you pick, with the cost up front before you confirm. You can also start from Google.",
+    "Name the person or company (a favorite or the Ad Library link) and the app pulls their active ads, shows where they lead and maps the path of each offer you pick, with the cost in view before you confirm. You can also start from keywords or from Google.",
   "funil.novo.legenda": "New funnel details",
   "funil.novo.campoPalavra": "Search keyword",
   "funil.novo.dicaPalavra": "Write it the way people type it, up to 32 words.",
@@ -82,18 +82,18 @@ export default {
     "<b>Goes over the daily limit by {valor}.</b> Pick fewer competitors, drop the ads or <link>raise the limit in Costs</link>.",
 
   "funil.comoFunciona.titulo": "How it works",
-  "funil.comoFunciona.passo1.titulo": "The competitors",
+  "funil.comoFunciona.passo1.titulo": "The person or company",
   "funil.comoFunciona.passo1.texto":
-    "The app searches your keywords in the Meta Ad Library and groups the ads by advertiser. The ones that keep the most creatives running for the longest come first. You can also start from Google.",
-  "funil.comoFunciona.passo2.titulo": "You pick who goes in",
+    "You say who to understand: a favorite or the Ad Library link. The app pulls the page's active ads and groups them by destination: each sales page is an offer. You can also start from keywords or from Google.",
+  "funil.comoFunciona.passo2.titulo": "You pick the offers",
   "funil.comoFunciona.passo2.texto":
-    "The funnel stops and shows the ranking. You mark who goes on the map before paying for the pages.",
+    "The funnel stops and shows where the ads lead. You mark which offers go on the map before paying for the pages.",
   "funil.comoFunciona.passo3.titulo": "The customer's path",
   "funil.comoFunciona.passo3.texto":
-    "Opens each one's page and notes the checkout, the WhatsApp and the social networks, with a screenshot. Puts it all together with the ads in four steps.",
-  "funil.comoFunciona.passo4.titulo": "The comparison",
+    "Opens each offer's page and notes the promise, the price, the form, the checkout and the WhatsApp, with the screenshot.",
+  "funil.comoFunciona.passo4.titulo": "The summary",
   "funil.comoFunciona.passo4.texto":
-    "It points out what competitors repeat and what almost nobody does.",
+    "Writes the executive summary: who the lead is, the arguments, the objection handling and the funnel path, citing the offers behind each point.",
   "funil.nunca.titulo": "What the Funnel never does",
   "funil.nunca.compra": "It does not buy anything.",
   "funil.nunca.formulario": "It does not fill in forms or leave your data.",
@@ -205,17 +205,17 @@ export default {
     "This funnel does not exist in this project or was deleted.",
 
   "funil.verPaginas": "See the pages in Research",
-  "funil.modo.anuncios": "Ads",
+  "funil.modo.anuncios": "Ads by keyword",
   "funil.modo.google": "Google",
   "funil.estado.colhendo": "Searching the ads",
   "funil.estado.escolhendo": "Building the ranking",
   "funil.estado.aguardando": "Waiting for your pick",
   "funil.estado.cruzando": "Cross-checking with Google",
   "funil.novo.campoModo": "Start from",
-  "funil.novo.modo.anuncios": "Ads (recommended)",
+  "funil.novo.modo.anuncios": "Ads by keyword",
   "funil.novo.modo.google": "Google",
   "funil.novo.modo.dicaAnuncios":
-    "Finds who is paying for Meta ads on your keywords and maps who keeps the most creatives running for the longest.",
+    "Finds who is paying for Meta ads on your keywords and shows who keeps the most creatives running for the longest. It brings a sample: use it to find out who advertises; to measure someone's funnel, use Person or company.",
   "funil.novo.modo.dicaGoogle":
     "Finds competitors by their position on Google, the way the funnel worked before.",
   "funil.novo.campoPalavras": "Search keywords",
@@ -330,4 +330,152 @@ export default {
     "First the app builds the advertiser ranking. Then you pick who goes on the map, and the competitors show up here.",
   "funil.gasto.explicacaoEspera":
     "While paused, only Phase 1 was paid. The Phase 2 cost shows in the pick bar, and changes as you mark.",
+
+  "funil.modo.pessoa": "Person",
+  "funil.novo.modo.pessoa": "Person or company (recommended)",
+  "funil.novo.modo.dicaPessoa":
+    "You say who to understand. The app pulls the active ads from their page and groups them by destination: each sales page is an offer. It is the complete funnel of a person or company.",
+  "funil.deQuem": "Funnel of {nome}: see the ads in the Ad Library",
+  "funil.novo.campoOfertas": "How many offers",
+  "funil.novo.dicaOfertas":
+    "Each offer is a destination of the ads, like a sales page. The ones that keep the most ads running for the longest come first, and before spending on the pages you pick which go in.",
+  "funil.novo.campoAnunciosDaPagina": "How many ads to pull from the page",
+  "funil.novo.dicaAnunciosDaPagina":
+    "More ads show more offers, and cost more. If the page has more ads than the chosen limit, the map shows only a part.",
+  "funil.novo.sinteseResumo": "Compare and summarize",
+  "funil.novo.sinteseResumoDica":
+    "A stronger model compares the offers and writes the executive summary: who the lead is, the arguments, the objection handling and the funnel path.",
+  "funil.novo.autorizaFase1Pessoa":
+    "By clicking, you authorize Phase 1 only, with the cost in the dollar icon above. The funnel stops before Phase 2 and you pick which offers go on the map. The whole funnel stops by itself if the spend goes well over the estimate.",
+  "funil.custo.explicacaoPessoa":
+    "Phase 1: Apify charges for the page's active ads, before you pick the offers. Phase 2: after your pick, Apify charges for the page scan, and the AI charges for reading the pages and for the summary. Every step respects the daily spending limit.",
+  "funil.novo.pessoa.titulo": "Who you want to understand",
+  "funil.novo.pessoa.comoDizer": "How to say who",
+  "funil.novo.pessoa.aba.favoritos": "From my favorites",
+  "funil.novo.pessoa.aba.colar": "Paste link or number",
+  "funil.novo.pessoa.favoritosTexto":
+    "People and businesses labels that have an ads profile, favorites first. No cost: the app already knows the page.",
+  "funil.novo.pessoa.semFavoritos":
+    "No People and businesses label has an ads profile yet. Paste the page link or its number.",
+  "funil.novo.pessoa.favorita": "Favorite",
+  "funil.novo.pessoa.paginaNome": "Page: {nome}",
+  "funil.novo.pessoa.anunciosVistos_one": "{count} ad already seen",
+  "funil.novo.pessoa.anunciosVistos_other": "{count} ads already seen",
+  "funil.novo.pessoa.conferir": "Check in the Ad Library",
+  "funil.novo.pessoa.campoLink": "Ad Library link or page number",
+  "funil.novo.pessoa.dicaLink":
+    "In the Meta Ad Library, open the page and copy the link: it carries view_all_page_id=number. Pasting just the number also works.",
+  "funil.novo.pessoa.exemploLink": "e.g. 738424242687707",
+  "funil.novo.pessoa.erroVazio":
+    "Paste the Ad Library link or the page number.",
+  "funil.novo.pessoa.erroNumero": "The page number has 5 to 25 digits.",
+  "funil.novo.pessoa.erroLink":
+    "Paste the Ad Library link, the one with view_all_page_id, or the page number.",
+  "funil.novo.pessoa.campoNomeColado": "Page name (optional)",
+  "funil.novo.pessoa.dicaNomeColado":
+    "Only so you recognize the funnel in the list. Without a name, it is Page and the number.",
+  "funil.novo.pessoa.nomePeloNumero": "Page {id}",
+  "funil.novo.pessoa.paginaEntendida": "Page number {id}.",
+  "funil.novo.pessoa.escolhida": "Picked page",
+  "funil.novo.pessoa.numeroDaPagina": "Page number: {id}",
+  "funil.novo.pessoa.trocar": "Change",
+  "funil.novo.pessoa.trocarDica": "Drop this page and pick another",
+  "funil.novo.pessoa.semEscolha":
+    "Pick the page above to enable the Map the funnel button.",
+  "funil.escolha.pessoa.titulo": "Pick the offers that go on the map",
+  "funil.escolha.pessoa.ranking":
+    "Each offer is a destination the page's ads lead to. The one that keeps the most ads running for the longest comes first. It is a hint: nobody sees how much each offer spends or sells.",
+  "funil.escolha.pessoa.legenda":
+    "Creative-days is the sum of the days each active ad has been running. Sustained is an active creative running for {dias} days or more. Untick the offers you do not care about.",
+  "funil.escolha.pessoa.total_one": "{count} offer in the ranking.",
+  "funil.escolha.pessoa.total_other": "{count} offers in the ranking.",
+  "funil.escolha.pessoa.descartados_one":
+    "{count} destination was left out: only social network, app store or no destination.",
+  "funil.escolha.pessoa.descartados_other":
+    "{count} destinations were left out: only social network, app store or no destination.",
+  "funil.escolha.pessoa.vazia":
+    "The page brought no destination the app can map. Cancel and pick another page.",
+  "funil.escolha.pessoa.contagem": "{marcados} of {limite} marked",
+  "funil.escolha.pessoa.nenhum": "Mark at least one offer to continue.",
+  "funil.escolha.pessoa.passaLimite":
+    "<b>Phase 2 for the marked offers goes over the daily limit.</b> Mark fewer offers or <link>raise the limit in Costs</link>.",
+  "funil.escolha.pessoa.custoExplicacao":
+    "Phase 2 is only paid after Continue: scanning and reading the pages of the marked offers, and the summary. The amount changes as you mark: an offer that leads to WhatsApp or direct checkout has no page to open, so it costs no scan or reading. What was spent so far is Phase 1, already paid.",
+  "funil.escolha.pessoa.verAnunciosDaPagina":
+    "See the page's ads in the Ad Library",
+  "funil.desenho.titulo": "Where the ads lead",
+  "funil.desenho.texto_one":
+    "{count} active ad from the page leads to a destination the app maps. If the page has more ads than the chosen limit, the map shows only a part.",
+  "funil.desenho.texto_other":
+    "{count} active ads from the page lead to a destination the app maps. If the page has more ads than the chosen limit, the map shows only a part.",
+  "funil.desenho.anuncios_one": "{count} ad",
+  "funil.desenho.anuncios_other": "{count} ads",
+  "funil.desenho.levam": "lead to",
+  "funil.desenho.parte": "{pct} of all ads",
+  "funil.desenho.outros_one": "{count} other destination",
+  "funil.desenho.outros_other": "{count} other destinations",
+  "funil.amostra.titulo_one": "See {count} sample ad",
+  "funil.amostra.titulo_other": "See {count} sample ads",
+  "funil.amostra.nota":
+    "Oldest first. Title and text are what Meta returned, shortened.",
+  "funil.amostra.hoje": "running since today",
+  "funil.amostra.noAr_one": "running for {count} day",
+  "funil.amostra.noAr_other": "running for {count} days",
+  "funil.amostra.verAnuncio": "See ad",
+  "funil.amostra.verAnuncioDe": "See ad: {titulo}",
+  "funil.sintese.tituloPessoa": "Executive summary",
+  "funil.sintese.gerandoPessoa": "Writing the executive summary...",
+  "funil.sintese.falhouPessoa":
+    "The executive summary did not come out. Each offer's column is still here.",
+  "funil.sintese.puladaPessoa":
+    "The summary was not made: fewer than two offers had data to compare.",
+  "funil.sintese.indicioPessoa":
+    "It is a hint, not proof: the AI summarizes only what the app collected. Check the ads, the screenshots and the links of each offer.",
+  "funil.sintese.vaziaPessoa":
+    "The summary found nothing to say about the collected funnels.",
+  "funil.sintese.padroesPessoa": "What repeats across the offers",
+  "funil.sintese.padroesNotaPessoa":
+    "Choices that several offers of this person or company make.",
+  "funil.sintese.diferenciaisPessoa": "Gaps",
+  "funil.resumo.lead": "Who the lead is",
+  "funil.resumo.leadQuem": "Who",
+  "funil.resumo.leadNivel": "Level",
+  "funil.resumo.leadConsciencia": "Awareness",
+  "funil.resumo.leadConscienciaDica":
+    "How much they already see the problem and know the solution.",
+  "funil.resumo.leadDor": "Pain",
+  "funil.resumo.confiancaDica":
+    "How much the AI trusts this reading, from what the app collected.",
+  "funil.resumo.argumentos": "Main arguments",
+  "funil.resumo.argumentosNota":
+    "The reasons the ads and pages give the person to buy.",
+  "funil.resumo.objecoes": "Objection handling",
+  "funil.resumo.objecoesNota":
+    "What would make the person give up, and how the offer answers it.",
+  "funil.resumo.estruturasDeAnuncio": "Ad structures",
+  "funil.resumo.estruturasDeAnuncioNota":
+    "How the ads are built: the hook, the format and the call to action.",
+  "funil.resumo.estruturasDePagina": "Page structures",
+  "funil.resumo.estruturasDePaginaNota":
+    "How the pages are built: the order of sections, the proof and the calls to action.",
+  "funil.resumo.caminho": "Funnel path",
+  "funil.resumo.caminhoNota":
+    "Where the person goes, from the ad to the purchase or the contact.",
+  "funil.concorrentes.tituloPessoa": "The offers, one per column",
+  "funil.concorrentes.textoPessoa":
+    "Each column is an offer, a destination of the ads, from the ad to the social networks. A faded step is a step the app did not find. The app only reads the form the page shows and never fills it in.",
+  "funil.concorrentes.aguardandoPessoa":
+    "First the app pulls the page's ads and groups them by destination. Then you pick which offers go on the map, and they show up here.",
+  "funil.concorrentes.nenhumPessoa": "The funnel mapped no offer.",
+  "funil.concorrente.rankingOferta": "position {n} among the offers",
+  "funil.formulario.titulo": "Page form",
+  "funil.formulario.campos": "Fields",
+  "funil.formulario.botao": "Button",
+  "funil.card.ofertas_one": "{count} offer",
+  "funil.card.ofertas_other": "{count} offers",
+  "funil.falhou.outraPagina": "Pick another page.",
+  "funil.mapa.contextoPessoa_one": "{pais} · {data} · {count} offer",
+  "funil.mapa.contextoPessoa_other": "{pais} · {data} · {count} offers",
+  "funil.mapa.ofertas": "Offers",
+  "funil.mapa.paginaDeAnuncios": "Ads page: {url}",
 } satisfies Record<string, string>

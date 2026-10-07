@@ -9,7 +9,7 @@ Escribe una palabra y mira, con el costo a la vista, el camino que cada competid
 - El Clonador base ya está instalado y se abre en el navegador en http://localhost:5310.
 - Este módulo necesita: **Pesquisa**. Para ver qué ya está instalado, ejecuta `pnpm modulo listar`.
 - El módulo **Pesquisa** debe estar en la versión **1.11.0** o más nueva. Si el tuyo es más antiguo, instala primero su zip nuevo.
-- Este módulo necesita el núcleo **1.7.0** o más nuevo (la versión que está en `package.json`).
+- Este módulo necesita el núcleo **1.8.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: Apify, OpenRouter, Jev (opcional). Pegas cada una en Configuración, dentro de la app.
 - El archivo que recibiste se llama `clonador-modulo-funil-1.1.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.

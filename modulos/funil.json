@@ -8,7 +8,7 @@
   "dependeVersoes": {
     "pesquisa": "1.11.0"
   },
-  "nucleoMinimo": "1.7.0",
+  "nucleoMinimo": "1.8.0",
   "descricao": "Digite uma palavra e veja, com o custo à vista, o caminho que cada concorrente faz o cliente percorrer: do anúncio à página, da página à chamada (checkout, WhatsApp, formulário) e às redes sociais, com a prova de cada passo e uma comparação dos padrões entre os concorrentes. O funil parte dos anúncios da Meta que a palavra encontra e mapeia quem sustenta mais criativos por mais tempo, ou da busca no Google.",
   "chaves": [
     "Apify",

@@ -1,4 +1,4 @@
-# Instalar Clonador (versión 1.7.0)
+# Instalar Clonador (versión 1.8.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
@@ -21,7 +21,7 @@ Cada paso tiene el comando exacto y el resultado esperado.
 1. Descomprime el zip en una carpeta propia. Evita carpetas dentro de iCloud, Dropbox u OneDrive.
 
 ```bash
-unzip clonador-base-1.7.0.zip -d clonador && cd clonador
+unzip clonador-base-1.8.0.zip -d clonador && cd clonador
 ```
 
 2. Crea el archivo de configuración. No hace falta completar nada: las claves de los servicios se agregan después, dentro de la app.

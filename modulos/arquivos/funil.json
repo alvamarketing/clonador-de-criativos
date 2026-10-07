@@ -359,17 +359,17 @@
     },
     {
       "caminho": "docs/modulos/funil/INSTALAR.es.md",
-      "sha256": "0269cb2287924277d9101e609f83adf1faaef5bc2cc3676d3fdb2c95b49a95af",
+      "sha256": "c532b03ff2272aa2a96d5fa2af972e52c5cda4020990ed151aaaabd0cc5e71dd",
       "bytes": 10004
     },
     {
       "caminho": "docs/modulos/funil/INSTALAR.md",
-      "sha256": "da793d36cee2d81a849bd77b2d0e911bc5aec0c476c14fe4c3cd890ed84c8f59",
+      "sha256": "e56c5419195d06fa8f2aa2b5ba01dd7bc2f9db80fbfcb435ecf318edbb41f528",
       "bytes": 9711
     },
     {
       "caminho": "docs/modulos/funil/INSTALL.md",
-      "sha256": "63e77b3ec7382e21abc1f3fa51397652ed6dc899269a15e205dbac0cae8430d0",
+      "sha256": "a3f0dac02411b0eed054f75bb3f0fd05fd4d3782eb928f3f0892674a492ed525",
       "bytes": 9570
     },
     {
@@ -379,7 +379,7 @@
     },
     {
       "caminho": "modulos/funil.json",
-      "sha256": "95f9f7c26296ba1200ba10a176ec68c791193ef887fe9bdfa8a72353de228e00",
+      "sha256": "e29b21e083e3406b3e1a6fc19e82bab613898d18d8fec8d3fbe126c844e4306e",
       "bytes": 1895
     }
   ]

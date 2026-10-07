@@ -9,7 +9,7 @@ Type a keyword and see, with the cost shown up front, the path each competitor m
 - The Clonador base package is already installed and opens in your browser at http://localhost:5310.
 - This module needs: **Pesquisa**. To see what is already installed, run `pnpm modulo listar`.
 - The **Pesquisa** module must be in version **1.11.0** or newer. If yours is older, install its new zip first.
-- This module needs core **1.7.0** or newer (the version in `package.json`).
+- This module needs core **1.8.0** or newer (the version in `package.json`).
 - Keys it uses: Apify, OpenRouter, Jev (opcional). Paste each one in Settings, inside the app.
 - The file you received is called `clonador-modulo-funil-1.1.0.zip`. Keep it outside the project folder.
 - The `pnpm modulo` command uses your terminal's language (Portuguese, English or Spanish). To change it, use `--idioma pt`, `--idioma en` or `--idioma es` (for example, `pnpm modulo listar --idioma en`), or set the `CLONADOR_IDIOMA` variable.

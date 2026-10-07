@@ -1,15 +1,20 @@
-import { Route } from "lucide-react"
+import { ExternalLink, Route } from "lucide-react"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { urlSegura } from "@/modulos/pesquisa/lib/google"
 import { resumoDoCaminho } from "../lib/caminho"
 import { degrausDoConcorrente, type ContextoDosDegraus } from "../lib/degraus"
 import { idDaColuna } from "../lib/sintese"
 import type { ConcorrenteDoFunil } from "../lib/types"
+import { entradaSemPagina } from "../lib/anunciante"
+import { EntradaDoAnunciante, SelosDoGoogle } from "./funil-anunciante"
 import { DegrausDaColuna } from "./funil-degraus"
 
 /**
- * A coluna de um concorrente: o número (o mesmo que a comparação cita), o site, a posição no Google, o caminho em uma linha
- * e os quatro degraus, do anúncio às redes. `destacada` pisca a coluna quando um chip da comparação leva até ela.
+ * A coluna de um concorrente: o número (o mesmo que a comparação cita), o site, a posição (no Google, ou no ranking dos anúncios), o
+ * caminho em uma linha e os quatro degraus, do anúncio às redes. No modo Anúncios a coluna diz também quem é o anunciante, os selos do
+ * Google e, quando a entrada não é página, por onde ele leva quem clica; as métricas ficam no degrau dos anúncios. `destacada` pisca
+ * a coluna quando um chip da comparação leva até ela.
  */
 export function ColunaDoConcorrente({
   concorrente,
@@ -22,6 +27,8 @@ export function ColunaDoConcorrente({
 }) {
   const numero = concorrente.indice
   const degraus = degrausDoConcorrente(concorrente, contexto)
+  const { anunciante, google } = concorrente
+  const paginaDoAnunciante = urlSegura(anunciante?.pageUrl)
   return (
     <li
       id={idDaColuna(numero)}
@@ -45,8 +52,44 @@ export function ColunaDoConcorrente({
           </h3>
         </div>
         <p className="text-xs text-muted-foreground">
-          {t("funil.concorrente.posicao", { n: concorrente.posicao })}
+          {anunciante
+            ? t("funil.concorrente.ranking", { n: concorrente.posicao })
+            : t("funil.concorrente.posicao", { n: concorrente.posicao })}
         </p>
+        {anunciante && (
+          <p className="text-sm">
+            <span className="text-xs text-muted-foreground">
+              {t("funil.anunciante.titulo")}:{" "}
+            </span>
+            {paginaDoAnunciante ? (
+              <a
+                href={paginaDoAnunciante}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex max-w-full min-w-0 items-center gap-1 font-medium underline underline-offset-4"
+              >
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {anunciante.nome}
+                </span>
+                <ExternalLink
+                  className="size-3 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              </a>
+            ) : (
+              <span className="font-medium [overflow-wrap:anywhere]">
+                {anunciante.nome}
+              </span>
+            )}
+          </p>
+        )}
+        {google && <SelosDoGoogle google={google} />}
+        {anunciante && entradaSemPagina(anunciante.entrada) && (
+          <EntradaDoAnunciante
+            entrada={anunciante.entrada}
+            className="pt-0.5"
+          />
+        )}
         <p className="flex items-start gap-1.5 text-xs">
           <Route
             className="mt-0.5 size-3.5 shrink-0 text-brand-soft"

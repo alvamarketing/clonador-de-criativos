@@ -10,7 +10,9 @@ rotas.route("/", rotasFunis)
 
 /**
  * Módulo Funil: monta o mapa do funil dos concorrentes de uma palavra (do anúncio à página, da página à chamada e às redes), em cima
- * do que a Pesquisa já faz. Precisa da Pesquisa. O desenho está em docs/superpowers/specs/2026-10-05-funil-design.md.
+ * do que a Pesquisa já faz. Precisa da Pesquisa. Dois modos: `google` parte da busca no Google (docs/superpowers/specs/2026-10-05-funil-design.md)
+ * e `anuncios` parte dos anúncios da Meta que a palavra encontra, ranqueia quem sustenta mais criativos por mais tempo e para para a
+ * pessoa escolher quem entra (docs/superpowers/specs/2026-10-06-funil-pelos-anuncios-design.md).
  */
 export const modulo: ModuloServidor = {
   rotas,

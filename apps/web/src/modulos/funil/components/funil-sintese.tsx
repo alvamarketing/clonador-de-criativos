@@ -89,7 +89,11 @@ export function FunilSintese({
       )}
       <Bloco
         titulo={t("funil.sintese.padroes")}
-        nota={t("funil.sintese.padroesNota")}
+        nota={
+          funil.modo === "anuncios"
+            ? t("funil.sintese.padroesNotaAnuncios")
+            : t("funil.sintese.padroesNota")
+        }
         achados={sintese.padroes}
         citar={citar}
         paginas={numerosCitaveis(sintese)}

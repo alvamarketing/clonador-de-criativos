@@ -2,11 +2,13 @@ import { idiomaAtual, t, temChave } from "@/lib/i18n"
 import { legivel, urlSegura } from "@/modulos/pesquisa/lib/google"
 import { menorPreco } from "@/modulos/pesquisa/lib/google-varredura"
 import { ehRede, redeDe } from "@/modulos/pesquisa/lib/redes"
+import { entradaSemPagina } from "./anunciante"
 import { passosDoCaminho } from "./caminho"
 import type {
   ConcorrenteDoFunil,
   EstadoDoFunil,
   LeituraDaPaginaDoFunil,
+  MetricasDoAnunciante,
   OpcoesDoFunil,
   PaginaDoConcorrente,
 } from "./types"
@@ -27,6 +29,8 @@ export type MotivoDaFalta =
   | "interrompido"
   /** A etapa tentou e falhou. */
   | "falhou"
+  /** Modo Anúncios: a entrada do anunciante é WhatsApp ou checkout, e o funil não abre nenhum dos dois. */
+  | "sem_pagina"
 
 export type Degrau<D> =
   { achado: true; dados: D } | { achado: false; motivo: MotivoDaFalta }
@@ -38,12 +42,15 @@ export interface Endereco {
 }
 
 export interface DadosDeAnuncios {
-  pedidoId: string
+  /** O pedido de anúncios na Pesquisa. Nulo no modo Anúncios: os anúncios são do pedido do funil, não de um pedido por concorrente. */
+  pedidoId: string | null
   total: number
   ativos: number
   diasDoMaisAntigo: number | null
   formatos: { video: number; imagem: number; carrossel: number }
   destino: Endereco | null
+  /** Modo Anúncios: o que se sabe do anunciante (criativos distintos, criativo-dias, idade). Nulo no modo Google. */
+  metricas: MetricasDoAnunciante | null
 }
 
 /** Os formatos de anúncio que o funil conta. */
@@ -75,6 +82,11 @@ export interface DadosDaChamada {
   checkout: (Endereco & { plataforma: string })[]
   whatsapp: Endereco[]
   formulario: boolean
+  /**
+   * Os endereços são só registro: a entrada do anunciante é WhatsApp ou checkout direto (ou não há página), e o funil nunca abre nenhum
+   * dos dois. A tela os mostra como texto para copiar, sem link. Os endereços lidos de uma página continuam sendo link.
+   */
+  soRegistrado: boolean
 }
 
 export interface DadosDeRedes {
@@ -134,6 +146,14 @@ export function enderecoCurto(endereco: string): string {
   }
 }
 
+/** O endereço só como texto, inteiro (para a pessoa selecionar e copiar), nunca como link. Vazio não é endereço. */
+export function enderecoSoTexto(
+  bruto: string | null | undefined
+): Endereco | null {
+  const texto = (bruto ?? "").trim()
+  return texto ? { texto, url: null } : null
+}
+
 /** O endereço como a pessoa lê, com o link só se for seguro. Vazio não é endereço. */
 export function enderecoDe(bruto: string | null | undefined): Endereco | null {
   const texto = (bruto ?? "").trim()
@@ -155,17 +175,37 @@ export function enderecoDoPrint(
   return capturaUrl
 }
 
+/** Modo Anúncios: o degrau vem das métricas do anunciante, que o ranking já calculou. Sem anúncio ativo, não há o que mostrar. */
+function degrauDoAnunciante(m: MetricasDoAnunciante): Degrau<DadosDeAnuncios> {
+  if (m.criativosAtivos === 0) return falta("nao_encontrado")
+  return {
+    achado: true,
+    dados: {
+      pedidoId: null,
+      total: m.criativosAtivos,
+      ativos: m.criativosAtivos,
+      diasDoMaisAntigo: m.maisAntigoDias,
+      formatos: m.formatos,
+      // A entrada do anunciante aparece à parte, na coluna: aqui não se repete.
+      destino: null,
+      metricas: m,
+    },
+  }
+}
+
 function degrauDeAnuncios(
   c: ConcorrenteDoFunil,
   ctx: ContextoDosDegraus
 ): Degrau<DadosDeAnuncios> {
   const a = c.anuncios
-  if (a === null)
+  if (a === null) {
+    if (c.anunciante) return degrauDoAnunciante(c.anunciante.metricas)
     return falta(
       ctx.opcoes.anuncios === false
         ? "nao_pedido"
         : motivoDeNaoTerChegado(ctx.estado)
     )
+  }
   if (a.status === "coletando") return falta("andando")
   if (a.status === "falhou") return falta("falhou")
   if (a.total === 0) return falta("nao_encontrado")
@@ -178,9 +218,21 @@ function degrauDeAnuncios(
       diasDoMaisAntigo: a.diasDoMaisAntigo,
       formatos: a.formatos,
       destino: enderecoDe(a.destinoMaisComum),
+      metricas: c.anunciante?.metricas ?? null,
     },
   }
 }
+
+/** O anunciante entra no funil por WhatsApp ou checkout: não há página para abrir nem ler. */
+const entradaDireta = (c: ConcorrenteDoFunil): boolean =>
+  c.pagina === null && !!c.anunciante && entradaSemPagina(c.anunciante.entrada)
+
+/** Por que o dado não veio da página, quando ela nem existe: o funil ainda não chegou, parou antes, ou a entrada é direta. */
+const motivoSemPagina = (
+  c: ConcorrenteDoFunil,
+  ctx: ContextoDosDegraus
+): MotivoDaFalta =>
+  entradaDireta(c) ? "sem_pagina" : motivoDeNaoTerChegado(ctx.estado)
 
 /** O formatador de reais usa espaço duro ("R$ 497"): vira espaço comum, para o texto copiado não levar um caractere invisível. */
 const semEspacoDuro = (texto: string | null | undefined): string | null =>
@@ -210,7 +262,7 @@ function degrauDaPagina(
   ctx: ContextoDosDegraus
 ): Degrau<DadosDaPagina> {
   const p = c.pagina
-  if (p === null) return falta(motivoDeNaoTerChegado(ctx.estado))
+  if (p === null) return falta(motivoSemPagina(c, ctx))
   const leitura = resumoDaLeitura(p.leitura)
   const endereco = enderecoDe(p.url)
   return {
@@ -244,29 +296,53 @@ function motivoDeNadaNaPagina(
   ctx: ContextoDosDegraus
 ): MotivoDaFalta {
   const p = c.pagina
-  if (p === null) return motivoDeNaoTerChegado(ctx.estado)
+  if (p === null) return motivoSemPagina(c, ctx)
   if (abriu(p)) return "nao_encontrado"
   return p.statusLeitura === "falhou"
     ? "falhou"
     : motivoDeNaoTerChegado(ctx.estado)
 }
 
+/**
+ * A chamada só é registro quando o funil não leu página nenhuma: a entrada do anunciante é WhatsApp ou checkout direto, ou ele não tem
+ * página. Aí nenhum endereço da coluna vira link: o app nunca abre WhatsApp nem checkout, e a tela não os oferece como se pudesse.
+ */
+const chamadaSoRegistrada = (c: ConcorrenteDoFunil): boolean =>
+  c.pagina === null ||
+  (!!c.anunciante && entradaSemPagina(c.anunciante.entrada))
+
 function degrauDaChamada(
   c: ConcorrenteDoFunil,
   ctx: ContextoDosDegraus
 ): Degrau<DadosDaChamada> {
+  const soRegistrado = chamadaSoRegistrada(c)
+  const endereco = soRegistrado ? enderecoSoTexto : enderecoDe
   const checkout = (c.destinos?.checkout ?? []).flatMap((x) => {
-    const e = enderecoDe(x.url)
+    const e = endereco(x.url)
     return e ? [{ ...e, plataforma: x.plataforma.trim() }] : []
   })
   const whatsapp = (c.destinos?.whatsapp ?? []).flatMap((x) => {
-    const e = enderecoDe(x)
+    const e = endereco(x)
     return e ? [e] : []
   })
+  // A entrada direta do anunciante também é a chamada dele: entra como texto, sem repetir o que os destinos já trouxeram.
+  const entrada = c.anunciante?.entrada
+  if (soRegistrado && entrada?.tipo === "whatsapp") {
+    const e = enderecoSoTexto(entrada.url)
+    if (e && !whatsapp.some((w) => w.texto === e.texto)) whatsapp.push(e)
+  }
+  if (soRegistrado && entrada?.tipo === "checkout") {
+    const e = enderecoSoTexto(entrada.url)
+    if (e && !checkout.some((x) => x.texto === e.texto))
+      checkout.push({ ...e, plataforma: entrada.plataforma?.trim() ?? "" })
+  }
   const formulario = passosDoCaminho(c.caminho).includes("formulario")
   if (checkout.length === 0 && whatsapp.length === 0 && !formulario)
     return falta(motivoDeNadaNaPagina(c, ctx))
-  return { achado: true, dados: { checkout, whatsapp, formulario } }
+  return {
+    achado: true,
+    dados: { checkout, whatsapp, formulario, soRegistrado },
+  }
 }
 
 function degrauDeRedes(

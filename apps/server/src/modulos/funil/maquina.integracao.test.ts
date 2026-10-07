@@ -1201,6 +1201,40 @@ describe.skipIf(!bancoLigado)("Funil: a máquina de estados, de ponta a ponta", 
     expect(mocks.iniciarLeituraDePaginas.mock.calls.flatMap((c) => c[0].urls as string[])).toEqual(["https://cursohof.com.br/"])
   })
 
+  it("A1: checkout em domínio próprio (`pay.`, `checkout.`, caminho `/checkout`) e link encurtado nunca viram concorrente, e o Apify só abre as páginas dos concorrentes", async () => {
+    usarBusca([
+      ["https://pay.cursoproprio.com.br/checkout/abc", "Compre agora"],
+      ["https://checkout.lojaalfa.com.br/p/abc", "Checkout seguro"],
+      ["https://marca.com.br/checkout/abc", "Pagamento"],
+      ["https://abre.ai/clinicazap", "Fale no WhatsApp"],
+      ["https://hotm.art/xyz", "Hotmart"],
+      ["https://cursohof.com.br/", "Curso de HOF Online"],
+      ["https://escolahof.com.br/", "Escola HOF"],
+    ])
+    const id = await novoFunil({ concorrentes: 5, anuncios: false, lerPaginas: false, sintese: false })
+    expect(await ateOFim(id)).toBe("pronto")
+    expect((await concorrentesDe(id)).map((c) => c.dominio)).toEqual(["cursohof.com.br", "escolahof.com.br"])
+    expect(mocks.iniciarLeituraDePaginas.mock.calls.flatMap((c) => c[0].urls as string[])).toEqual(["https://cursohof.com.br/", "https://escolahof.com.br/"])
+  })
+
+  it("A1: a trava extra também recusa checkout em domínio próprio e link encurtado, com o motivo de cada um, e só a página comum chega ao Apify", async () => {
+    const { id } = await funilEmVarredura([
+      { url: "https://pay.cursoproprio.com.br/checkout/abc", dominio: "pay.cursoproprio.com.br", tipo: "venda_direta" },
+      { url: "https://abre.ai/clinicazap", dominio: "abre.ai", tipo: "captura" },
+      { url: "https://marca.com.br/checkout/abc?pref_id=123-abc", dominio: "marca.com.br", tipo: "venda_direta" },
+      { url: "https://cursohof.com.br/", dominio: "cursohof.com.br", tipo: "venda_direta" },
+    ])
+    expect(await umPasso(id)).toBeInstanceOf(ErroTemporario)
+    const estados = Object.fromEntries((await db.select().from(schema.paginasGoogle)).map((p) => [p.url, [p.statusLeitura, p.erro]]))
+    const checkout = ["falhou", "Página de checkout: o funil nunca abre uma página de pagamento."]
+    expect(estados["https://pay.cursoproprio.com.br/checkout/abc"]).toEqual(checkout)
+    expect(estados["https://marca.com.br/checkout/abc?pref_id=123-abc"]).toEqual(checkout)
+    expect(estados["https://abre.ai/clinicazap"]).toEqual(["falhou", "Link encurtado: o funil nunca segue redirecionamento, então não sabe para onde ele leva e não o abre."])
+    expect(estados["https://cursohof.com.br/"]![0]).toBe("varrendo")
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(mocks.iniciarLeituraDePaginas.mock.calls.flatMap((c) => c[0].urls as string[])).toEqual(["https://cursohof.com.br/"])
+  })
+
   it("só páginas de checkout: nada vai ao Apify, e o funil falha com o motivo de sempre", async () => {
     const { id } = await funilEmVarredura([
       { url: "https://payfast.greenn.com.br/123", dominio: "payfast.greenn.com.br", tipo: "venda_direta" },

@@ -1,42 +1,122 @@
 import { sql } from "drizzle-orm"
-import { index, integer, jsonb, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core"
+import { boolean, index, integer, jsonb, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 import { criadoEm, espacos } from "../../db/schema"
 import type { AchadoDaSintese } from "../pesquisa/google-tipos"
 
 /**
- * Em que ponto o funil está. `criado` espera o primeiro passo; `buscando`, `varrendo`, `lendo`, `anuncios` e `sintetizando` são as
- * etapas, na ordem; `pronto`, `falhou` e `cancelado` são o fim (`falhou` volta pelo "Continuar").
+ * Em que ponto o funil está. `criado` espera o primeiro passo. No modo `google` as etapas são `buscando`, `varrendo`, `lendo`,
+ * `anuncios` e `sintetizando`; no modo `anuncios` são `colhendo`, `escolhendo`, `aguardando` (a pausa em que a pessoa escolhe quem
+ * entra), `varrendo`, `lendo`, `cruzando` e `sintetizando`. `pronto`, `falhou` e `cancelado` são o fim (`falhou` volta pelo "Continuar").
  */
-export const ESTADOS_DO_FUNIL = ["criado", "buscando", "varrendo", "lendo", "anuncios", "sintetizando", "pronto", "falhou", "cancelado"] as const
+export const ESTADOS_DO_FUNIL = [
+  "criado",
+  "colhendo",
+  "escolhendo",
+  "aguardando",
+  "buscando",
+  "varrendo",
+  "lendo",
+  "anuncios",
+  "cruzando",
+  "sintetizando",
+  "pronto",
+  "falhou",
+  "cancelado",
+] as const
 export type EstadoDoFunil = (typeof ESTADOS_DO_FUNIL)[number]
 
-/** As etapas, na ordem em que acontecem. */
+/** Os estados em que o funil ainda anda (ou espera a pessoa). Só um funil por projeto pode estar em um deles. */
+export const EM_ANDAMENTO: readonly EstadoDoFunil[] = ESTADOS_DO_FUNIL.filter((e) => e !== "pronto" && e !== "falhou" && e !== "cancelado")
+
+/** `google`: o funil parte da busca no Google (o de sempre). `anuncios`: parte dos anúncios da Meta que a palavra encontra. */
+export type ModoDoFunil = "anuncios" | "google"
+/** O modo de um funil. Funil criado antes de existir o modo anuncios não o guarda: vale `google`. */
+export const modoDoFunil = (opcoes: Pick<OpcoesDoFunil, "modo">): ModoDoFunil => opcoes.modo ?? "google"
+
+/** As etapas do modo `google`, na ordem em que acontecem. */
 export const ETAPAS_DO_FUNIL = ["buscando", "varrendo", "lendo", "anuncios", "sintetizando"] as const
-export type EtapaDoFunil = (typeof ETAPAS_DO_FUNIL)[number]
+/** Toda etapa que aparece no andamento, de qualquer modo. */
+export type EtapaDoFunil = "buscando" | "varrendo" | "lendo" | "anuncios" | "sintetizando" | "colhendo" | "aguardando" | "cruzando"
+/**
+ * As etapas de cada modo, na ordem. No modo `anuncios`, `escolhendo` (só código, sem custo) não é uma etapa à parte: faz parte de
+ * `colhendo`, porque a pessoa só vê que o ranking ficou pronto quando o funil para em `aguardando`.
+ */
+export const ETAPAS_DO_MODO: Record<ModoDoFunil, readonly EtapaDoFunil[]> = {
+  google: ETAPAS_DO_FUNIL,
+  anuncios: ["colhendo", "aguardando", "varrendo", "lendo", "cruzando", "sintetizando"],
+}
 
 /** `pulada`: a síntese nem começou, porque não havia concorrentes suficientes para comparar. */
 export type StatusSinteseDoFunil = "nenhuma" | "gerando" | "pronta" | "falhou" | "pulada"
 
 /** O que a pessoa escolheu ao criar o funil. As três últimas opções ligam e desligam etapas pagas. */
 export interface OpcoesDoFunil {
-  /** Quantos concorrentes mapear (de 1 a 8). */
+  /** Ausente vale `google` (os funis criados antes do modo existir). */
+  modo?: ModoDoFunil
+  /** Quantos concorrentes mapear (de 1 a 20). No modo `anuncios`, é quantos vêm marcados na pausa, e o máximo que a pessoa pode confirmar. */
   concorrentes: number
-  /** Um pedido de anúncios por site da Meta para cada concorrente. */
+  /** Modo `google`: um pedido de anúncios por site da Meta para cada concorrente. Sem efeito no modo `anuncios`. */
   anuncios: boolean
-  /** Quantos anúncios pedir por concorrente. */
+  /** Modo `google`: quantos anúncios pedir por concorrente. Sem efeito no modo `anuncios`. */
   anunciosPorConcorrente: number
   /** Leitura funda (com o print) das páginas dos concorrentes. */
   lerPaginas: boolean
   /** Uma conclusão, pelo modelo forte, comparando os funis. */
   sintese: boolean
+  /** Modo `anuncios`: quantos anúncios pedir à Meta pela palavra (50, 100 ou 200). Padrão 100. */
+  anunciosNaBusca?: number
+  /** Modo `anuncios`: depois de escolhidos, marca quem aparece no Google (anúncio pago e posição) com uma busca da mesma palavra. Padrão ligado. */
+  cruzarComGoogle?: boolean
+}
+
+/** O que se sabe de um anunciante pelos anúncios dele que estão no ar. Tudo calculado por código, a partir do pedido de anúncios. */
+export interface MetricasDoAnunciante {
+  /** Criativos distintos ativos (cópias do mesmo criativo contam uma vez). */
+  criativosAtivos: number
+  /** A soma, sobre os criativos ativos, dos dias no ar, com teto de 365 dias por criativo. */
+  criativoDias: number
+  /** Criativos ativos com 90 dias ou mais. */
+  sustentados90: number
+  maisAntigoDias: number | null
+  /** Soma das cópias EXTRAS dos criativos ativos (`duplicados` menos 1): cópias do mesmo criativo para públicos diferentes. Zero quando nenhum tem cópia. */
+  copias: number
+  distribuicao: { ate30: number; de31a90: number; de91a180: number; de181a365: number; acima365: number }
+  formatos: { video: number; imagem: number; carrossel: number }
+}
+
+/** Para onde os anúncios do anunciante levam. `checkout` só é registrado: nunca é aberto. */
+export type EntradaDoFunil =
+  | { tipo: "pagina"; url: string; dominio: string }
+  | { tipo: "whatsapp"; url: string }
+  | { tipo: "checkout"; url: string; plataforma: string | null }
+
+/** O que o cruzamento com o Google achou de um concorrente. */
+export interface GoogleDoConcorrente {
+  /** O domínio da entrada aparece nos anúncios pagos que o Google mostrou para a palavra. */
+  anunciosPagos: boolean
+  /** A melhor posição do domínio entre os resultados do Google, ou nulo quando não aparece. */
+  posicao: number | null
+}
+
+/** A etapa em que um estado do funil está. No modo `anuncios`, `escolhendo` (só código, sem custo) faz parte de `colhendo`. Nulo para o que não é etapa do modo. */
+export function etapaDoEstado(modo: ModoDoFunil, estado: EstadoDoFunil | null): EtapaDoFunil | null {
+  const etapa = estado === "escolhendo" ? "colhendo" : estado
+  return etapa !== null && (ETAPAS_DO_MODO[modo] as readonly string[]).includes(etapa) ? (etapa as EtapaDoFunil) : null
+}
+
+/** Quais etapas do modo a pessoa deixou ligadas. `varrendo` e a busca do Google (modo `google`) não se desligam. */
+export function etapasLigadas(modo: ModoDoFunil, opcoes: OpcoesDoFunil): Partial<Record<EtapaDoFunil, boolean>> {
+  return modo === "anuncios"
+    ? { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas, cruzando: opcoes.cruzarComGoogle ?? true, sintetizando: opcoes.sintese }
+    : { buscando: true, varrendo: true, lendo: opcoes.lerPaginas, anuncios: opcoes.anuncios, sintetizando: opcoes.sintese }
 }
 
 /** A comparação dos funis. Cada achado cita, em `paginas`, os NÚMEROS dos concorrentes (o `indice` de `concorrentes`) que o sustentam. */
 export interface SinteseDoFunil {
   modelo: string
   geradaEm: string
-  /** Quem é cada número citado (1, 2, 3...). Guardado aqui porque os concorrentes podem mudar depois. */
-  concorrentes: { indice: number; dominio: string }[]
+  /** Quem é cada número citado (1, 2, 3...). Guardado aqui porque os concorrentes podem mudar depois. `nome` é o do anunciante, no modo `anuncios`. */
+  concorrentes: { indice: number; dominio: string; nome?: string }[]
   /** O que se repete entre os funis. */
   padroes: AchadoDaSintese[]
   /** O que quase ninguém faz: hipótese, nunca prova. */
@@ -45,8 +125,10 @@ export interface SinteseDoFunil {
 }
 
 /**
- * O mapa do funil dos concorrentes de uma palavra. O desenho está em docs/superpowers/specs/2026-10-05-funil-design.md.
+ * O mapa do funil dos concorrentes de uma palavra. O desenho está em docs/superpowers/specs/2026-10-05-funil-design.md (modo `google`)
+ * e em docs/superpowers/specs/2026-10-06-funil-pelos-anuncios-design.md (modo `anuncios`).
  * `busca_id` é da Pesquisa, sem chave estrangeira de propósito: o módulo pode ser instalado depois, e apagar a busca não apaga o funil.
+ * No modo `anuncios`, `busca_id` é a "busca de páginas" criada na confirmação (as páginas de entrada escolhidas).
  */
 export const funis = pgTable(
   "funis",
@@ -61,6 +143,10 @@ export const funis = pgTable(
     etapa: text("etapa").$type<EstadoDoFunil>(),
     erro: text("erro"),
     buscaId: uuid("busca_id"),
+    /** Modo `anuncios`: o pedido de anúncios da Meta pela palavra. É da Pesquisa, sem chave estrangeira (mesma razão da busca). */
+    pedidoId: uuid("pedido_id"),
+    /** Modo `anuncios`: a busca no Google da mesma palavra, feita só para cruzar. Também da Pesquisa, sem chave estrangeira. */
+    buscaCruzamentoId: uuid("busca_cruzamento_id"),
     estimativaUsd: numeric("estimativa_usd", { precision: 10, scale: 4 }),
     sintese: jsonb("sintese").$type<SinteseDoFunil>(),
     sinteseStatus: text("sintese_status").$type<StatusSinteseDoFunil>().notNull().default("nenhuma"),
@@ -74,12 +160,14 @@ export const funis = pgTable(
      */
     gastoForaUsd: numeric("gasto_fora_usd", { precision: 12, scale: 6 }).notNull().default("0"),
   },
-  (t) => [index("funis_espaco_criado_idx").on(t.espacoId, t.criadoEm), uniqueIndex("funis_um_em_andamento").on(t.espacoId).where(sql`${t.estado} in ('criado', 'buscando', 'varrendo', 'lendo', 'anuncios', 'sintetizando')`)],
+  (t) => [index("funis_espaco_criado_idx").on(t.espacoId, t.criadoEm), uniqueIndex("funis_um_em_andamento").on(t.espacoId).where(sql`${t.estado} in ('criado', 'colhendo', 'escolhendo', 'aguardando', 'buscando', 'varrendo', 'lendo', 'anuncios', 'cruzando', 'sintetizando')`)],
 )
 
 /**
  * Um concorrente do funil: um domínio, a página de venda escolhida entre as dele e o pedido de anúncios dele. `pagina_id` e `pedido_id`
  * são da Pesquisa, sem chave estrangeira (mesma razão da busca). O mapa de cada um é montado na leitura, sem copiar nada para cá.
+ * No modo `anuncios`, `dominio` é o domínio da entrada (ou, quando a entrada é WhatsApp ou checkout, o endereço sem protocolo e sem
+ * parâmetros, que é único por negócio), `posicao` é a do candidato no ranking, e `pedido_id` fica nulo: o pedido é um só, do funil.
  */
 export const funilConcorrentes = pgTable(
   "funil_concorrentes",
@@ -94,10 +182,38 @@ export const funilConcorrentes = pgTable(
     pedidoId: uuid("pedido_id"),
     /** O número do concorrente (começa em 0; a tela e a síntese mostram ordem + 1). */
     ordem: integer("ordem").notNull(),
+    /** Modo `anuncios`: de qual candidato do ranking este concorrente veio. Sem chave estrangeira: apagar o candidato não apaga o funil. */
+    candidatoId: uuid("candidato_id"),
+    /** Modo `anuncios`: o que o cruzamento com o Google achou. Nulo antes do cruzamento, ou quando ele está desligado. */
+    google: jsonb("google").$type<GoogleDoConcorrente>(),
   },
   (t) => [
     unique("funil_concorrentes_dominio_unico").on(t.funilId, t.dominio),
     unique("funil_concorrentes_ordem_unica").on(t.funilId, t.ordem),
     index("funil_concorrentes_funil_idx").on(t.funilId),
   ],
+)
+
+/**
+ * Modo `anuncios`: o ranking dos anunciantes que a palavra encontrou na Biblioteca de Anúncios, gravado quando o funil para em
+ * `aguardando`. A pessoa marca quem entra no funil (`escolhido`) e confirma; os marcados viram `funil_concorrentes`.
+ */
+export const funilCandidatos = pgTable(
+  "funil_candidatos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    funilId: uuid("funil_id").notNull().references(() => funis.id, { onDelete: "cascade" }),
+    /** 1 é o primeiro do ranking. */
+    posicao: integer("posicao").notNull(),
+    /** O `pageId` da página que anuncia. */
+    anuncianteId: text("anunciante_id").notNull(),
+    nome: text("nome").notNull(),
+    pageUrl: text("page_url"),
+    escolhido: boolean("escolhido").notNull().default(false),
+    metricas: jsonb("metricas").$type<MetricasDoAnunciante>().notNull(),
+    entrada: jsonb("entrada").$type<EntradaDoFunil>().notNull(),
+    /** Os `pageId` que foram juntados a este por levarem ao mesmo domínio. */
+    outrosAnunciantes: jsonb("outros_anunciantes").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  },
+  (t) => [unique("funil_candidatos_posicao_unica").on(t.funilId, t.posicao), index("funil_candidatos_funil_idx").on(t.funilId)],
 )

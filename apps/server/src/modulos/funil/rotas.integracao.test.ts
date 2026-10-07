@@ -299,9 +299,9 @@ describe.skipIf(!bancoLigado)("Funil: rotas", () => {
       await db.insert(schema.custos).values({ espacoId: ESPACO_PADRAO, provedor: "apify", operacao: "gasto_depois", usd: "0.123456" })
       const lista = await json<{ id: string; termo: string; pais: string; estado: string; etapa: string | null; concorrentes: number; estimativaUsd: number; gastoUsd: number; criadoEm: string; erro: string | null }[]>(await pedir("/funis"))
       expect(lista.map((f) => f.id)).toEqual([segundo, primeiro])
-      expect(lista[0]).toMatchObject({ termo: "segundo funil", pais: "br", estado: "criado", etapa: null, concorrentes: 0, erro: null })
+      expect(lista[0]).toMatchObject({ termo: "segundo funil", pais: "br", modo: "google", estado: "criado", etapa: null, concorrentes: 0, erro: null })
       expect(lista.map((f) => f.estado)).toEqual(["criado", "pronto"])
-      expect(Object.keys(lista[0]!).sort()).toEqual(["concorrentes", "criadoEm", "erro", "estado", "estimativaUsd", "etapa", "gastoUsd", "id", "pais", "termo"])
+      expect(Object.keys(lista[0]!).sort()).toEqual(["concorrentes", "criadoEm", "erro", "estado", "estimativaUsd", "etapa", "gastoUsd", "id", "modo", "pais", "termo"])
       expect(typeof lista[0]!.estimativaUsd).toBe("number")
       expect(lista[0]!.gastoUsd).toBeCloseTo(0.123456, 6)
       // o primeiro já tinha terminado quando o gasto entrou: não conta

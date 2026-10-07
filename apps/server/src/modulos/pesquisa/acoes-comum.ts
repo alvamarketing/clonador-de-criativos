@@ -27,6 +27,7 @@ export type CodigoDeErro =
   | "site_invalido"
   | "sem_palavra"
   | "pais_invalido"
+  | "sem_paginas"
   | "falta_apify"
   | "falta_openrouter"
   | "marca_precisa_criacao"

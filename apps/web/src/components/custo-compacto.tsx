@@ -14,9 +14,17 @@ import { cn } from "@/lib/utils"
 
 export interface LinhaDeCusto {
   rotulo: string
-  usd: number
+  /** Sem valor, a linha só diz o que a etapa cobre (o valor está no subtotal da fase). */
+  usd?: number
   /** O que a linha cobre, em uma frase curta, escrita abaixo do rótulo (por exemplo "8 páginas: texto, links e print"). */
   detalhe?: string
+}
+
+/** Etapas que formam uma fase do custo, com o subtotal dela. Serve ao pedido que se paga em mais de uma fase. */
+export interface GrupoDeCusto {
+  titulo: string
+  subtotalUsd: number
+  linhas: LinhaDeCusto[]
 }
 
 interface Props {
@@ -28,6 +36,33 @@ interface Props {
   orcamentoUsdDia: number
   /** O número ainda é o da conta anterior: aparece esmaecido até o novo chegar. */
   desatualizado?: boolean
+  /** Etapas separadas por fase, cada uma com o subtotal. Quando vêm, aparecem no lugar de `linhas`. */
+  grupos?: GrupoDeCusto[] | null
+  /** Valores só informados, abaixo do total e fora da soma (por exemplo, o que um pedido em andamento já gastou). */
+  extras?: LinhaDeCusto[]
+  /**
+   * O que ainda vai ser gasto e entra na conta do limite do dia. Sem ele vale o total, que é o caso de um pedido novo.
+   * Um pedido que já gastou (e já está no gasto de hoje) passa só o que falta, para o limite não contar o mesmo valor duas vezes.
+   */
+  novoUsd?: number
+  /** O número que aparece ao lado do rótulo, quando não é o total (por exemplo, o gasto até agora, com a estimativa dentro da janela). */
+  valorUsd?: number
+}
+
+function LinhaDoDetalhe({ linha }: { linha: LinhaDeCusto }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span className="min-w-0 text-muted-foreground">
+        {linha.rotulo}
+        {linha.detalhe && (
+          <span className="block text-xs leading-relaxed">{linha.detalhe}</span>
+        )}
+      </span>
+      {linha.usd !== undefined && (
+        <span className="shrink-0 tabular-nums">{fmtUsd(linha.usd)}</span>
+      )}
+    </div>
+  )
 }
 
 /** Botão de cifrão que abre o detalhe do custo: de onde vem o total e quanto do limite do dia ele usa. */
@@ -37,10 +72,14 @@ export function DetalheDoCusto({
   explicacao,
   hojeUsd,
   orcamentoUsdDia,
+  grupos,
+  extras,
+  novoUsd,
 }: Omit<Props, "desatualizado">) {
+  const novo = novoUsd ?? totalUsd
   const pctHoje = Math.min(100, (hojeUsd / orcamentoUsdDia) * 100)
-  const passaDoDia = hojeUsd + totalUsd > orcamentoUsdDia
-  const pctNovo = Math.min(100 - pctHoje, (totalUsd / orcamentoUsdDia) * 100)
+  const passaDoDia = hojeUsd + novo > orcamentoUsdDia
+  const pctNovo = Math.min(100 - pctHoje, (novo / orcamentoUsdDia) * 100)
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -61,23 +100,31 @@ export function DetalheDoCusto({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1.5 rounded-lg border bg-accent/40 p-3 text-sm">
-          {linhas.map((l) => (
-            <div key={l.rotulo} className="flex justify-between gap-3">
-              <span className="min-w-0 text-muted-foreground">
-                {l.rotulo}
-                {l.detalhe && (
-                  <span className="block text-xs leading-relaxed">
-                    {l.detalhe}
-                  </span>
-                )}
-              </span>
-              <span className="shrink-0 tabular-nums">{fmtUsd(l.usd)}</span>
-            </div>
-          ))}
+          {grupos
+            ? grupos.map((g, i) => (
+                <div
+                  key={g.titulo}
+                  className={cn("space-y-1.5", i > 0 && "border-t pt-2.5")}
+                >
+                  <div className="flex justify-between gap-3 font-medium">
+                    <span className="min-w-0">{g.titulo}</span>
+                    <span className="shrink-0 tabular-nums">
+                      {fmtUsd(g.subtotalUsd)}
+                    </span>
+                  </div>
+                  {g.linhas.map((l) => (
+                    <LinhaDoDetalhe key={l.rotulo} linha={l} />
+                  ))}
+                </div>
+              ))
+            : linhas.map((l) => <LinhaDoDetalhe key={l.rotulo} linha={l} />)}
           <div className="flex justify-between gap-3 border-t pt-1.5 font-medium">
             <span>{t("nucleo.custo.detalhe.estimativaTotal")}</span>
             <span className="tabular-nums">{fmtUsd(totalUsd)}</span>
           </div>
+          {extras?.map((l) => (
+            <LinhaDoDetalhe key={l.rotulo} linha={l} />
+          ))}
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {explicacao}
@@ -128,7 +175,15 @@ export function DetalheDoCusto({
  * O custo sem alarde: uma linha pequena com o total e o cifrão para ver o detalhe.
  * O valor continua à vista antes de qualquer gasto, só não ocupa a tela.
  */
-export function CustoCompacto({ desatualizado, ...detalhe }: Props) {
+export function CustoCompacto({
+  desatualizado,
+  rotulo,
+  valorUsd,
+  ...detalhe
+}: Props & {
+  /** O que o número é, quando não é "Custo estimado" (por exemplo, "Gasto até agora"). */
+  rotulo?: string
+}) {
   return (
     <div
       className={cn(
@@ -137,9 +192,9 @@ export function CustoCompacto({ desatualizado, ...detalhe }: Props) {
       )}
       aria-busy={desatualizado}
     >
-      <span>{t("nucleo.custo.detalhe.custoEstimado")}</span>
+      <span>{rotulo ?? t("nucleo.custo.detalhe.custoEstimado")}</span>
       <b className="font-semibold text-foreground tabular-nums">
-        {fmtUsd(detalhe.totalUsd)}
+        {fmtUsd(valorUsd ?? detalhe.totalUsd)}
       </b>
       <DetalheDoCusto {...detalhe} />
     </div>

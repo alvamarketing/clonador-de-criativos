@@ -5,8 +5,23 @@ import { doProjeto } from "../../projeto-atual"
 import { diasNoAr } from "../pesquisa/anuncios"
 import { agruparPorDestino, type AnuncioParaAnalise } from "../pesquisa/anuncios-analise"
 import type { LinksDaPagina, PrecoDaPagina, StatusLeituraPagina, TipoDePagina } from "../pesquisa/google-tipos"
-import { buscasGoogle, paginasGoogle, pedidoAnuncios, pedidos, publicacoes, type StatusPedido } from "../pesquisa/schema"
-import { ETAPAS_DO_FUNIL, funilConcorrentes, type EstadoDoFunil, type EtapaDoFunil, type OpcoesDoFunil, type StatusSinteseDoFunil } from "./schema"
+import { buscasGoogle, paginasGoogle, pedidoAnuncios, pedidos, publicacoes, type DadosAnuncio, type Formato, type StatusPedido } from "../pesquisa/schema"
+import {
+  ETAPAS_DO_MODO,
+  etapaDoEstado,
+  etapasLigadas,
+  funilCandidatos,
+  funilConcorrentes,
+  modoDoFunil,
+  type EntradaDoFunil,
+  type EstadoDoFunil,
+  type EtapaDoFunil,
+  type GoogleDoConcorrente,
+  type MetricasDoAnunciante,
+  type OpcoesDoFunil,
+  type StatusSinteseDoFunil,
+} from "./schema"
+import type { AnuncioParaRanking } from "./ranking"
 
 /**
  * Os degraus do caminho do cliente, na ordem em que o mapa os mostra. Um degrau só entra no caminho de um concorrente quando há
@@ -62,16 +77,41 @@ export interface AnunciosDoConcorrente {
   destinoMaisComum: string | null
 }
 
+/** Modo `anuncios`: o anunciante por trás do concorrente, como o ranking o viu. */
+export interface AnuncianteDoConcorrente {
+  nome: string
+  pageUrl: string | null
+  metricas: MetricasDoAnunciante
+  entrada: EntradaDoFunil
+}
+
+/** Um anunciante do ranking, como a pessoa o vê na pausa e depois nos concorrentes escolhidos. */
+export interface CandidatoDoFunil {
+  id: string
+  posicao: number
+  anuncianteId: string
+  nome: string
+  pageUrl: string | null
+  escolhido: boolean
+  metricas: MetricasDoAnunciante
+  entrada: EntradaDoFunil
+}
+
 export interface ConcorrenteDoMapa {
   id: string
   /** O número do concorrente (de 1 em diante): é o que a síntese cita. */
   indice: number
   dominio: string
+  /** No modo `google`, a posição da página no Google; no modo `anuncios`, a do anunciante no ranking. */
   posicao: number
   pagina: PaginaDoMapa | null
   destinos: DestinosDoConcorrente
   anuncios: AnunciosDoConcorrente | null
   caminho: Degrau[]
+  /** Só no modo `anuncios` (nulo no `google`). */
+  anunciante?: AnuncianteDoConcorrente | null
+  /** Só no modo `anuncios`, depois do cruzamento com o Google. */
+  google?: GoogleDoConcorrente | null
 }
 
 const SEM_DESTINOS: DestinosDoConcorrente = { checkout: [], whatsapp: [], redes: [] }
@@ -103,19 +143,24 @@ export function caminhoDoConcorrente(c: { pagina: Pick<PaginaDoMapa, "aberta" | 
 export type EstadoDaEtapa = "pendente" | "andando" | "pronta" | "pulada" | "falhou"
 
 /**
- * O andamento de cada etapa, pelo estado do funil. Etapa que a pessoa desligou é `pulada`. No funil que falhou, a etapa onde ele parou
- * é `falhou`; no cancelado, ela fica `pendente` (nada mais corre nela).
+ * O andamento de cada etapa do modo do funil, pelo estado dele. Etapa que a pessoa desligou é `pulada`. No funil que falhou, a etapa
+ * onde ele parou é `falhou`; no cancelado, ela fica `pendente` (nada mais corre nela).
  */
-export function estadoDasEtapas(funil: { estado: EstadoDoFunil; etapa: EstadoDoFunil | null; sinteseStatus: StatusSinteseDoFunil }, opcoes: OpcoesDoFunil): Record<EtapaDoFunil, EstadoDaEtapa> {
-  const ligada: Record<EtapaDoFunil, boolean> = { buscando: true, varrendo: true, lendo: opcoes.lerPaginas, anuncios: opcoes.anuncios, sintetizando: opcoes.sintese }
-  const posicao = (e: EstadoDoFunil | null) => ETAPAS_DO_FUNIL.indexOf(e as EtapaDoFunil)
-  const saida = {} as Record<EtapaDoFunil, EstadoDaEtapa>
-  for (const etapa of ETAPAS_DO_FUNIL) {
+export function estadoDasEtapas(funil: { estado: EstadoDoFunil; etapa: EstadoDoFunil | null; sinteseStatus: StatusSinteseDoFunil }, opcoes: OpcoesDoFunil): Partial<Record<EtapaDoFunil, EstadoDaEtapa>> {
+  const modo = modoDoFunil(opcoes)
+  const etapas = ETAPAS_DO_MODO[modo]
+  const ligada = etapasLigadas(modo, opcoes)
+  const posicao = (e: EstadoDoFunil | null) => {
+    const etapa = etapaDoEstado(modo, e)
+    return etapa === null ? -1 : etapas.indexOf(etapa)
+  }
+  const saida: Partial<Record<EtapaDoFunil, EstadoDaEtapa>> = {}
+  for (const etapa of etapas) {
     if (!ligada[etapa]) {
       saida[etapa] = "pulada"
       continue
     }
-    const i = posicao(etapa)
+    const i = etapas.indexOf(etapa)
     if (funil.estado === "pronto") saida[etapa] = etapa === "sintetizando" && funil.sinteseStatus === "pulada" ? "pulada" : "pronta"
     else if (funil.estado === "criado") saida[etapa] = "pendente"
     else if (funil.estado === "falhou" || funil.estado === "cancelado") {
@@ -140,6 +185,12 @@ export interface EtapaDoAndamento {
 export interface DadosDoFunil {
   busca: { status: string; erro: string | null; resultados: number } | null
   concorrentes: ConcorrenteDoMapa[]
+  /** Modo `anuncios`: o pedido de anúncios pela palavra. */
+  colheita?: { pedidoId: string; status: StatusPedido; erro: string | null; anuncios: number; anunciantes: number } | null
+  /** Modo `anuncios`: o ranking, gravado quando o funil para em `aguardando`. Vazio antes disso e no modo `google`. */
+  candidatos?: CandidatoDoFunil[]
+  /** Modo `anuncios`: a busca no Google do cruzamento. */
+  cruzamento?: { status: string; erro: string | null } | null
 }
 
 interface FunilParaMapa {
@@ -152,7 +203,7 @@ interface FunilParaMapa {
 }
 
 /** O que cada etapa já fez, em uma frase (vazia quando ainda não há o que dizer). */
-function detalheDasEtapas(dados: DadosDoFunil, funil: FunilParaMapa): Record<EtapaDoFunil, string> {
+function detalheDasEtapas(dados: DadosDoFunil, funil: FunilParaMapa): Partial<Record<EtapaDoFunil, string>> {
   const cs = dados.concorrentes
   const comPagina = cs.filter((c) => c.pagina)
   const abertas = comPagina.filter((c) => c.pagina!.aberta).length
@@ -161,6 +212,26 @@ function detalheDasEtapas(dados: DadosDoFunil, funil: FunilParaMapa): Record<Eta
   const lendo = comPagina.filter((c) => c.pagina!.statusLeitura === "na_fila" || c.pagina!.statusLeitura === "lendo").length
   const pedidosDe = cs.flatMap((c) => (c.anuncios ? [c.anuncios] : []))
   const comAnuncios = pedidosDe.filter((a) => a.status === "coletado" && a.total > 0).length
+  const sinteseSemConcorrentes = funil.sinteseStatus === "pulada" ? t("funil.detalhe.sinteseSemConcorrentes") : ""
+
+  if (modoDoFunil(funil.opcoes) === "anuncios") {
+    const candidatos = dados.candidatos ?? []
+    // Só os concorrentes com página entram na abertura e na leitura: quem entra por WhatsApp ou checkout não tem página.
+    const semPagina = cs.length - comPagina.length
+    let colhendo = ""
+    if (dados.colheita?.status === "falhou") colhendo = dados.colheita.erro ?? ""
+    else if (dados.colheita?.status === "coletado") colhendo = t("funil.detalhe.anunciantes", { anuncios: dados.colheita.anuncios, anunciantes: dados.colheita.anunciantes })
+    else if (dados.colheita) colhendo = t("funil.detalhe.colhendo")
+    const cruzados = cs.filter((c) => c.google && (c.google.anunciosPagos || c.google.posicao !== null)).length
+    return {
+      colhendo,
+      aguardando: funil.estado === "aguardando" ? t("funil.detalhe.aguardando") : cs.length > 0 ? t("funil.detalhe.escolhidos", { n: cs.length, total: candidatos.length }) : "",
+      varrendo: comPagina.length === 0 ? "" : t("funil.detalhe.abertas", { abertas, total: comPagina.length }) + (falhasDeAbertura > 0 ? ` ${t("funil.detalhe.falharam", { n: falhasDeAbertura })}` : "") + (semPagina > 0 ? ` ${t("funil.detalhe.semPagina", { n: semPagina })}` : ""),
+      lendo: comPagina.length === 0 ? "" : lendo > 0 || lidas > 0 ? t("funil.detalhe.lidas", { lidas, total: abertas }) : "",
+      cruzando: dados.cruzamento?.status === "falhou" ? t("funil.detalhe.cruzamentoPulado") : cs.some((c) => c.google) ? t("funil.detalhe.cruzando", { n: cruzados, total: cs.length }) : dados.cruzamento ? t("funil.detalhe.cruzandoBuscando") : "",
+      sintetizando: sinteseSemConcorrentes,
+    }
+  }
 
   let buscando = ""
   if (dados.busca?.status === "falhou") buscando = dados.busca.erro ?? ""
@@ -173,24 +244,87 @@ function detalheDasEtapas(dados: DadosDoFunil, funil: FunilParaMapa): Record<Eta
     varrendo: cs.length === 0 ? "" : t("funil.detalhe.abertas", { abertas, total: cs.length }) + (falhasDeAbertura > 0 ? ` ${t("funil.detalhe.falharam", { n: falhasDeAbertura })}` : ""),
     lendo: cs.length === 0 ? "" : lendo > 0 || lidas > 0 ? t("funil.detalhe.lidas", { lidas, total: abertas }) : "",
     anuncios: pedidosDe.length === 0 ? "" : t("funil.detalhe.comAnuncios", { n: comAnuncios, total: cs.length }),
-    sintetizando: funil.sinteseStatus === "pulada" ? t("funil.detalhe.sinteseSemConcorrentes") : "",
+    sintetizando: sinteseSemConcorrentes,
   }
 }
 
+/** As etapas do modo do funil, na ordem dele, cada uma com o rótulo e o detalhe já traduzidos. */
 export function montarEtapas(dados: DadosDoFunil, funil: FunilParaMapa): EtapaDoAndamento[] {
   const estados = estadoDasEtapas(funil, funil.opcoes)
   const detalhes = detalheDasEtapas(dados, funil)
-  return ETAPAS_DO_FUNIL.map((id) => ({ id, rotulo: t(`funil.etapa.${id}`), estado: estados[id], detalhe: detalhes[id] }))
+  return ETAPAS_DO_MODO[modoDoFunil(funil.opcoes)].map((id) => {
+    const estado = estados[id] ?? "pendente"
+    // O cruzamento que falhou não derruba o funil: ele segue, e a etapa conta como pulada.
+    return { id, rotulo: t(`funil.etapa.${id}`), estado: id === "cruzando" && dados.cruzamento?.status === "falhou" && estado === "pronta" ? "pulada" : estado, detalhe: detalhes[id] ?? "" }
+  })
+}
+
+type AnuncioDoPedido = { pedidoId: string; id: string; formato: Formato; anuncio: DadosAnuncio | null }
+
+/** O resumo dos anúncios de um concorrente, a partir dos anúncios dele no pedido. */
+function resumirAnunciosDoConcorrente(pedido: { id: string; status: StatusPedido; erro: string | null }, itens: AnuncioDoPedido[], agora: Date): AnunciosDoConcorrente {
+  const paraAnalise: AnuncioParaAnalise[] = itens.filter((a) => a.anuncio).map((a) => ({ id: a.id, formato: a.formato, dados: a.anuncio!, confiancas: [] }))
+  const dias = paraAnalise.map((a) => diasNoAr(a.dados, agora)).filter((d): d is number => d !== null)
+  return {
+    pedidoId: pedido.id,
+    status: pedido.status,
+    erro: pedido.status === "falhou" ? pedido.erro : null,
+    total: paraAnalise.length,
+    ativos: paraAnalise.filter((a) => a.dados.ativo).length,
+    diasDoMaisAntigo: dias.length > 0 ? Math.max(...dias) : null,
+    formatos: {
+      video: paraAnalise.filter((a) => a.formato === "video").length,
+      imagem: paraAnalise.filter((a) => a.formato === "imagem").length,
+      carrossel: paraAnalise.filter((a) => a.formato === "carrossel").length,
+    },
+    destinoMaisComum: agruparPorDestino(paraAnalise, agora)[0]?.chave ?? null,
+  }
+}
+
+/** Os destinos de um concorrente que entra por WhatsApp ou checkout: o que o anúncio mostra, só o endereço, nunca aberto. */
+function destinosDaEntrada(entrada: EntradaDoFunil): DestinosDoConcorrente {
+  if (entrada.tipo === "whatsapp") return { checkout: [], whatsapp: [entrada.url], redes: [] }
+  if (entrada.tipo === "checkout") return { checkout: [{ plataforma: entrada.plataforma ?? "", url: entrada.url }], whatsapp: [], redes: [] }
+  return SEM_DESTINOS
+}
+
+/** Os anúncios de um pedido, no formato que o ranking lê. Anúncio sem os dados do anúncio (publicação orgânica) não entra. */
+export async function carregarAnunciosDoPedido(pedidoId: string): Promise<AnuncioParaRanking[]> {
+  const linhas = await db
+    .select({ formato: publicacoes.formato, externoId: publicacoes.externoId, anuncio: publicacoes.anuncio })
+    .from(pedidoAnuncios)
+    .innerJoin(publicacoes, eq(publicacoes.id, pedidoAnuncios.publicacaoId))
+    .where(and(eq(pedidoAnuncios.pedidoId, pedidoId), doProjeto(publicacoes.espacoId)))
+  return linhas.flatMap((l) => (l.anuncio ? [{ formato: l.formato, externoId: l.externoId, dados: l.anuncio }] : []))
+}
+
+/** O ranking do funil, na ordem, com os `pageId` juntados a cada candidato (que a tela não precisa ver). */
+async function lerCandidatos(funilId: string): Promise<(CandidatoDoFunil & { outrosAnunciantes: string[] })[]> {
+  const linhas = await db.select().from(funilCandidatos).where(eq(funilCandidatos.funilId, funilId)).orderBy(asc(funilCandidatos.posicao))
+  return linhas.map((l) => ({ id: l.id, posicao: l.posicao, anuncianteId: l.anuncianteId, nome: l.nome, pageUrl: l.pageUrl, escolhido: l.escolhido, metricas: l.metricas, entrada: l.entrada, outrosAnunciantes: l.outrosAnunciantes }))
+}
+
+/** O ranking que a pessoa vê na pausa, na ordem. */
+export async function carregarCandidatos(funilId: string): Promise<CandidatoDoFunil[]> {
+  return (await lerCandidatos(funilId)).map(({ outrosAnunciantes: _, ...candidato }) => candidato)
 }
 
 /** O mapa de cada concorrente do funil, montado na leitura: nada é copiado para o funil, então a Pesquisa continua sendo a fonte. */
-export async function carregarDadosDoFunil(funil: { id: string; buscaId: string | null }): Promise<DadosDoFunil> {
+export async function carregarDadosDoFunil(funil: { id: string; buscaId: string | null; pedidoId?: string | null; buscaCruzamentoId?: string | null; opcoes?: OpcoesDoFunil }): Promise<DadosDoFunil> {
+  const porAnuncios = funil.opcoes !== undefined && modoDoFunil(funil.opcoes) === "anuncios"
   const [busca] = funil.buscaId
     ? await db.select({ status: buscasGoogle.status, erro: buscasGoogle.erro, resultados: buscasGoogle.resultados }).from(buscasGoogle).where(and(eq(buscasGoogle.id, funil.buscaId), doProjeto(buscasGoogle.espacoId)))
     : []
   const linhas = await db.select().from(funilConcorrentes).where(eq(funilConcorrentes.funilId, funil.id)).orderBy(asc(funilConcorrentes.ordem))
   const paginaIds = linhas.flatMap((l) => (l.paginaId ? [l.paginaId] : []))
-  const pedidoIds = linhas.flatMap((l) => (l.pedidoId ? [l.pedidoId] : []))
+  // No modo `anuncios` o pedido é um só, do funil; no `google` há um por concorrente.
+  const pedidoIds = porAnuncios ? (funil.pedidoId ? [funil.pedidoId] : []) : linhas.flatMap((l) => (l.pedidoId ? [l.pedidoId] : []))
+  const candidatosCompletos = porAnuncios ? await lerCandidatos(funil.id) : []
+  const candidatoPorId = new Map(candidatosCompletos.map((c) => [c.id, c]))
+  const [cruzamento] =
+    porAnuncios && funil.buscaCruzamentoId
+      ? await db.select({ status: buscasGoogle.status, erro: buscasGoogle.erro }).from(buscasGoogle).where(and(eq(buscasGoogle.id, funil.buscaCruzamentoId), doProjeto(buscasGoogle.espacoId)))
+      : []
 
   // O texto da página (até 60 KB) e o caminho do print nunca saem: só os indicadores.
   const paginas =
@@ -219,7 +353,7 @@ export async function carregarDadosDoFunil(funil: { id: string; buscaId: string 
   const pedidosLinhas =
     pedidoIds.length > 0 ? await db.select({ id: pedidos.id, status: pedidos.status, erro: pedidos.erro }).from(pedidos).where(and(inArray(pedidos.id, pedidoIds), doProjeto(pedidos.espacoId))) : []
   const pedidoPorId = new Map(pedidosLinhas.map((p) => [p.id, p]))
-  const anunciosLinhas =
+  const anunciosLinhas: AnuncioDoPedido[] =
     pedidoIds.length > 0
       ? await db
           .select({ pedidoId: pedidoAnuncios.pedidoId, id: publicacoes.id, formato: publicacoes.formato, anuncio: publicacoes.anuncio })
@@ -260,29 +394,19 @@ export async function carregarDadosDoFunil(funil: { id: string; buscaId: string 
         }
       : null
 
-    const pedido = l.pedidoId ? pedidoPorId.get(l.pedidoId) : undefined
+    const candidato = l.candidatoId ? candidatoPorId.get(l.candidatoId) : undefined
+    // No modo `anuncios` os anúncios do concorrente saem do pedido do funil, pelos anunciantes dele (o do ranking e os juntados a ele).
+    const pedido = porAnuncios ? (funil.pedidoId ? pedidoPorId.get(funil.pedidoId) : undefined) : l.pedidoId ? pedidoPorId.get(l.pedidoId) : undefined
     let anuncios: AnunciosDoConcorrente | null = null
     if (pedido) {
-      const itens = anunciosLinhas.filter((a) => a.pedidoId === pedido.id && a.anuncio)
-      const paraAnalise: AnuncioParaAnalise[] = itens.map((a) => ({ id: a.id, formato: a.formato, dados: a.anuncio!, confiancas: [] }))
-      const dias = paraAnalise.map((a) => diasNoAr(a.dados, agora)).filter((d): d is number => d !== null)
-      anuncios = {
-        pedidoId: pedido.id,
-        status: pedido.status,
-        erro: pedido.status === "falhou" ? pedido.erro : null,
-        total: itens.length,
-        ativos: paraAnalise.filter((a) => a.dados.ativo).length,
-        diasDoMaisAntigo: dias.length > 0 ? Math.max(...dias) : null,
-        formatos: {
-          video: paraAnalise.filter((a) => a.formato === "video").length,
-          imagem: paraAnalise.filter((a) => a.formato === "imagem").length,
-          carrossel: paraAnalise.filter((a) => a.formato === "carrossel").length,
-        },
-        destinoMaisComum: agruparPorDestino(paraAnalise, agora)[0]?.chave ?? null,
-      }
+      const doConcorrente = porAnuncios
+        ? new Set(candidato ? [candidato.anuncianteId, ...candidato.outrosAnunciantes] : [])
+        : null
+      const itens = anunciosLinhas.filter((a) => a.pedidoId === pedido.id && a.anuncio && (doConcorrente === null || doConcorrente.has(a.anuncio.pageId)))
+      anuncios = resumirAnunciosDoConcorrente(pedido, itens, agora)
     }
 
-    const destinos = p ? destinosDaPagina(p.links) : SEM_DESTINOS
+    const destinos = p ? destinosDaPagina(p.links) : candidato && candidato.entrada.tipo !== "pagina" ? destinosDaEntrada(candidato.entrada) : SEM_DESTINOS
     return {
       id: l.id,
       indice: l.ordem + 1,
@@ -292,8 +416,21 @@ export async function carregarDadosDoFunil(funil: { id: string; buscaId: string 
       destinos,
       anuncios,
       caminho: caminhoDoConcorrente({ pagina, destinos, anuncios }),
+      ...(porAnuncios ? { anunciante: candidato ? { nome: candidato.nome, pageUrl: candidato.pageUrl, metricas: candidato.metricas, entrada: candidato.entrada } : null, google: l.google ?? null } : {}),
     }
   })
 
-  return { busca: busca ?? null, concorrentes }
+  const colheitaPedido = porAnuncios && funil.pedidoId ? pedidoPorId.get(funil.pedidoId) : undefined
+  const colheitaAnuncios = anunciosLinhas.filter((a) => a.anuncio)
+  return {
+    busca: busca ?? null,
+    concorrentes,
+    ...(porAnuncios
+      ? {
+          colheita: colheitaPedido ? { pedidoId: colheitaPedido.id, status: colheitaPedido.status, erro: colheitaPedido.status === "falhou" ? colheitaPedido.erro : null, anuncios: colheitaAnuncios.length, anunciantes: new Set(colheitaAnuncios.map((a) => a.anuncio!.pageId)).size } : null,
+          candidatos: candidatosCompletos.map(({ outrosAnunciantes: _, ...candidato }) => candidato),
+          cruzamento: cruzamento ?? null,
+        }
+      : {}),
+  }
 }

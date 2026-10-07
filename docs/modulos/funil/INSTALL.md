@@ -1,17 +1,17 @@
-# Install the Funil module (version 1.0.0)
+# Install the Funil module (version 1.1.0)
 
 > This guide is also available in other languages: [Português](INSTALAR.md) and [Español](INSTALAR.es.md).
 
-Type a keyword and see, with the cost shown up front, the path each competitor makes the customer walk: from the ad to the page, from the page to the call to action (checkout, WhatsApp, form) and to the social networks, with the proof of each step and a comparison of the patterns across competitors.
+Type a keyword and see, with the cost shown up front, the path each competitor makes the customer walk: from the ad to the page, from the page to the call to action (checkout, WhatsApp, form) and to the social networks, with the proof of each step and a comparison of the patterns across competitors. The funnel starts from the Meta ads the keyword finds and maps who keeps the most creatives running the longest, or from the Google search.
 
 ## Before you start
 
 - The Clonador base package is already installed and opens in your browser at http://localhost:5310.
 - This module needs: **Pesquisa**. To see what is already installed, run `pnpm modulo listar`.
-- The **Pesquisa** module must be in version **1.10.0** or newer. If yours is older, install its new zip first.
+- The **Pesquisa** module must be in version **1.11.0** or newer. If yours is older, install its new zip first.
 - This module needs core **1.7.0** or newer (the version in `package.json`).
 - Keys it uses: Apify, OpenRouter, Jev (opcional). Paste each one in Settings, inside the app.
-- The file you received is called `clonador-modulo-funil-1.0.0.zip`. Keep it outside the project folder.
+- The file you received is called `clonador-modulo-funil-1.1.0.zip`. Keep it outside the project folder.
 - The `pnpm modulo` command uses your terminal's language (Portuguese, English or Spanish). To change it, use `--idioma pt`, `--idioma en` or `--idioma es` (for example, `pnpm modulo listar --idioma en`), or set the `CLONADOR_IDIOMA` variable.
 
 ## Install automatically (recommended)
@@ -20,7 +20,7 @@ Type a keyword and see, with the cost shown up front, the path each competitor m
 2. Run this (change the path to where you saved the zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.0.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.1.0.zip
 ```
 
 3. The command checks the zip, copies the files to the right places and ends with a checklist. Every line must start with ✓. When everything works, the last line is: "Next step: restart the server (Ctrl+C and pnpm dev:all). The new tables are created automatically."
@@ -33,13 +33,13 @@ The zip has the same folder structure as the project: every file is already in i
 1. Mac or Linux, in the project folder:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-funil-1.0.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-funil-1.1.0.zip -d .
 ```
 
    Windows (PowerShell), in the project folder:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.0.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.1.0.zip .
 ```
 
 2. Restart the server (`Ctrl+C` and `pnpm dev:all`).
@@ -59,7 +59,7 @@ No Clonador core file is edited. The module only adds new files and plugs itself
 
 ## What changes in the database
 
-The server applies these migrations automatically, in order (each one only once): `0001_funil.sql`. They only create new tables for the module. Your existing data is not erased.
+The server applies these migrations automatically, in order (each one only once): `0001_funil.sql`, `0002_funil_anuncios.sql`. They only create new tables for the module. Your existing data is not erased.
 
 ## Where each file goes
 
@@ -68,6 +68,8 @@ Each file is already at its destination path: the zip and the project folder sha
 **`apps/server/src/modulos/funil/`**: Server: the module's entry point and what it does behind the scenes.
 
 - `apps/server/src/modulos/funil/acoes.ts`
+- `apps/server/src/modulos/funil/destino.test.ts`
+- `apps/server/src/modulos/funil/destino.ts`
 - `apps/server/src/modulos/funil/escolha.test.ts`
 - `apps/server/src/modulos/funil/escolha.ts`
 - `apps/server/src/modulos/funil/estimativa.test.ts`
@@ -76,11 +78,16 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/server/src/modulos/funil/index.ts`
 - `apps/server/src/modulos/funil/mapa.test.ts`
 - `apps/server/src/modulos/funil/mapa.ts`
+- `apps/server/src/modulos/funil/maquina-anuncios.integracao.test.ts`
 - `apps/server/src/modulos/funil/maquina.integracao.test.ts`
 - `apps/server/src/modulos/funil/modelo-funil.test.ts`
 - `apps/server/src/modulos/funil/modelo-funil.ts`
+- `apps/server/src/modulos/funil/ranking.test.ts`
+- `apps/server/src/modulos/funil/ranking.ts`
 - `apps/server/src/modulos/funil/rotas.integracao.test.ts`
 - `apps/server/src/modulos/funil/schema.ts`
+- `apps/server/src/modulos/funil/sem-anuncios.ts`
+- `apps/server/src/modulos/funil/termo.ts`
 
 **`apps/server/src/modulos/funil/i18n/`**: Languages: the module's text in Portuguese, English and Spanish.
 
@@ -96,6 +103,7 @@ Each file is already at its destination path: the zip and the project folder sha
 **`apps/server/src/modulos/funil/migracoes/`**: Database: creates the module's tables. It runs automatically when the server starts.
 
 - `apps/server/src/modulos/funil/migracoes/0001_funil.sql`
+- `apps/server/src/modulos/funil/migracoes/0002_funil_anuncios.sql`
 
 **`apps/server/src/modulos/funil/routes/`**: Server: the API endpoints, that is, what the screens request from the server.
 
@@ -108,10 +116,13 @@ Each file is already at its destination path: the zip and the project folder sha
 **`apps/web/src/modulos/funil/components/`**: Screen: components used by the module's pages.
 
 - `apps/web/src/modulos/funil/components/funil-andamento.tsx`
+- `apps/web/src/modulos/funil/components/funil-anunciante.tsx`
 - `apps/web/src/modulos/funil/components/funil-card.tsx`
 - `apps/web/src/modulos/funil/components/funil-concorrente.tsx`
 - `apps/web/src/modulos/funil/components/funil-copiar.tsx`
 - `apps/web/src/modulos/funil/components/funil-degraus.tsx`
+- `apps/web/src/modulos/funil/components/funil-escolha.tsx`
+- `apps/web/src/modulos/funil/components/funil-gasto.tsx`
 - `apps/web/src/modulos/funil/components/funil-selo.tsx`
 - `apps/web/src/modulos/funil/components/funil-sintese.tsx`
 - `apps/web/src/modulos/funil/components/novo-funil-custo.tsx`
@@ -127,11 +138,16 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `apps/web/src/modulos/funil/lib/andamento.test.ts`
 - `apps/web/src/modulos/funil/lib/andamento.ts`
+- `apps/web/src/modulos/funil/lib/anunciante.test.ts`
+- `apps/web/src/modulos/funil/lib/anunciante.ts`
 - `apps/web/src/modulos/funil/lib/api.ts`
+- `apps/web/src/modulos/funil/lib/atraso.ts`
 - `apps/web/src/modulos/funil/lib/caminho.test.ts`
 - `apps/web/src/modulos/funil/lib/caminho.ts`
 - `apps/web/src/modulos/funil/lib/degraus.test.ts`
 - `apps/web/src/modulos/funil/lib/degraus.ts`
+- `apps/web/src/modulos/funil/lib/escolha.test.ts`
+- `apps/web/src/modulos/funil/lib/escolha.ts`
 - `apps/web/src/modulos/funil/lib/estimativa.test.ts`
 - `apps/web/src/modulos/funil/lib/estimativa.ts`
 - `apps/web/src/modulos/funil/lib/mapa-texto.test.ts`
@@ -141,6 +157,7 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/web/src/modulos/funil/lib/queries.ts`
 - `apps/web/src/modulos/funil/lib/sintese.test.ts`
 - `apps/web/src/modulos/funil/lib/sintese.ts`
+- `apps/web/src/modulos/funil/lib/textos-sem-valor.test.ts`
 - `apps/web/src/modulos/funil/lib/types.ts`
 
 **`apps/web/src/modulos/funil/pages/`**: Screen: the module's full pages.
@@ -164,7 +181,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `modulos/arquivos/funil.json`
 
-Total: 60 files.
+Total: 77 files.
 
 ## If something goes wrong
 

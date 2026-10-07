@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { carregarModulos } from "../../modulos"
 import { proximaEtapa } from "./jobs/avancar"
-import { caminhoDoConcorrente, destinosDaPagina, estadoDasEtapas, montarEtapas, type ConcorrenteDoMapa, type DadosDoFunil } from "./mapa"
+import { caminhoDoConcorrente, destinosDaPagina, estadoDasEtapas, montarEtapas, type CandidatoDoFunil, type ConcorrenteDoMapa, type DadosDoFunil } from "./mapa"
 import type { EstadoDoFunil, OpcoesDoFunil, StatusSinteseDoFunil } from "./schema"
 
 const TUDO: OpcoesDoFunil = { concorrentes: 5, anuncios: true, anunciosPorConcorrente: 15, lerPaginas: true, sintese: true }
@@ -119,5 +119,120 @@ describe("etapas do andamento, com o que cada uma já fez", () => {
     const dados: DadosDoFunil = { busca: { status: "falhou", erro: "Sem crédito no Apify.", resultados: 30 }, concorrentes: [] }
     const etapas = montarEtapas(dados, { id: "f", buscaId: "b", estado: "falhou", etapa: "buscando", sinteseStatus: "nenhuma", opcoes: TUDO })
     expect(etapas[0]).toMatchObject({ id: "buscando", estado: "falhou", detalhe: "Sem crédito no Apify." })
+  })
+})
+
+describe("andamento das etapas do modo anuncios", () => {
+  const ANUNCIOS: OpcoesDoFunil = { ...TUDO, modo: "anuncios", anunciosNaBusca: 100, cruzarComGoogle: true }
+  const estados = (estado: EstadoDoFunil, etapa: EstadoDoFunil | null = null, opcoes = ANUNCIOS, sinteseStatus: StatusSinteseDoFunil = "nenhuma") => estadoDasEtapas({ estado, etapa, sinteseStatus }, opcoes)
+
+  it("as etapas do modo são colhendo, aguardando, varrendo, lendo, cruzando e sintetizando, e `escolhendo` é parte de colhendo", () => {
+    expect(estados("colhendo")).toEqual({ colhendo: "andando", aguardando: "pendente", varrendo: "pendente", lendo: "pendente", cruzando: "pendente", sintetizando: "pendente" })
+    expect(estados("escolhendo").colhendo).toBe("andando")
+    expect(estados("criado")).toEqual({ colhendo: "pendente", aguardando: "pendente", varrendo: "pendente", lendo: "pendente", cruzando: "pendente", sintetizando: "pendente" })
+  })
+
+  it("na pausa, a busca de anúncios está pronta e a escolha anda", () => {
+    expect(estados("aguardando")).toEqual({ colhendo: "pronta", aguardando: "andando", varrendo: "pendente", lendo: "pendente", cruzando: "pendente", sintetizando: "pendente" })
+    expect(estados("cruzando")).toEqual({ colhendo: "pronta", aguardando: "pronta", varrendo: "pronta", lendo: "pronta", cruzando: "andando", sintetizando: "pendente" })
+  })
+
+  it("etapa desligada é pulada, e o funil pronto fecha tudo (a síntese pulada continua pulada)", () => {
+    const opcoes = { ...ANUNCIOS, lerPaginas: false, cruzarComGoogle: false }
+    expect(estados("varrendo", null, opcoes)).toEqual({ colhendo: "pronta", aguardando: "pronta", varrendo: "andando", lendo: "pulada", cruzando: "pulada", sintetizando: "pendente" })
+    expect(Object.values(estados("pronto"))).toEqual(["pronta", "pronta", "pronta", "pronta", "pronta", "pronta"])
+    expect(estados("pronto", null, ANUNCIOS, "pulada").sintetizando).toBe("pulada")
+  })
+
+  it("funil que falhou ou foi cancelado: a etapa onde parou falha ou volta a pendente, e `escolhendo` conta como colhendo", () => {
+    expect(estados("falhou", "colhendo")).toMatchObject({ colhendo: "falhou", aguardando: "pendente" })
+    expect(estados("falhou", "escolhendo")).toMatchObject({ colhendo: "falhou" })
+    expect(estados("falhou", "cruzando")).toMatchObject({ lendo: "pronta", cruzando: "falhou", sintetizando: "pendente" })
+    expect(estados("cancelado", "aguardando")).toEqual({ colhendo: "pronta", aguardando: "pendente", varrendo: "pendente", lendo: "pendente", cruzando: "pendente", sintetizando: "pendente" })
+  })
+
+  it("o modo google continua com as cinco etapas dele, mesmo com `modo` escrito", () => {
+    expect(Object.keys(estados("varrendo", null, { ...TUDO, modo: "google" }))).toEqual(["buscando", "varrendo", "lendo", "anuncios", "sintetizando"])
+  })
+})
+
+describe("próxima etapa do modo anuncios", () => {
+  const ANUNCIOS: OpcoesDoFunil = { ...TUDO, modo: "anuncios", anunciosNaBusca: 100, cruzarComGoogle: true }
+
+  it("depois de varrer vêm a leitura, o cruzamento e a síntese, pulando o que a pessoa desligou", () => {
+    expect(proximaEtapa("varrendo", ANUNCIOS)).toBe("lendo")
+    expect(proximaEtapa("lendo", ANUNCIOS)).toBe("cruzando")
+    expect(proximaEtapa("cruzando", ANUNCIOS)).toBe("sintetizando")
+    expect(proximaEtapa("sintetizando", ANUNCIOS)).toBe("pronto")
+    expect(proximaEtapa("varrendo", { ...ANUNCIOS, lerPaginas: false })).toBe("cruzando")
+    expect(proximaEtapa("varrendo", { ...ANUNCIOS, lerPaginas: false, cruzarComGoogle: false })).toBe("sintetizando")
+    expect(proximaEtapa("lendo", { ...ANUNCIOS, cruzarComGoogle: false, sintese: false })).toBe("pronto")
+    // sem a opção, o cruzamento está ligado
+    const { cruzarComGoogle: _, ...semOpcao } = ANUNCIOS
+    expect(proximaEtapa("lendo", semOpcao)).toBe("cruzando")
+  })
+})
+
+describe("etapas do andamento do modo anuncios, com o que cada uma já fez", () => {
+  beforeAll(async () => {
+    await carregarModulos(["pesquisa", "funil"])
+  })
+
+  const ANUNCIOS: OpcoesDoFunil = { ...TUDO, modo: "anuncios", anunciosNaBusca: 100, cruzarComGoogle: true }
+  const METRICAS = { criativosAtivos: 4, criativoDias: 400, sustentados90: 2, maisAntigoDias: 200, copias: 4, distribuicao: { ate30: 1, de31a90: 1, de91a180: 1, de181a365: 1, acima365: 0 }, formatos: { video: 1, imagem: 3, carrossel: 0 } }
+  const candidato = (posicao: number): CandidatoDoFunil => ({ id: `k${posicao}`, posicao, anuncianteId: `${posicao}`, nome: `Anunciante ${posicao}`, pageUrl: null, escolhido: true, metricas: METRICAS, entrada: { tipo: "pagina", url: `https://site${posicao}.com.br/`, dominio: `site${posicao}.com.br` } })
+  const concorrente = (indice: number, extra: Partial<ConcorrenteDoMapa> = {}): ConcorrenteDoMapa => ({ id: `c${indice}`, indice, dominio: `site${indice}.com.br`, posicao: indice, pagina: null, destinos: SEM_DESTINOS, anuncios: null, caminho: [], ...extra })
+  const funil = (estado: EstadoDoFunil, extra: Partial<Parameters<typeof montarEtapas>[1]> = {}) => ({ id: "f", buscaId: "b", estado, etapa: estado, sinteseStatus: "nenhuma" as const, opcoes: ANUNCIOS, ...extra })
+
+  it("diz quantos anúncios e anunciantes a Meta devolveu, e na pausa pede a escolha", () => {
+    const dados: DadosDoFunil = { busca: null, concorrentes: [], colheita: { pedidoId: "p", status: "coletado", erro: null, anuncios: 87, anunciantes: 23 }, candidatos: [candidato(1), candidato(2)] }
+    const etapas = montarEtapas(dados, funil("aguardando"))
+    expect(etapas.map((e) => [e.id, e.estado])).toEqual([["colhendo", "pronta"], ["aguardando", "andando"], ["varrendo", "pendente"], ["lendo", "pendente"], ["cruzando", "pendente"], ["sintetizando", "pendente"]])
+    expect(etapas[0]!.detalhe).toBe("87 anúncios no ar de 23 anunciantes.")
+    expect(etapas[1]!.detalhe).toBe("Escolha quem entra no funil e confirme.")
+    expect(etapas.every((e) => e.rotulo.length > 0 && !e.rotulo.startsWith("funil."))).toBe(true)
+  })
+
+  it("enquanto a Meta coleta e quando o pedido falha, a primeira etapa diz o que acontece", () => {
+    const coletando: DadosDoFunil = { busca: null, concorrentes: [], colheita: { pedidoId: "p", status: "coletando", erro: null, anuncios: 0, anunciantes: 0 } }
+    expect(montarEtapas(coletando, funil("colhendo"))[0]).toMatchObject({ id: "colhendo", estado: "andando", detalhe: "Buscando os anúncios na Meta." })
+    const falhou: DadosDoFunil = { busca: null, concorrentes: [], colheita: { pedidoId: "p", status: "falhou", erro: "Sem crédito no Apify.", anuncios: 0, anunciantes: 0 } }
+    expect(montarEtapas(falhou, funil("falhou", { etapa: "colhendo" }))[0]).toMatchObject({ estado: "falhou", detalhe: "Sem crédito no Apify." })
+  })
+
+  it("depois da confirmação, conta as páginas abertas só de quem tem página, e diz quantos entram sem página", () => {
+    const pagina = (statusLeitura: "varrida" | "lida" | "falhou", aberta = true) => ({ id: "p", url: "https://x.com", titulo: "", tipo: null, statusLeitura, erro: null, aberta, leitura: null, precos: [], sinalDeCompra: false, temCaptura: false, capturaUrl: null, chamadaPrincipal: null })
+    const dados: DadosDoFunil = {
+      busca: null,
+      candidatos: [candidato(1), candidato(2), candidato(3), candidato(4)],
+      concorrentes: [concorrente(1, { pagina: pagina("lida") }), concorrente(2, { pagina: pagina("varrida") }), concorrente(3), concorrente(4)],
+    }
+    const etapas = montarEtapas(dados, funil("lendo"))
+    expect(etapas[1]!.detalhe).toBe("4 concorrentes escolhidos de 4 anunciantes.")
+    expect(etapas[2]!.detalhe).toBe("2 de 2 páginas abertas. (2 sem página: WhatsApp ou checkout.)")
+    expect(etapas[3]!.detalhe).toBe("1 de 2 páginas lidas.")
+  })
+
+  it("o cruzamento conta quem aparece no Google (anúncio pago ou posição) e mostra a busca em andamento", () => {
+    const buscando: DadosDoFunil = { busca: null, concorrentes: [concorrente(1), concorrente(2)], candidatos: [candidato(1), candidato(2)], cruzamento: { status: "buscando", erro: null } }
+    expect(montarEtapas(buscando, funil("cruzando"))[4]).toMatchObject({ id: "cruzando", estado: "andando", detalhe: "Buscando no Google." })
+    const pronto: DadosDoFunil = {
+      busca: null,
+      candidatos: [candidato(1), candidato(2), candidato(3)],
+      concorrentes: [concorrente(1, { google: { anunciosPagos: true, posicao: null } }), concorrente(2, { google: { anunciosPagos: false, posicao: 4 } }), concorrente(3, { google: { anunciosPagos: false, posicao: null } })],
+      cruzamento: { status: "buscado", erro: null },
+    }
+    expect(montarEtapas(pronto, funil("sintetizando"))[4]).toMatchObject({ estado: "pronta", detalhe: "2 de 3 concorrentes aparecem no Google." })
+    // o cruzamento que falhou não derruba o funil: ele segue, e a etapa conta como pulada, com o motivo
+    const falhou: DadosDoFunil = { busca: null, concorrentes: [concorrente(1), concorrente(2)], candidatos: [candidato(1), candidato(2)], cruzamento: { status: "falhou", erro: "Sem crédito no Apify." } }
+    expect(montarEtapas(falhou, funil("sintetizando"))[4]).toMatchObject({ id: "cruzando", estado: "pulada", detalhe: "O cruzamento com o Google falhou e foi pulado." })
+    expect(montarEtapas(falhou, funil("pronto"))[4]).toMatchObject({ estado: "pulada" })
+    expect(montarEtapas(falhou, funil("cruzando"))[4]).toMatchObject({ estado: "andando", detalhe: "O cruzamento com o Google falhou e foi pulado." })
+  })
+
+  it("com o cruzamento desligado a etapa é pulada, e o modo google segue com as cinco etapas de sempre", () => {
+    const etapas = montarEtapas({ busca: null, concorrentes: [] }, funil("varrendo", { opcoes: { ...ANUNCIOS, cruzarComGoogle: false } }))
+    expect(etapas.find((e) => e.id === "cruzando")).toMatchObject({ estado: "pulada", detalhe: "" })
+    expect(montarEtapas({ busca: null, concorrentes: [] }, { id: "f", buscaId: null, estado: "criado", etapa: null, sinteseStatus: "nenhuma", opcoes: TUDO }).map((e) => e.id)).toEqual(["buscando", "varrendo", "lendo", "anuncios", "sintetizando"])
   })
 })

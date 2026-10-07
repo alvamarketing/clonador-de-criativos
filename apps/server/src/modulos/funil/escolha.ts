@@ -1,6 +1,7 @@
 import { ehHostDeCheckout, ehRedeSocial } from "../pesquisa/google"
 import { TIPOS_QUE_VENDEM, type TipoDePagina } from "../pesquisa/google-tipos"
 import { marcaDoDominio } from "../pesquisa/etiquetas-chaves"
+import { dominioRegistravel, pareceCheckoutOuEncurtado } from "./destino"
 
 /** O que a escolha precisa saber de cada página que o Google listou. */
 export interface PaginaParaEscolha {
@@ -8,6 +9,8 @@ export interface PaginaParaEscolha {
   /** A posição no Google (1 é a primeira). */
   posicao: number
   dominio: string
+  /** O endereço da página, quando se sabe: com ele a escolha também recusa o que parece checkout ou link encurtado pelo caminho. Sem ele, só vale o domínio. */
+  url?: string
   /** Em branco quando o Jev não classificou (sem a chave, ou com confiança baixa). */
   tipo: TipoDePagina | null
 }
@@ -45,6 +48,8 @@ export function escolherConcorrentes(paginas: PaginaParaEscolha[], n: number): C
       // Página de checkout nunca é concorrente (e o funil nunca a abre): o host de qualquer plataforma de pagamento fica de fora, ainda que
       // o domínio dele tenha "marca" para as etiquetas.
       if (ehHostDeCheckout(dominio)) return []
+      // Um subdomínio `pay.`/`checkout.`, um caminho `/checkout` ou um link encurtado também não é a página de venda de ninguém.
+      if (pareceCheckoutOuEncurtado(p.url ?? dominio) !== null) return []
       const marca = marcaDoDominio(dominio)
       return marca ? [{ pagina: p, dominio, chave: marca.chave, faixa: faixaDoTipo(p.tipo) }] : []
     })
@@ -67,7 +72,5 @@ export function escolherConcorrentes(paginas: PaginaParaEscolha[], n: number): C
  * registrável (host de construtor de páginas, em que o negócio é o subdomínio: `joao.lowify.com.br`), vale o próprio host.
  */
 export function dominioDoPedidoDeAnuncios(host: string): string {
-  const limpo = host.toLowerCase().replace(/^www\./, "")
-  const marca = marcaDoDominio(limpo)
-  return marca && marca.nome.includes(".") ? marca.nome : limpo
+  return dominioRegistravel(host)
 }

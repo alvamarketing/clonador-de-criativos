@@ -10,14 +10,25 @@ import type { StatusPedido } from "@/modulos/pesquisa/lib/types"
 
 export type EstadoDoFunil =
   | "criado"
+  /** Modo Anúncios: coleta os anúncios da Meta por palavra (Fase 1, paga). */
+  | "colhendo"
+  /** Modo Anúncios: monta o ranking por código, sem custo. */
+  | "escolhendo"
+  /** Modo Anúncios: o funil parou e espera a pessoa escolher quem entra no mapa. Nada anda sozinho aqui. */
+  | "aguardando"
   | "buscando"
   | "varrendo"
   | "lendo"
   | "anuncios"
+  /** Modo Anúncios: marca quem também aparece no Google. */
+  | "cruzando"
   | "sintetizando"
   | "pronto"
   | "falhou"
   | "cancelado"
+
+/** Por onde o funil começa: pelos anúncios da Meta que a palavra encontra, ou pela busca no Google (o funil de antes). */
+export type ModoDoFunil = "anuncios" | "google"
 
 /** Como a comparação dos funis está. `pulada`: havia menos de dois concorrentes com dados, e ela nem começou. */
 export type StatusSinteseDoFunil = StatusSintese | "pulada"
@@ -29,20 +40,32 @@ export type EstadoDaEtapa =
 export type PassoDoCaminho =
   "anuncio" | "pagina" | "checkout" | "whatsapp" | "formulario" | "redes"
 
-/** O que a pessoa escolhe ao pedir um funil. */
+/**
+ * O que a pessoa escolhe ao pedir um funil. `modo`, `anunciosNaBusca` e `cruzarComGoogle` só existem a partir do modo Anúncios:
+ * funil mais antigo não os tem, e `modo` ausente vale `google`.
+ */
 export interface OpcoesDoFunil {
   concorrentes: number
   anuncios: boolean
   anunciosPorConcorrente: number
   lerPaginas: boolean
   sintese: boolean
+  modo?: ModoDoFunil
+  /** Quantos anúncios da Meta a Fase 1 busca (50, 100 ou 200). Só no modo Anúncios. */
+  anunciosNaBusca?: number
+  /** Marca, ao final, quem também aparece no Google. Só no modo Anúncios. */
+  cruzarComGoogle?: boolean
 }
 
-/** O corpo do pedido de um funil novo. */
+/** O corpo do pedido de um funil novo. A tela sempre manda o `modo`. */
 export interface NovoFunil extends OpcoesDoFunil {
   termo: string
   pais: string
+  modo: ModoDoFunil
 }
+
+/** Em que fase paga a etapa cai: a 1 é a busca de anúncios, antes de a pessoa escolher; a 2 é tudo o que vem depois da escolha. */
+export type FaseDoFunil = 1 | 2
 
 /** Uma etapa na estimativa: o que será feito e quanto custa. */
 export interface EtapaDaEstimativa {
@@ -50,11 +73,16 @@ export interface EtapaDaEstimativa {
   rotulo: string
   usd: number
   detalhe: string
+  /** Só no modo Anúncios. No modo Google a etapa não tem fase. */
+  fase?: FaseDoFunil
 }
 
 export interface EstimativaDoFunil {
   etapas: EtapaDaEstimativa[]
   totalUsd: number
+  /** O custo da Fase 1 e o da Fase 2. Nulos (ou ausentes) no modo Google. */
+  fase1Usd?: number | null
+  fase2Usd?: number | null
   hojeUsd: number
   orcamentoUsdDia: number
   chaves: { apify: boolean; openrouter: boolean; jev: boolean }
@@ -65,6 +93,7 @@ export interface FunilResumo {
   id: string
   termo: string
   pais: string
+  modo: ModoDoFunil
   estado: EstadoDoFunil
   etapa: string | null
   /** Quantos concorrentes o funil escolheu até agora. */
@@ -101,6 +130,10 @@ export interface PaginaDoConcorrente {
   titulo: string
   tipo: string | null
   statusLeitura: StatusLeituraPagina
+  /** Por que a varredura ou a leitura da página falhou. Nulo quando não falhou. */
+  erro: string | null
+  /** O que a página diz ser a chamada principal (`formulario` é um degrau do caminho), quando o Jev a classificou. */
+  chamadaPrincipal: string | null
   /** O texto da página foi aberto (pela varredura ou pela leitura). Sem este campo, a tela deduz pelo estado da leitura. */
   aberta?: boolean
   leitura: LeituraDaPaginaDoFunil | null
@@ -120,6 +153,8 @@ export interface DestinosDoConcorrente {
 export interface AnunciosDoConcorrente {
   pedidoId: string
   status: StatusPedido
+  /** Por que o pedido de anúncios falhou. Nulo quando não falhou. */
+  erro: string | null
   total: number
   ativos: number
   diasDoMaisAntigo: number | null
@@ -127,17 +162,96 @@ export interface AnunciosDoConcorrente {
   destinoMaisComum: string | null
 }
 
+/** Os anúncios de um anunciante, vistos pelos criativos distintos que ele sustenta. */
+export interface MetricasDoAnunciante {
+  /** Criativos distintos ativos. */
+  criativosAtivos: number
+  /** Soma dos dias no ar, com teto de 365 por criativo. */
+  criativoDias: number
+  /** Criativos ativos com 90 dias ou mais. */
+  sustentados90: number
+  maisAntigoDias: number | null
+  /** Cópias do mesmo criativo para públicos diferentes. */
+  copias: number
+  distribuicao: DistribuicaoDeIdade
+  formatos: { video: number; imagem: number; carrossel: number }
+}
+
+/** Quantos criativos ativos caem em cada faixa de idade. */
+export interface DistribuicaoDeIdade {
+  ate30: number
+  de31a90: number
+  de91a180: number
+  de181a365: number
+  acima365: number
+}
+
+/** Por onde o anunciante leva quem clica. Checkout só é registrado: o app nunca o abre. */
+export type EntradaDoFunil =
+  | { tipo: "pagina"; url: string; dominio: string }
+  | { tipo: "whatsapp"; url: string }
+  | { tipo: "checkout"; url: string; plataforma: string | null }
+
+/**
+ * O custo da Fase 2 para os candidatos marcados, calculado pelo servidor com a mesma conta do Confirmar (só candidato com página custa
+ * varredura e leitura) e a mesma regra do limite do dia. É o que a pessoa vê antes de autorizar o segundo gasto.
+ */
+export interface Fase2DoFunil {
+  fase2Usd: number
+  /** O que o app já gastou hoje e o limite do dia, os mesmos que o servidor usou na conta. */
+  hojeUsd: number
+  orcamentoUsdDia: number
+  /** A Fase 2 destes marcados não cabe no limite do dia. */
+  passaLimite: boolean
+}
+
+/** Um anunciante do ranking, antes de a pessoa escolher quem entra no mapa. */
+export interface CandidatoDoFunil {
+  id: string
+  /** 1 é o primeiro do ranking. */
+  posicao: number
+  anuncianteId: string
+  nome: string
+  pageUrl: string | null
+  /** Já vem marcado: os primeiros do ranking, até o número de concorrentes pedido. */
+  escolhido: boolean
+  metricas: MetricasDoAnunciante
+  entrada: EntradaDoFunil
+}
+
+/** O que o Google mostrou do concorrente, só marcado por código: não escolhe nem remove ninguém. */
+export interface GoogleDoConcorrente {
+  /** O domínio da entrada aparece nos anúncios pagos da busca. */
+  anunciosPagos: boolean
+  /** A melhor posição orgânica desse domínio, ou nulo. */
+  posicao: number | null
+}
+
+export interface AnuncianteDoConcorrente {
+  nome: string
+  pageUrl: string | null
+  metricas: MetricasDoAnunciante
+  entrada: EntradaDoFunil
+}
+
 export interface ConcorrenteDoFunil {
   id: string
   /** O número do concorrente (1 em diante): o que a comparação cita e a coluna mostra. */
   indice: number
   dominio: string
-  /** A posição que a página tinha no Google. */
+  /**
+   * No modo Google, a posição que a página tinha no Google. No modo Anúncios, a posição do anunciante no ranking.
+   * Quem distingue os dois é `anunciante`.
+   */
   posicao: number
   pagina: PaginaDoConcorrente | null
   destinos: DestinosDoConcorrente
   anuncios: AnunciosDoConcorrente | null
   caminho: PassoDoCaminho[]
+  /** Só no modo Anúncios: quem anuncia, com as métricas e a entrada. Nulo no modo Google. */
+  anunciante: AnuncianteDoConcorrente | null
+  /** Só no modo Anúncios, com o cruzamento ligado e feito. */
+  google: GoogleDoConcorrente | null
 }
 
 export interface SinteseDoFunil {
@@ -146,7 +260,8 @@ export interface SinteseDoFunil {
   /** Os achados citam os concorrentes pelo número (1 em diante). */
   padroes: AchadoDaSintese[]
   diferenciais: AchadoDaSintese[]
-  concorrentes: { indice: number; dominio: string }[]
+  /** `nome` é o do anunciante, no modo Anúncios. */
+  concorrentes: { indice: number; dominio: string; nome?: string }[]
   ressalvas: string[]
 }
 
@@ -155,6 +270,7 @@ export interface FunilDetalhe {
     id: string
     termo: string
     pais: string
+    modo: ModoDoFunil
     estado: EstadoDoFunil
     etapa: string | null
     erro: string | null
@@ -169,6 +285,10 @@ export interface FunilDetalhe {
     sinteseStatus: StatusSinteseDoFunil
   }
   etapas: EtapaDoFunil[]
+  /** Os anunciantes do ranking. Vazio antes do `aguardando` e no modo Google. */
+  candidatos: CandidatoDoFunil[]
+  /** Quantos anunciantes ficaram fora do ranking: sem página para ler (só rede social, loja de aplicativos ou sem destino). */
+  descartados: number
   concorrentes: ConcorrenteDoFunil[]
   sintese: SinteseDoFunil | null
 }

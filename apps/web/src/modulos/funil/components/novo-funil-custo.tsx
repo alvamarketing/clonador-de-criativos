@@ -8,13 +8,19 @@ import { Trans } from "@/components/trans"
 import { Skeleton } from "@/components/ui/skeleton"
 import { fmtUsd } from "@/lib/analise"
 import { t } from "@/lib/i18n"
-import { linhasDoCusto, situacaoDoFunil } from "../lib/estimativa"
+import {
+  gruposDoCusto,
+  linhasDoCusto,
+  situacaoDoFunil,
+} from "../lib/estimativa"
 import type { EstimativaDoFunil, OpcoesDoFunil } from "../lib/types"
 
 /**
  * O custo do funil, sempre à vista antes do clique, no jeito do app todo: o total pequeno e o cifrão, que abre a janela com uma linha por
- * etapa e o gasto de hoje. Aqui ficam também os avisos que travam o pedido (chave faltando, limite do dia) ou só informam (os que o
- * servidor manda, o Jev que não está configurado).
+ * etapa e o gasto de hoje. No modo Anúncios a janela separa a Fase 1 (anúncios, antes da escolha) da Fase 2 (depois dela), cada uma com o
+ * subtotal. Aqui ficam também os avisos que travam o pedido (chave faltando, limite do dia) ou só informam (os que o servidor manda no modo
+ * Google, como o do Jev que não está configurado: a tela não cria aviso próprio sobre isso). No modo Anúncios o clique autoriza só a Fase 1:
+ * é ela que trava o pedido pelo limite do dia, e a Fase 2 vira uma nota curta, sem valor solto (os valores estão no cifrão).
  */
 export function NovoFunilCusto({
   consulta,
@@ -22,7 +28,7 @@ export function NovoFunilCusto({
   avisoNoTopo = false,
 }: {
   consulta: UseQueryResult<EstimativaDoFunil>
-  opcoes: Pick<OpcoesDoFunil, "lerPaginas" | "sintese">
+  opcoes: Pick<OpcoesDoFunil, "lerPaginas" | "sintese" | "modo">
   /** A página já avisou, no topo, que há um funil andando: o aviso do servidor sobre isso não se repete aqui. */
   avisoNoTopo?: boolean
 }) {
@@ -36,20 +42,33 @@ export function NovoFunilCusto({
   const e = consulta.data
   if (!e) return <Skeleton className="h-28 w-full rounded-xl" />
 
-  const { faltam, semJev, excesso } = situacaoDoFunil(e, opcoes)
-  const temAvisoProprio =
-    faltam.length > 0 || excesso > 0 || semJev || avisoNoTopo
+  const { faltam, excesso, fase2PassaLimite } = situacaoDoFunil(e, opcoes)
+  const temAvisoProprio = faltam.length > 0 || excesso > 0 || avisoNoTopo
   // O número da escolha anterior fica esmaecido enquanto o novo chega, para a conta não piscar.
   const desatualizado = consulta.isPlaceholderData
+  const porAnuncios = opcoes.modo === "anuncios"
+  const grupos = gruposDoCusto(e)
+  // No modo Anúncios os avisos do servidor repetem os da tela (chave, outro funil, Fase 1 e Fase 2), alguns com valores soltos: não entram.
+  const mostraAvisosDoServidor = !porAnuncios && !temAvisoProprio
 
   return (
     <div className="space-y-3">
       <CustoCompacto
         totalUsd={e.totalUsd}
         linhas={linhasDoCusto(e)}
-        explicacao={t("funil.custo.explicacao")}
+        grupos={grupos?.map((g) => ({
+          titulo: t(`funil.custo.fase${g.fase}`),
+          subtotalUsd: g.subtotalUsd,
+          linhas: g.linhas,
+        }))}
+        explicacao={
+          porAnuncios
+            ? t("funil.custo.explicacaoAnuncios")
+            : t("funil.custo.explicacao")
+        }
         hojeUsd={e.hojeUsd}
         orcamentoUsdDia={e.orcamentoUsdDia}
+        novoUsd={porAnuncios ? (e.fase1Usd ?? undefined) : undefined}
         desatualizado={desatualizado}
       />
 
@@ -74,8 +93,12 @@ export function NovoFunilCusto({
       {excesso > 0 && (
         <Aviso tom="atencao" icone={<TriangleAlert className="size-4" />}>
           <Trans
-            chave="funil.custo.passaLimite"
-            params={{ valor: fmtUsd(excesso) }}
+            chave={
+              porAnuncios
+                ? "funil.custo.passaLimiteAnuncios"
+                : "funil.custo.passaLimite"
+            }
+            params={porAnuncios ? undefined : { valor: fmtUsd(excesso) }}
             componentes={{
               b: <b className="font-medium" />,
               link: (
@@ -85,13 +108,20 @@ export function NovoFunilCusto({
           />
         </Aviso>
       )}
-      {semJev && (
+      {fase2PassaLimite && (
         <Aviso icone={<Info className="size-4" />}>
-          {t("funil.custo.semJev")}
+          <Trans
+            chave="funil.custo.fase2PodePassar"
+            componentes={{
+              link: (
+                <Link to="/custos" className="underline underline-offset-4" />
+              ),
+            }}
+          />
         </Aviso>
       )}
-      {/* Os avisos do servidor repetem os de cima (chave, limite do dia, Jev), que aqui têm link: só aparecem quando a tela não tem texto próprio. */}
-      {!temAvisoProprio &&
+      {/* Os avisos do servidor repetem os de cima (chave, limite do dia), que aqui têm link: só aparecem quando a tela não tem texto próprio. */}
+      {mostraAvisosDoServidor &&
         e.avisos.map((aviso, i) => (
           <Aviso key={i} icone={<Info className="size-4" />}>
             {aviso}

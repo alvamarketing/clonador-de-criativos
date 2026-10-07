@@ -1,17 +1,33 @@
+import { randomUUID } from "node:crypto"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { orcamentoUsdDia } from "../../ajustes"
 import { gastoDoDia } from "../../custos"
 import { db } from "../../db"
 import { t } from "../../i18n"
 import { doProjeto, projetoAtual } from "../../projeto-atual"
-import { chavesConfiguradas, enfileirarEm, type Executor } from "../pesquisa/acoes-comum"
+import { chavesConfiguradas, conferirLimite, enfileirarEm, type Executor } from "../pesquisa/acoes-comum"
+import { criarBuscaDePaginas } from "../pesquisa/acoes-google"
+import { palavrasDoPedido } from "../pesquisa/anuncios"
 import { ehPaisBusca, limparTermo } from "../pesquisa/google"
 import type { StatusLeituraPagina } from "../pesquisa/google-tipos"
 import { buscasGoogle, paginasGoogle, pedidos } from "../pesquisa/schema"
-import { CONCORRENTES_COM_BUSCA_PADRAO, estimarFunil, gastoDesde, gastoDoFunil, tetoDoFunil } from "./estimativa"
+import {
+  ANUNCIOS_NA_BUSCA_OPCOES,
+  ANUNCIOS_NA_BUSCA_PADRAO,
+  CONCORRENTES_COM_BUSCA_PADRAO,
+  estimarFase2,
+  estimarFunil,
+  gastoDesde,
+  gastoDoFunil,
+  tetoDoFunil,
+} from "./estimativa"
 import { cancelarPendentes, reviver, tarefasDoTipo, tarefasParadas, temTarefaViva, ZUMBI_APOS_MIN } from "./fila"
-import { EM_ANDAMENTO, MAX_TENTATIVAS_DA_TAREFA } from "./jobs/avancar"
-import { funilConcorrentes, funis, type EstadoDoFunil, type OpcoesDoFunil } from "./schema"
+import { MAX_TENTATIVAS_DA_TAREFA } from "./jobs/avancar"
+import { carregarAnunciosDoPedido } from "./mapa"
+import { anunciosQueContam, dominiosDosConcorrentes, rankearAnunciantes } from "./ranking"
+import { EM_ANDAMENTO, funilCandidatos, funilConcorrentes, funis, modoDoFunil, type EstadoDoFunil, type OpcoesDoFunil } from "./schema"
+import { falhaDaExecucaoNoApify, falhaPorFaltaDeAnuncios } from "./sem-anuncios"
+import { termoSeguro } from "./termo"
 
 /** Uma recusa: o status HTTP e a mensagem que a rota devolve. */
 export interface Recusa {
@@ -38,9 +54,13 @@ function ehViolacaoDeUnico(e: unknown): boolean {
   return causa?.code === "23505"
 }
 
-/** Os avisos da estimativa: chave que falta, outro funil em andamento, limite do dia que não comporta e o que muda sem o Jev. Texto para a pessoa, já traduzido. */
+/**
+ * Os avisos da estimativa: chave que falta, outro funil em andamento, limite do dia que não comporta e o que muda sem o Jev. Texto para
+ * a pessoa, já traduzido. No modo `anuncios`, o que bloqueia a criação é só a Fase 1 (a busca de anúncios); a Fase 2 é conferida quando
+ * a pessoa confirma quem entra, e a estimativa avisa desde já se o limite do dia vai ser pouco para ela.
+ */
 export async function estimativaDoFunil(opcoes: OpcoesDoFunil) {
-  const { etapas, totalUsd } = estimarFunil(opcoes)
+  const { etapas, totalUsd, fase1Usd, fase2Usd } = estimarFunil(opcoes)
   const chaves = await chavesConfiguradas()
   const hojeUsd = await gastoDoDia()
   const limite = await orcamentoUsdDia()
@@ -48,12 +68,18 @@ export async function estimativaDoFunil(opcoes: OpcoesDoFunil) {
   if (!chaves.apify) avisos.push(t("pesquisa.chaves.faltaApify"))
   if ((opcoes.lerPaginas || opcoes.sintese) && !chaves.openrouter) avisos.push(t("funil.faltaOpenrouter"))
   if (await haFunilEmAndamento(db)) avisos.push(t("funil.jaHaFunilEmAndamento"))
-  if (opcoes.concorrentes > CONCORRENTES_COM_BUSCA_PADRAO) avisos.push(t("funil.avisoAteN", { n: opcoes.concorrentes }))
-  if (hojeUsd + totalUsd > limite) avisos.push(t("funil.limiteDoDia", { limite: limite.toFixed(2), hoje: hojeUsd.toFixed(2), custo: totalUsd.toFixed(2) }))
-  if (!chaves.jev) avisos.push(t("funil.semJev"))
+  if (opcoes.concorrentes > CONCORRENTES_COM_BUSCA_PADRAO && modoDoFunil(opcoes) === "google") avisos.push(t("funil.avisoAteN", { n: opcoes.concorrentes }))
+  if (fase1Usd !== null && fase2Usd !== null) {
+    if (hojeUsd + fase1Usd > limite) avisos.push(t("funil.limiteDoDiaColheita", { limite: limite.toFixed(2), hoje: hojeUsd.toFixed(2), custo: fase1Usd.toFixed(2) }))
+    else if (hojeUsd + totalUsd > limite) avisos.push(t("funil.avisoFase2", { limite: limite.toFixed(2), custo: fase2Usd.toFixed(2) }))
+  } else if (hojeUsd + totalUsd > limite) avisos.push(t("funil.limiteDoDia", { limite: limite.toFixed(2), hoje: hojeUsd.toFixed(2), custo: totalUsd.toFixed(2) }))
+  if (!chaves.jev && modoDoFunil(opcoes) === "google") avisos.push(t("funil.semJev"))
   return {
+    modo: modoDoFunil(opcoes),
     etapas,
     totalUsd,
+    fase1Usd,
+    fase2Usd,
     hojeUsd,
     orcamentoUsdDia: limite,
     chaves: { apify: Boolean(chaves.apify), openrouter: Boolean(chaves.openrouter), jev: Boolean(chaves.jev) },
@@ -65,10 +91,27 @@ export async function estimativaDoFunil(opcoes: OpcoesDoFunil) {
  * Cria o funil e enfileira o primeiro passo. É o clique da pessoa, com o custo à vista, que autoriza o gasto: aqui se confere o que a
  * estimativa mostrou (chaves e limite do dia) e que não há outro funil em andamento no projeto. O funil e a tarefa nascem na mesma
  * transação, e o índice único do banco segura a corrida de dois cliques ao mesmo tempo.
+ *
+ * No modo `anuncios`, `termo` leva de 1 a 3 palavras separadas por vírgula (como o pedido de anúncios da Pesquisa), e só o custo da
+ * Fase 1 (a busca de anúncios) é conferido contra o limite do dia: a Fase 2 é conferida quando a pessoa confirma quem entra.
  */
 export async function criarFunil(dados: { termo: string; pais: string } & OpcoesDoFunil): Promise<{ ok: true; id: string } | Recusa> {
-  const termo = limparTermo(dados.termo)
-  if (!termo) return recusa(400, t("pesquisa.google.termoInvalido"))
+  const modo = modoDoFunil(dados)
+  let termo: string
+  if (modo === "anuncios") {
+    const palavras = palavrasDoPedido(dados.termo)
+    if (palavras.length === 0) return recusa(400, t("pesquisa.pedidos.semPalavra"))
+    // O termo guardado é o das palavras unidas por ", ", e é com ele que o resto do caminho trabalha: confere a regra da Pesquisa (até 200
+    // caracteres e 32 palavras) ANTES de pagar a Fase 1, e não depois, quando só a confirmação a recusaria.
+    const unido = limparTermo(palavras.join(", "))
+    if (!unido) return recusa(400, t("pesquisa.google.termoInvalido"))
+    termo = unido
+    if (dados.anunciosNaBusca !== undefined && !(ANUNCIOS_NA_BUSCA_OPCOES as readonly number[]).includes(dados.anunciosNaBusca)) return recusa(400, t("funil.corpoInvalido"))
+  } else {
+    const limpo = limparTermo(dados.termo)
+    if (!limpo) return recusa(400, t("pesquisa.google.termoInvalido"))
+    termo = limpo
+  }
   const pais = dados.pais.trim().toLowerCase()
   if (!ehPaisBusca(pais)) return recusa(400, t("pesquisa.google.paisInvalido"))
 
@@ -78,16 +121,20 @@ export async function criarFunil(dados: { termo: string; pais: string } & Opcoes
   if (await haFunilEmAndamento(db)) return recusa(409, t("funil.jaHaFunilEmAndamento"))
 
   const opcoes: OpcoesDoFunil = {
+    modo,
     concorrentes: dados.concorrentes,
     anuncios: dados.anuncios,
     anunciosPorConcorrente: dados.anunciosPorConcorrente,
     lerPaginas: dados.lerPaginas,
     sintese: dados.sintese,
+    ...(modo === "anuncios" ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_BUSCA_PADRAO, cruzarComGoogle: dados.cruzarComGoogle ?? true } : {}),
   }
-  const { totalUsd } = estimarFunil(opcoes)
+  const { totalUsd, fase1Usd } = estimarFunil(opcoes)
   const hoje = await gastoDoDia()
   const limite = await orcamentoUsdDia()
-  if (hoje + totalUsd > limite) return recusa(409, t("funil.limiteDoDia", { limite: limite.toFixed(2), hoje: hoje.toFixed(2), custo: totalUsd.toFixed(2) }))
+  if (fase1Usd !== null) {
+    if (hoje + fase1Usd > limite) return recusa(409, t("funil.limiteDoDiaColheita", { limite: limite.toFixed(2), hoje: hoje.toFixed(2), custo: fase1Usd.toFixed(2) }))
+  } else if (hoje + totalUsd > limite) return recusa(409, t("funil.limiteDoDia", { limite: limite.toFixed(2), hoje: hoje.toFixed(2), custo: totalUsd.toFixed(2) }))
 
   try {
     const id = await db.transaction(async (tx) => {
@@ -131,15 +178,46 @@ async function reabrir(tx: Executor, funil: typeof funis.$inferSelect, etapa: Es
     if (linhas.length > 0) saida.mexeu = true
   }
 
-  if (etapa === "buscando" && funil.buscaId) {
-    const [busca] = await tx.select({ status: buscasGoogle.status }).from(buscasGoogle).where(and(eq(buscasGoogle.id, funil.buscaId), doProjeto(buscasGoogle.espacoId)))
-    let refazer = emFalha && (!busca || busca.status === "falhou")
-    if (busca?.status === "buscando") {
-      const [parada] = await tarefasParadas("buscar_google", "buscaId", [funil.buscaId], tx)
-      if (parada?.runId) await reviveTodas([parada])
-      else if (parada) refazer = true
+  // `buscando` (modo google) e `cruzando` (modo anuncios) são uma busca no Google: a diferença é em que coluna do funil ela mora.
+  if (etapa === "buscando" || etapa === "cruzando") {
+    const buscaDaEtapa = etapa === "buscando" ? funil.buscaId : funil.buscaCruzamentoId
+    if (buscaDaEtapa) {
+      const [busca] = await tx.select({ status: buscasGoogle.status }).from(buscasGoogle).where(and(eq(buscasGoogle.id, buscaDaEtapa), doProjeto(buscasGoogle.espacoId)))
+      let refazer = emFalha && (!busca || busca.status === "falhou")
+      if (busca?.status === "buscando") {
+        const [parada] = await tarefasParadas("buscar_google", "buscaId", [buscaDaEtapa], tx)
+        if (parada?.runId) await reviveTodas([parada])
+        else if (parada) refazer = true
+      }
+      if (refazer) mudou(await tx.update(funis).set(etapa === "buscando" ? { buscaId: null } : { buscaCruzamentoId: null }).where(funilDoProjeto(funil.id)).returning({ id: funis.id }))
     }
-    if (refazer) mudou(await tx.update(funis).set({ buscaId: null }).where(funilDoProjeto(funil.id)).returning({ id: funis.id }))
+  }
+
+  if (etapa === "colhendo" && funil.pedidoId) {
+    // O pedido de anúncios pela palavra. Coletado nunca se repete; o que falhou por não haver anúncios também não (a Meta já o mostrou vazio,
+    // e o "Continuar" desse caso nem chega aqui: responde 409). A tarefa de coleta parada que JÁ tem `runId` (o Apify foi iniciado e cobrou)
+    // é revivida, mesmo com o pedido `falhou` por um erro depois disso (ao baixar os anúncios, por exemplo): o pedido volta a `coletando` e
+    // a mesma execução é retomada, sem pagar outra. É refeito, uma vez por clique, o pedido cuja tarefa nunca chegou ao Apify (ou sumiu) e o
+    // que o Apify deu como falhado (retomar daria a mesma falha).
+    const [pedido] = await tx.select({ status: pedidos.status, erro: pedidos.erro }).from(pedidos).where(and(eq(pedidos.id, funil.pedidoId), doProjeto(pedidos.espacoId)))
+    const semAnuncios = pedido?.status === "falhou" && falhaPorFaltaDeAnuncios(pedido.erro)
+    let refazer = emFalha && (!pedido || (pedido.status === "falhou" && !semAnuncios))
+    if (pedido && !semAnuncios && pedido.status !== "coletado") {
+      const [parada] = await tarefasParadas("coletar_anuncios", "pedidoId", [funil.pedidoId], tx)
+      const viva = await temTarefaViva("coletar_anuncios", "pedidoId", [funil.pedidoId], tx, ZUMBI_APOS_MIN)
+      // A execução que o próprio Apify deu como falhada não adianta retomar (daria a mesma falha): ela segue o caminho do pedido refeito.
+      if (parada?.runId && !(pedido.status === "falhou" && falhaDaExecucaoNoApify(pedido.erro))) {
+        if (pedido.status === "falhou") mudou(await tx.update(pedidos).set({ status: "coletando", erro: null, atualizadoEm: new Date() }).where(and(eq(pedidos.id, funil.pedidoId), doProjeto(pedidos.espacoId))).returning({ id: pedidos.id }))
+        await reviveTodas([parada])
+        refazer = false
+      } else if (pedido.status === "coletando") {
+        if (parada || !viva) refazer = true
+      } else if (viva) {
+        // Uma tentativa da coleta ainda anda: pedir outro pedido seria pagar duas vezes.
+        refazer = false
+      }
+    }
+    if (refazer) mudou(await tx.update(funis).set({ pedidoId: null }).where(funilDoProjeto(funil.id)).returning({ id: funis.id }))
   }
 
   if ((etapa === "varrendo" || etapa === "lendo") && funil.buscaId) {
@@ -222,6 +300,26 @@ async function reabrir(tx: Executor, funil: typeof funis.$inferSelect, etapa: Es
 }
 
 /**
+ * O funil do modo `anuncios` falhou por não haver o que mapear (e repetir não adianta)? Devolve o conselho que o "Continuar" dá no lugar
+ * de pagar de novo, ou nulo quando vale tentar:
+ * - em `colhendo`, o pedido falhou porque a Meta não devolveu anúncio algum (um erro do Apify, ao contrário, vale tentar de novo);
+ * - em `escolhendo`, o ranking dos anúncios que já estão guardados não tem nenhum candidato (gratuito de refazer, mas daria o mesmo).
+ */
+async function falhaSemAnuncios(ex: Executor, funil: typeof funis.$inferSelect, etapa: EstadoDoFunil): Promise<string | null> {
+  if (!funil.pedidoId) return null
+  if (etapa === "colhendo") {
+    const [pedido] = await ex.select({ status: pedidos.status, erro: pedidos.erro }).from(pedidos).where(and(eq(pedidos.id, funil.pedidoId), doProjeto(pedidos.espacoId)))
+    return pedido?.status === "falhou" && falhaPorFaltaDeAnuncios(pedido.erro) ? t("funil.semAnunciosAtivos") : null
+  }
+  if (etapa === "escolhendo") {
+    const anuncios = await carregarAnunciosDoPedido(funil.pedidoId)
+    if (rankearAnunciantes(anuncios).candidatos.length > 0) return null
+    return anunciosQueContam(anuncios) === 0 ? t("funil.semAnunciosAtivos") : t("funil.semCandidatos")
+  }
+  return null
+}
+
+/**
  * Volta o funil para a etapa em que ele parou e põe o passo na fila. Vale para o funil que falhou e para o que ficou parado em andamento
  * (a tarefa dele sumiu, ou a da Pesquisa que ele espera é um zumbi de uma queda). O que já foi pago e deu certo nunca se repete, e a
  * execução do Apify que já começou é retomada, não refeita (veja `reabrir`).
@@ -237,8 +335,16 @@ export async function continuarFunil(id: string): Promise<{ ok: true } | Recusa>
       if (!funil) return recusa(404, t("funil.naoEncontrado"))
       const falhou = funil.estado === "falhou"
       if (!falhou && !EM_ANDAMENTO.includes(funil.estado)) return recusa(409, t("funil.soContinuaFalhado"))
+      // A pausa do modo `anuncios`: o funil não parou, espera a pessoa. Quem destrava é o "Confirmar", não o "Continuar".
+      if (funil.estado === "aguardando") return recusa(409, t("funil.aguardandoEscolha"))
       const etapa = falhou ? funil.etapa : funil.estado
       if (!etapa) return recusa(409, t("funil.soContinuaFalhado"))
+
+      // Modo `anuncios`, funil que falhou por não haver o que mapear: repetir não muda o resultado, e o pedido de anúncios é pago.
+      if (falhou && modoDoFunil(funil.opcoes) === "anuncios") {
+        const semAnuncios = await falhaSemAnuncios(tx, funil, etapa)
+        if (semAnuncios) return recusa(409, semAnuncios)
+      }
 
       if (falhou && funil.estimativaUsd !== null && (await gastoDoFunil(funil, funil.concluidoEm)) > tetoDoFunil(Number(funil.estimativaUsd))) {
         return recusa(409, t("funil.tetoJaEstourado"))
@@ -279,17 +385,26 @@ export async function continuarFunil(id: string): Promise<{ ok: true } | Recusa>
  */
 export async function cancelarFunil(id: string): Promise<{ ok: true } | Recusa> {
   const funil = await db.transaction(async (tx) => {
+    // Cancelar na pausa: o que o projeto gastou com outras coisas enquanto a pessoa decidia (a mesma conta do "Confirmar") nunca é do funil.
+    const [antes] = await tx.select({ estado: funis.estado, atualizadoEm: funis.atualizadoEm }).from(funis).where(funilDoProjeto(id)).for("update")
+    const foraUsd = antes?.estado === "aguardando" ? await gastoDesde(antes.atualizadoEm) : 0
     const [cancelado] = await tx
       .update(funis)
-      .set({ estado: "cancelado", etapa: sql`${funis.estado}`, concluidoEm: new Date(), atualizadoEm: new Date() })
+      .set({ estado: "cancelado", etapa: sql`${funis.estado}`, concluidoEm: new Date(), atualizadoEm: new Date(), gastoForaUsd: sql`${funis.gastoForaUsd} + ${foraUsd.toFixed(6)}` })
       .where(and(funilDoProjeto(id), inArray(funis.estado, [...EM_ANDAMENTO])))
       .returning()
     if (!cancelado) return null
     const buscaId = cancelado.buscaId
     const concorrentes = await tx.select({ paginaId: funilConcorrentes.paginaId, pedidoId: funilConcorrentes.pedidoId }).from(funilConcorrentes).where(eq(funilConcorrentes.funilId, id))
     const paginaIds = concorrentes.flatMap((c) => (c.paginaId ? [c.paginaId] : []))
-    const pedidoIds = concorrentes.flatMap((c) => (c.pedidoId ? [c.pedidoId] : []))
+    // No modo `anuncios` o pedido é um só, do funil (a pausa `aguardando` não tem nada na fila, e o cancelamento só fecha o funil).
+    const pedidoIds = [...concorrentes.flatMap((c) => (c.pedidoId ? [c.pedidoId] : [])), ...(cancelado.pedidoId ? [cancelado.pedidoId] : [])]
 
+    // A busca do cruzamento, ainda na fila e sem execução do Apify, é tirada como qualquer outra busca.
+    if (cancelado.buscaCruzamentoId) {
+      const cruzamento = await cancelarPendentes(tx, "buscar_google", "buscaId", [cancelado.buscaCruzamentoId], MOTIVO_DO_CANCELAMENTO)
+      if (cruzamento.length > 0) await tx.update(buscasGoogle).set({ status: "falhou", erro: MOTIVO_DO_CANCELAMENTO, atualizadoEm: new Date() }).where(and(eq(buscasGoogle.id, cancelado.buscaCruzamentoId), eq(buscasGoogle.status, "buscando")))
+    }
     if (buscaId) {
       const busca = await cancelarPendentes(tx, "buscar_google", "buscaId", [buscaId], MOTIVO_DO_CANCELAMENTO)
       if (busca.length > 0) await tx.update(buscasGoogle).set({ status: "falhou", erro: MOTIVO_DO_CANCELAMENTO, atualizadoEm: new Date() }).where(and(eq(buscasGoogle.id, buscaId), eq(buscasGoogle.status, "buscando")))
@@ -314,4 +429,107 @@ export async function cancelarFunil(id: string): Promise<{ ok: true } | Recusa> 
   if (funil) return { ok: true }
   const [existe] = await db.select({ id: funis.id }).from(funis).where(funilDoProjeto(id))
   return existe ? recusa(409, t("funil.soCancelaEmAndamento")) : recusa(404, t("funil.naoEncontrado"))
+}
+
+/** Os candidatos que a pessoa marcou e o que a Fase 2 custa para eles. */
+interface Escolha {
+  escolhidos: (typeof funilCandidatos.$inferSelect)[]
+  /** Os que entram por uma página (os únicos que custam varredura e leitura), com o endereço dela. */
+  comPagina: { candidato: typeof funilCandidatos.$inferSelect; url: string }[]
+  /** O que a Fase 2 custa para estes escolhidos. */
+  custoFase2: number
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Confere a escolha da pessoa, igual para quem confirma e para quem só quer saber o custo: de 1 até `concorrentes` ids, todos candidatos
+ * DESTE funil (id repetido conta uma vez). Nada é escrito.
+ */
+async function conferirEscolha(ex: Executor, funil: typeof funis.$inferSelect, candidatoIds: string[]): Promise<Recusa | ({ ok: true } & Escolha)> {
+  const ids = [...new Set(candidatoIds)]
+  const max = funil.opcoes.concorrentes
+  const invalida = recusa(400, t("funil.escolhaInvalida", { max }))
+  if (ids.length < 1 || ids.length > max || ids.some((i) => !UUID.test(i))) return invalida
+  const escolhidos = (await ex.select().from(funilCandidatos).where(and(eq(funilCandidatos.funilId, funil.id), inArray(funilCandidatos.id, ids)))).sort((a, b) => a.posicao - b.posicao)
+  // Id que não é candidato deste funil (de outro funil, ou que não existe) recusa a escolha inteira.
+  if (escolhidos.length !== ids.length) return invalida
+  const comPagina = escolhidos.flatMap((c) => (c.entrada.tipo === "pagina" ? [{ candidato: c, url: c.entrada.url }] : []))
+  return { ok: true, escolhidos, comPagina, custoFase2: estimarFase2(funil.opcoes, escolhidos.length, comPagina.length) }
+}
+
+/**
+ * Modo `anuncios`: quanto a Fase 2 custa para os candidatos que a pessoa marcou, e se o limite do dia a comporta, ANTES de ela confirmar.
+ * É a mesma conta do `confirmarFunil` (só quem tem página custa varredura e leitura; `estimarFase2`) e a mesma regra do limite do dia:
+ * `passaLimite` é verdadeiro quando a Fase 2 PASSA do limite do dia (e o Confirmar recusaria com 409). Só vale na pausa.
+ */
+export async function fase2DoFunil(id: string, candidatoIds: string[]): Promise<({ ok: true; fase2Usd: number; hojeUsd: number; orcamentoUsdDia: number; passaLimite: boolean }) | Recusa> {
+  const [funil] = await db.select().from(funis).where(funilDoProjeto(id))
+  if (!funil) return recusa(404, t("funil.naoEncontrado"))
+  if (funil.estado !== "aguardando") return recusa(409, t("funil.soConfirmaAguardando"))
+  const escolha = await conferirEscolha(db, funil, candidatoIds)
+  if (!escolha.ok) return escolha
+  const hojeUsd = await gastoDoDia()
+  const limite = await orcamentoUsdDia()
+  return { ok: true, fase2Usd: escolha.custoFase2, hojeUsd, orcamentoUsdDia: limite, passaLimite: hojeUsd + escolha.custoFase2 > limite }
+}
+
+/**
+ * Modo `anuncios`: a pessoa escolheu quem entra no funil. Grava os escolhidos como concorrentes, cria a "busca de páginas" com as
+ * páginas de entrada deles (a Pesquisa varre e lê sobre ela, sem consultar o Google), confere o teto do funil e o limite do dia para a
+ * Fase 2 e põe o funil em `varrendo`, tudo numa transação com a tarefa que o enfileira. Se o teto já estourou ou a Fase 2 não cabe no
+ * limite, nada muda: o funil continua em `aguardando`. O funil fica travado até o fim da transação, então dois cliques ao mesmo tempo
+ * passam um de cada vez, e o segundo vê que o funil já saiu da pausa.
+ *
+ * Quem entra por WhatsApp ou checkout vira concorrente sem página: a varredura e a leitura o ignoram, e o checkout nunca é aberto.
+ */
+export async function confirmarFunil(id: string, candidatoIds: string[]): Promise<{ ok: true } | Recusa> {
+  return db.transaction(async (tx) => {
+    const [funil] = await tx.select().from(funis).where(funilDoProjeto(id)).for("update")
+    if (!funil) return recusa(404, t("funil.naoEncontrado"))
+    if (funil.estado !== "aguardando") return recusa(409, t("funil.soConfirmaAguardando"))
+
+    const escolha = await conferirEscolha(tx, funil, candidatoIds)
+    if (!escolha.ok) return escolha
+    const { escolhidos, comPagina, custoFase2 } = escolha
+
+    // O gasto da Fase 1 já passou do teto do funil (por exemplo, a coleta custou bem mais que o previsto): não se começa a Fase 2. O
+    // gasto conta até a hora em que o funil parou, e não o que o projeto gasta com outras coisas enquanto a pessoa decide.
+    if (funil.estimativaUsd !== null && (await gastoDoFunil(funil, funil.atualizadoEm)) > tetoDoFunil(Number(funil.estimativaUsd))) return recusa(409, t("funil.tetoJaEstourado"))
+    const passou = await conferirLimite(custoFase2)
+    if (passou) return recusa(409, t("funil.limiteDoDiaFase2", { limite: passou.limite.toFixed(2), hoje: passou.hoje.toFixed(2), custo: custoFase2.toFixed(2) }))
+
+    let buscaId: string | null = null
+    const paginaPorUrl = new Map<string, string>()
+    if (comPagina.length > 0) {
+      buscaId = randomUUID()
+      // A busca de páginas nunca recebe o termo do funil como está: a Pesquisa o recusaria se fosse longo, e a confirmação falharia sempre.
+      const r = await criarBuscaDePaginas({ id: buscaId, termo: termoSeguro(funil.termo), pais: funil.pais, paginas: comPagina.map((p) => ({ url: p.url, titulo: p.candidato.nome })) }, { tx })
+      if (!r.ok) return recusa(r.status, r.erro)
+      for (const p of await tx.select({ id: paginasGoogle.id, url: paginasGoogle.url }).from(paginasGoogle).where(eq(paginasGoogle.buscaId, buscaId))) paginaPorUrl.set(p.url, p.id)
+    }
+
+    const ids = escolhidos.map((c) => c.id)
+    await tx.update(funilCandidatos).set({ escolhido: false }).where(eq(funilCandidatos.funilId, id))
+    await tx.update(funilCandidatos).set({ escolhido: true }).where(and(eq(funilCandidatos.funilId, id), inArray(funilCandidatos.id, ids)))
+    const dominios = dominiosDosConcorrentes(escolhidos.map((c) => ({ anuncianteId: c.anuncianteId, entrada: c.entrada })))
+    await tx.insert(funilConcorrentes).values(
+      escolhidos.map((c, ordem) => ({
+        funilId: id,
+        dominio: dominios[ordem]!,
+        posicao: c.posicao,
+        paginaId: c.entrada.tipo === "pagina" ? (paginaPorUrl.get(c.entrada.url) ?? null) : null,
+        ordem,
+        candidatoId: c.id,
+      })),
+    )
+    // O que o projeto gastou enquanto a pessoa decidia (outra atividade, que não é do funil) não conta contra o teto dele.
+    const foraUsd = await gastoDesde(funil.atualizadoEm)
+    await tx
+      .update(funis)
+      .set({ estado: "varrendo", etapa: "varrendo", buscaId, gastoForaUsd: sql`${funis.gastoForaUsd} + ${foraUsd.toFixed(6)}`, atualizadoEm: new Date() })
+      .where(and(funilDoProjeto(id), eq(funis.estado, "aguardando")))
+    await enfileirarEm(tx, "funil_avancar", { funilId: id }, { maxTentativas: MAX_TENTATIVAS_DA_TAREFA })
+    return { ok: true } as const
+  })
 }

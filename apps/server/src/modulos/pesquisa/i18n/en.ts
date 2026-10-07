@@ -70,6 +70,7 @@ export default {
   "pesquisa.google.buscaFalhou": "The Google search failed.",
   "pesquisa.google.buscaFalhouNoApify": "The Google search failed on Apify.",
   "pesquisa.google.semResultados": "Google showed no pages for that search. Try other words.",
+  "pesquisa.google.semPaginas": "Give the address of at least one page (http or https).",
   "pesquisa.google.semBuscaId": "task without buscaId",
   "pesquisa.google.semPaginaId": "task without paginaId",
   "pesquisa.google.paginaSemTexto": "The page did not open or has no text to read (it may be blocked or just an image).",

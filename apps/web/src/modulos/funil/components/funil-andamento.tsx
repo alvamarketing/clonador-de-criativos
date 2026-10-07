@@ -3,32 +3,54 @@ import {
   CircleAlert,
   CircleDashed,
   CircleMinus,
+  Hand,
   LoaderCircle,
   type LucideIcon,
 } from "lucide-react"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { emAndamento, resumoDasEtapas } from "../lib/andamento"
+import {
+  aguardandoEscolha,
+  andaSozinho,
+  contadorDoAndamento,
+  estadoVisivelDaEtapa,
+  resumoDasEtapas,
+} from "../lib/andamento"
 import type { EstadoDaEtapa, EstadoDoFunil, EtapaDoFunil } from "../lib/types"
 
-const ICONE: Record<EstadoDaEtapa, { icone: LucideIcon; classe: string }> = {
+/** `espera`: o funil está parado de propósito, esperando a pessoa escolher. Mão levantada, nunca relógio girando. */
+const ICONE: Record<
+  EstadoDaEtapa | "espera",
+  { icone: LucideIcon; classe: string }
+> = {
   pendente: { icone: CircleDashed, classe: "text-muted-foreground" },
   andando: { icone: LoaderCircle, classe: "animate-spin text-brand-soft" },
   pronta: { icone: Check, classe: "text-ok" },
   pulada: { icone: CircleMinus, classe: "text-muted-foreground" },
   falhou: { icone: CircleAlert, classe: "text-destructive" },
+  espera: { icone: Hand, classe: "text-warn" },
 }
 
-function Etapa({ etapa }: { etapa: EtapaDoFunil }) {
-  const { icone: Icone, classe } = ICONE[etapa.estado]
-  const estado = t(`funil.etapa.${etapa.estado}`)
+function Etapa({
+  etapa,
+  estadoDoFunil,
+}: {
+  etapa: EtapaDoFunil
+  estadoDoFunil: EstadoDoFunil
+}) {
+  const visivel = estadoVisivelDaEtapa(etapa, estadoDoFunil)
+  const { icone: Icone, classe } = ICONE[visivel]
+  const estado = t(`funil.etapa.${visivel}`)
   return (
     <li
-      aria-current={etapa.estado === "andando" ? "step" : undefined}
+      aria-current={
+        visivel === "andando" || visivel === "espera" ? "step" : undefined
+      }
       className={cn(
         "flex items-start gap-2.5 rounded-lg border p-3",
-        etapa.estado === "andando" && "border-brand-soft/40 bg-brand/10",
-        etapa.estado === "falhou" && "border-destructive/40 bg-destructive/10"
+        visivel === "andando" && "border-brand-soft/40 bg-brand/10",
+        visivel === "espera" && "border-warn/40 bg-warn/10",
+        visivel === "falhou" && "border-destructive/40 bg-destructive/10"
       )}
     >
       <Icone
@@ -40,7 +62,7 @@ function Etapa({ etapa }: { etapa: EtapaDoFunil }) {
         <p
           className={cn(
             "text-sm font-medium",
-            (etapa.estado === "pendente" || etapa.estado === "pulada") &&
+            (visivel === "pendente" || visivel === "pulada") &&
               "text-muted-foreground"
           )}
         >
@@ -67,6 +89,7 @@ export function FunilAndamento({
 }) {
   if (etapas.length === 0) return null
   const resumo = resumoDasEtapas(etapas)
+  const contador = contadorDoAndamento(estado, resumo)
   return (
     <section
       aria-labelledby="funil-andamento"
@@ -76,21 +99,33 @@ export function FunilAndamento({
         <h2 id="funil-andamento" className="eyebrow">
           {t("funil.andamento.titulo")}
         </h2>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {t("funil.andamento.feitas", {
-            feitas: resumo.feitas,
-            total: resumo.total,
-          })}
-        </p>
+        {contador?.tipo === "escolher" && (
+          <p className="text-xs font-medium text-warn">
+            {t("funil.andamento.escolher")}
+          </p>
+        )}
+        {contador?.tipo === "feitas" && (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {t("funil.andamento.feitas", {
+              feitas: contador.feitas,
+              total: contador.total,
+            })}
+          </p>
+        )}
       </div>
       <ol className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {etapas.map((e) => (
-          <Etapa key={e.id} etapa={e} />
+          <Etapa key={e.id} etapa={e} estadoDoFunil={estado} />
         ))}
       </ol>
-      {emAndamento(estado) && (
+      {andaSozinho(estado) && (
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t("funil.andamento.nota")}
+        </p>
+      )}
+      {aguardandoEscolha(estado) && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t("funil.andamento.notaEspera")}
         </p>
       )}
     </section>

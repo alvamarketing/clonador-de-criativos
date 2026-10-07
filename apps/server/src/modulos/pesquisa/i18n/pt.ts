@@ -70,6 +70,7 @@ export default {
   "pesquisa.google.buscaFalhou": "A busca no Google falhou.",
   "pesquisa.google.buscaFalhouNoApify": "A busca no Google falhou no Apify.",
   "pesquisa.google.semResultados": "O Google não mostrou nenhuma página para essa busca. Tente outras palavras.",
+  "pesquisa.google.semPaginas": "Diga o endereço de ao menos uma página (http ou https).",
   "pesquisa.google.semBuscaId": "tarefa sem buscaId",
   "pesquisa.google.semPaginaId": "tarefa sem paginaId",
   "pesquisa.google.paginaSemTexto": "A página não abriu ou não tem texto para ler (pode estar bloqueada ou ser só imagem).",

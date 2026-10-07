@@ -1,4 +1,4 @@
-import { Link } from "react-router"
+import { Link, useSearchParams } from "react-router"
 import {
   ArrowLeft,
   Ban,
@@ -13,7 +13,8 @@ import { Aviso } from "@/components/aviso"
 import { PageHeader } from "@/components/page-header"
 import { t } from "@/lib/i18n"
 import { NovoFunilForm } from "../components/novo-funil-form"
-import { funilEmAndamento } from "../lib/andamento"
+import { aguardandoEscolha, funilEmAndamento } from "../lib/andamento"
+import { termoDaConsulta } from "../lib/novo"
 import { useFunis } from "../lib/queries"
 
 /** `titulo` e `texto` guardam a chave do dicionário: quem desenha traduz na hora. */
@@ -100,6 +101,11 @@ export function NovoFunilPage() {
   // O servidor só deixa começar um funil novo quando o do projeto terminou ou foi cancelado: a tela avisa antes, e o botão segue livre.
   const { data: funis } = useFunis()
   const andando = funilEmAndamento(funis)
+  // De um funil que falhou sem anúncios, o botão Novo funil traz a palavra já escrita.
+  const [consulta] = useSearchParams()
+  const termoInicial = termoDaConsulta(consulta.get("termo"))
+  // Funil parado na escolha também segura o novo: o aviso diz que falta a pessoa decidir, não que algo anda.
+  const esperaEscolha = andando !== null && aguardandoEscolha(andando.estado)
   return (
     <div className="space-y-8">
       <Link
@@ -117,8 +123,16 @@ export function NovoFunilPage() {
 
       {andando && (
         <Aviso tom="atencao" icone={<Hourglass className="size-4" />}>
-          <p className="font-medium">{t("funil.novo.andandoTitulo")}</p>
-          <p>{t("funil.novo.andandoTexto")}</p>
+          <p className="font-medium">
+            {esperaEscolha
+              ? t("funil.novo.aguardandoTitulo")
+              : t("funil.novo.andandoTitulo")}
+          </p>
+          <p>
+            {esperaEscolha
+              ? t("funil.novo.aguardandoTexto")
+              : t("funil.novo.andandoTexto")}
+          </p>
           <Link
             to={`/funil/${andando.id}`}
             className="mt-1 inline-block underline underline-offset-4"
@@ -130,7 +144,10 @@ export function NovoFunilPage() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="surface p-5 sm:p-6">
-          <NovoFunilForm funilAndando={andando !== null} />
+          <NovoFunilForm
+            funilAndando={andando !== null}
+            termoInicial={termoInicial}
+          />
         </div>
         <div className="lg:sticky lg:top-24">
           <ComoFunciona />

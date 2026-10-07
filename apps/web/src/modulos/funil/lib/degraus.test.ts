@@ -19,6 +19,7 @@ import {
   type ContextoDosDegraus,
 } from "./degraus"
 import type {
+  AnuncianteDoConcorrente,
   AnunciosDoConcorrente,
   ConcorrenteDoFunil,
   PaginaDoConcorrente,
@@ -46,6 +47,8 @@ function pagina(extra: Partial<PaginaDoConcorrente> = {}): PaginaDoConcorrente {
     titulo: "Curso de HOF online",
     tipo: "venda_direta",
     statusLeitura: "lida",
+    erro: null,
+    chamadaPrincipal: null,
     leitura: null,
     precos: [],
     sinalDeCompra: true,
@@ -61,6 +64,7 @@ function anuncios(
   return {
     pedidoId: "ped1",
     status: "coletado",
+    erro: null,
     total: 12,
     ativos: 8,
     diasDoMaisAntigo: 90,
@@ -82,6 +86,39 @@ function concorrente(
     destinos: { checkout: [], whatsapp: [], redes: [] },
     anuncios: anuncios(),
     caminho: ["anuncio", "pagina"],
+    anunciante: null,
+    google: null,
+    ...extra,
+  }
+}
+
+/** Um anunciante do modo Anúncios, com as métricas que o ranking calculou. */
+function anunciante(
+  extra: Partial<AnuncianteDoConcorrente> = {}
+): AnuncianteDoConcorrente {
+  return {
+    nome: "Loja de Cursos",
+    pageUrl: "https://www.facebook.com/lojadecursos",
+    metricas: {
+      criativosAtivos: 12,
+      criativoDias: 2160,
+      sustentados90: 8,
+      maisAntigoDias: 210,
+      copias: 14,
+      distribuicao: {
+        ate30: 2,
+        de31a90: 2,
+        de91a180: 4,
+        de181a365: 4,
+        acima365: 0,
+      },
+      formatos: { video: 8, imagem: 3, carrossel: 1 },
+    },
+    entrada: {
+      tipo: "pagina",
+      url: "https://loja.com.br/oferta",
+      dominio: "loja.com.br",
+    },
     ...extra,
   }
 }
@@ -120,6 +157,7 @@ describe("o funil completo de um concorrente", () => {
           texto: "loja.com.br/oferta",
           url: "https://loja.com.br/oferta?x=1",
         },
+        metricas: null,
       },
     })
   })
@@ -157,6 +195,7 @@ describe("o funil completo de um concorrente", () => {
           { texto: "wa.me/5511999990000", url: "https://wa.me/5511999990000" },
         ],
         formulario: true,
+        soRegistrado: false,
       },
     })
   })
@@ -278,12 +317,268 @@ describe("degrau sem dado nunca some: volta com o motivo", () => {
       "andando",
       "interrompido",
       "falhou",
+      "sem_pagina",
     ] as const
     for (const idioma of ["pt", "en", "es"] as const) {
       definirIdioma(idioma)
       for (const m of motivos)
         expect(textoDaFalta(m), `${idioma}:${m}`).not.toMatch(/^funil\./)
     }
+  })
+})
+
+describe("o modo Anúncios: o degrau dos anúncios vem das métricas do anunciante", () => {
+  const doAnunciante = concorrente({
+    anuncios: null,
+    anunciante: anunciante(),
+  })
+
+  it("sem pedido por concorrente, as métricas formam o degrau: criativos ativos, o mais antigo, os formatos e as métricas inteiras", () => {
+    const g = degrausDoConcorrente(doAnunciante, PRONTO)
+    expect(g.anuncios).toEqual({
+      achado: true,
+      dados: {
+        pedidoId: null,
+        total: 12,
+        ativos: 12,
+        diasDoMaisAntigo: 210,
+        formatos: { video: 8, imagem: 3, carrossel: 1 },
+        destino: null,
+        metricas: anunciante().metricas,
+      },
+    })
+  })
+
+  it("não há link para um pedido que não existe: o pedidoId vem nulo", () => {
+    const g = degrausDoConcorrente(doAnunciante, PRONTO)
+    expect(g.anuncios.achado && g.anuncios.dados.pedidoId).toBeNull()
+  })
+
+  it("anunciante sem criativo ativo é 'não encontrado'", () => {
+    const sem = concorrente({
+      anuncios: null,
+      anunciante: anunciante({
+        metricas: { ...anunciante().metricas, criativosAtivos: 0 },
+      }),
+    })
+    expect(degrausDoConcorrente(sem, PRONTO).anuncios).toEqual({
+      achado: false,
+      motivo: "nao_encontrado",
+    })
+  })
+
+  it("o 'anúncios' do funil Google não vira 'não pedido' no modo Anúncios, mesmo com a opção desligada", () => {
+    const g = degrausDoConcorrente(doAnunciante, {
+      opcoes: { anuncios: false, modo: "anuncios" },
+      estado: "pronto",
+    })
+    expect(g.anuncios.achado).toBe(true)
+  })
+
+  it("com o pedido por concorrente também presente (funil antigo), ele vale, e as métricas vão junto", () => {
+    const g = degrausDoConcorrente(
+      concorrente({ anunciante: anunciante() }),
+      PRONTO
+    )
+    expect(g.anuncios.achado && g.anuncios.dados.pedidoId).toBe("ped1")
+    expect(g.anuncios.achado && g.anuncios.dados.metricas).not.toBeNull()
+  })
+
+  it("entrada WhatsApp ou checkout: sem página para ler, e os degraus Página e Redes dizem isso, não 'não encontrado'", () => {
+    for (const entrada of [
+      { tipo: "whatsapp", url: "https://wa.me/5511999990000" },
+      {
+        tipo: "checkout",
+        url: "https://pay.hotmart.com/ABC",
+        plataforma: "Hotmart",
+      },
+    ] as const) {
+      const g = degrausDoConcorrente(
+        concorrente({
+          pagina: null,
+          anuncios: null,
+          caminho: [],
+          anunciante: anunciante({ entrada }),
+        }),
+        PRONTO
+      )
+      expect(g.pagina, entrada.tipo).toEqual({
+        achado: false,
+        motivo: "sem_pagina",
+      })
+      expect(g.redes, entrada.tipo).toEqual({
+        achado: false,
+        motivo: "sem_pagina",
+      })
+    }
+    expect(textoDaFalta("sem_pagina")).toBe(
+      "Sem página para ler: a entrada é direta"
+    )
+  })
+
+  it("entrada em página que o funil ainda não abriu continua sendo 'andando', e não 'sem página'", () => {
+    const g = degrausDoConcorrente(
+      concorrente({ pagina: null, anunciante: anunciante() }),
+      { opcoes: { modo: "anuncios" }, estado: "varrendo" }
+    )
+    expect(g.pagina).toEqual({ achado: false, motivo: "andando" })
+  })
+})
+
+describe("a chamada da entrada direta é só registro: nunca link", () => {
+  const semPagina = (
+    entrada: AnuncianteDoConcorrente["entrada"],
+    extra: Partial<ConcorrenteDoFunil> = {}
+  ) =>
+    concorrente({
+      pagina: null,
+      anuncios: null,
+      caminho: [],
+      anunciante: anunciante({ entrada }),
+      ...extra,
+    })
+
+  it("entrada em checkout: o endereço inteiro e a plataforma saem como texto, sem url clicável", () => {
+    const g = degrausDoConcorrente(
+      semPagina({
+        tipo: "checkout",
+        url: "https://pay.hotmart.com/ABC123?off=x",
+        plataforma: "Hotmart",
+      }),
+      PRONTO
+    )
+    expect(g.chamada).toEqual({
+      achado: true,
+      dados: {
+        checkout: [
+          {
+            plataforma: "Hotmart",
+            texto: "https://pay.hotmart.com/ABC123?off=x",
+            url: null,
+          },
+        ],
+        whatsapp: [],
+        formulario: false,
+        soRegistrado: true,
+      },
+    })
+  })
+
+  it("entrada em WhatsApp: o endereço sai como texto, sem url clicável", () => {
+    const g = degrausDoConcorrente(
+      semPagina({ tipo: "whatsapp", url: "https://wa.me/5511999990000" }),
+      PRONTO
+    )
+    expect(g.chamada).toEqual({
+      achado: true,
+      dados: {
+        checkout: [],
+        whatsapp: [{ texto: "https://wa.me/5511999990000", url: null }],
+        formulario: false,
+        soRegistrado: true,
+      },
+    })
+  })
+
+  it("entrada sem plataforma conhecida: a plataforma vem em branco, e o endereço continua só texto", () => {
+    const g = degrausDoConcorrente(
+      semPagina({
+        tipo: "checkout",
+        url: "https://pay.exemplo.com/x",
+        plataforma: null,
+      }),
+      PRONTO
+    )
+    expect(g.chamada.achado && g.chamada.dados.checkout).toEqual([
+      { plataforma: "", texto: "https://pay.exemplo.com/x", url: null },
+    ])
+  })
+
+  it("os destinos que o servidor mandou para a entrada direta também viram só texto, e o endereço da entrada não se repete", () => {
+    const g = degrausDoConcorrente(
+      semPagina(
+        { tipo: "whatsapp", url: "https://wa.me/5511999990000" },
+        {
+          destinos: {
+            checkout: [
+              { plataforma: "Kiwify", url: "https://pay.kiwify.com.br/Z" },
+            ],
+            whatsapp: ["https://wa.me/5511999990000"],
+            redes: [],
+          },
+        }
+      ),
+      PRONTO
+    )
+    expect(g.chamada.achado).toBe(true)
+    if (!g.chamada.achado) return
+    expect(g.chamada.dados.whatsapp).toEqual([
+      { texto: "https://wa.me/5511999990000", url: null },
+    ])
+    expect(g.chamada.dados.checkout).toEqual([
+      { plataforma: "Kiwify", texto: "https://pay.kiwify.com.br/Z", url: null },
+    ])
+    for (const e of [...g.chamada.dados.checkout, ...g.chamada.dados.whatsapp])
+      expect(e.url).toBeNull()
+  })
+
+  it("endereço perigoso da entrada também fica só como texto", () => {
+    const g = degrausDoConcorrente(
+      semPagina({ tipo: "whatsapp", url: "javascript:alert(1)" }),
+      PRONTO
+    )
+    expect(g.chamada.achado && g.chamada.dados.whatsapp).toEqual([
+      { texto: "javascript:alert(1)", url: null },
+    ])
+  })
+
+  it("concorrente sem página, mesmo com a entrada em página, não oferece link na chamada", () => {
+    const g = degrausDoConcorrente(
+      concorrente({
+        pagina: null,
+        caminho: [],
+        destinos: {
+          checkout: [],
+          whatsapp: ["https://wa.me/5511999990000"],
+          redes: [],
+        },
+        anunciante: anunciante(),
+      }),
+      PRONTO
+    )
+    expect(g.chamada.achado && g.chamada.dados.soRegistrado).toBe(true)
+    expect(g.chamada.achado && g.chamada.dados.whatsapp[0]?.url).toBeNull()
+  })
+
+  it("os links lidos de uma PÁGINA continuam clicáveis, no modo Anúncios também", () => {
+    const g = degrausDoConcorrente(
+      concorrente({
+        anunciante: anunciante(),
+        destinos: {
+          checkout: [
+            { plataforma: "Hotmart", url: "https://pay.hotmart.com/ABC123" },
+          ],
+          whatsapp: ["https://wa.me/5511999990000"],
+          redes: [],
+        },
+      }),
+      PRONTO
+    )
+    expect(g.chamada.achado).toBe(true)
+    if (!g.chamada.achado) return
+    expect(g.chamada.dados.soRegistrado).toBe(false)
+    expect(g.chamada.dados.checkout[0]?.url).toBe(
+      "https://pay.hotmart.com/ABC123"
+    )
+    expect(g.chamada.dados.whatsapp[0]?.url).toBe("https://wa.me/5511999990000")
+  })
+
+  it("entrada direta sem nada além dela: a chamada existe só com o endereço dela (não é 'sem página')", () => {
+    const g = degrausDoConcorrente(
+      semPagina({ tipo: "whatsapp", url: "https://wa.me/5511999990000" }),
+      PRONTO
+    )
+    expect(g.chamada.achado).toBe(true)
   })
 })
 
@@ -295,7 +590,12 @@ describe("o que cada degrau mostra com dado pela metade", () => {
     )
     expect(g.chamada).toEqual({
       achado: true,
-      dados: { checkout: [], whatsapp: [], formulario: true },
+      dados: {
+        checkout: [],
+        whatsapp: [],
+        formulario: true,
+        soRegistrado: false,
+      },
     })
   })
 

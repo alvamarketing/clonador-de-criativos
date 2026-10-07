@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import {
   ArrowDown,
+  Check,
+  Copy,
   ExternalLink,
   FileText,
   Link2,
@@ -22,6 +24,7 @@ import { textoMaisAntigo } from "@/modulos/pesquisa/components/anuncios-util"
 import { nomeDoFormato } from "@/modulos/pesquisa/lib/analise"
 import { destinoDeAnuncios } from "@/modulos/pesquisa/lib/novo-pedido"
 import { ehRede, redeDe } from "@/modulos/pesquisa/lib/redes"
+import { MetricasDoAnuncianteBloco } from "./funil-anunciante"
 import {
   formatosPresentes,
   nomeDaRede,
@@ -104,6 +107,22 @@ function CapturaDoConcorrente({
 function DeAnuncios({ d }: { d: DadosDeAnuncios }) {
   const formatos = formatosPresentes(d.formatos)
   const maisAntigo = textoMaisAntigo(d.diasDoMaisAntigo)
+  // Modo Anúncios: as métricas do anunciante (criativos, criativo-dias, barra de idade) no lugar da contagem do pedido.
+  if (d.metricas)
+    return (
+      <div className="space-y-2">
+        <MetricasDoAnuncianteBloco metricas={d.metricas} />
+        {d.pedidoId && (
+          <Link
+            to={destinoDeAnuncios("site", d.pedidoId)}
+            className="inline-block text-xs text-brand-soft underline underline-offset-4"
+          >
+            {/* No modo Anúncios o pedido é um só, o da palavra: a lista que abre é a de todos os anunciantes, não só deste. */}
+            {t("funil.anuncios.verTodos")}
+          </Link>
+        )}
+      </div>
+    )
   return (
     <div className="space-y-2">
       <p className="text-sm tabular-nums">
@@ -134,12 +153,14 @@ function DeAnuncios({ d }: { d: DadosDeAnuncios }) {
           <EnderecoDe endereco={d.destino} className="text-foreground" />
         </p>
       )}
-      <Link
-        to={destinoDeAnuncios("site", d.pedidoId)}
-        className="inline-block text-xs text-brand-soft underline underline-offset-4"
-      >
-        {t("funil.anuncios.ver")}
-      </Link>
+      {d.pedidoId && (
+        <Link
+          to={destinoDeAnuncios("site", d.pedidoId)}
+          className="inline-block text-xs text-brand-soft underline underline-offset-4"
+        >
+          {t("funil.anuncios.ver")}
+        </Link>
+      )}
     </div>
   )
 }
@@ -196,6 +217,67 @@ function DaPagina({ d }: { d: DadosDaPagina }) {
   )
 }
 
+/**
+ * O botão que copia um endereço só registrado (WhatsApp ou checkout de entrada). A cópia sai dentro do clique, que é quando o navegador
+ * a permite. Se ele recusar, o endereço continua selecionável com um clique, para copiar à mão.
+ */
+function BotaoCopiarEndereco({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false)
+  useEffect(() => {
+    if (!copiado) return
+    const espera = setTimeout(() => setCopiado(false), 3000)
+    return () => clearTimeout(espera)
+  }, [copiado])
+
+  async function copiar() {
+    try {
+      if (!navigator.clipboard) throw new Error("sem área de transferência")
+      await navigator.clipboard.writeText(texto)
+      setCopiado(true)
+    } catch {
+      setCopiado(false)
+    }
+  }
+
+  const rotulo = copiado
+    ? t("funil.chamada.copiado")
+    : t("funil.chamada.copiar")
+  return (
+    <button
+      type="button"
+      onClick={() => void copiar()}
+      title={rotulo}
+      aria-label={rotulo}
+      className="inline-grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {copiado ? (
+        <Check className="size-3.5 text-ok" aria-hidden />
+      ) : (
+        <Copy className="size-3.5" aria-hidden />
+      )}
+    </button>
+  )
+}
+
+/** Um endereço da chamada: link quando foi lido de uma página; só texto selecionável, com o botão de copiar, quando é só registro. */
+function EnderecoDaChamada({
+  endereco,
+  soRegistrado,
+}: {
+  endereco: Endereco
+  soRegistrado: boolean
+}) {
+  if (!soRegistrado) return <EnderecoDe endereco={endereco} />
+  return (
+    <span className="inline-flex max-w-full items-start gap-1">
+      <span className="min-w-0 [overflow-wrap:anywhere] select-all">
+        {endereco.texto}
+      </span>
+      <BotaoCopiarEndereco texto={endereco.texto} />
+    </span>
+  )
+}
+
 function DaChamada({ d }: { d: DadosDaChamada }) {
   return (
     <ul className="space-y-2">
@@ -212,7 +294,7 @@ function DaChamada({ d }: { d: DadosDaChamada }) {
                 : t("funil.chamada.checkout")}
             </p>
             <p className="text-xs text-muted-foreground">
-              <EnderecoDe endereco={c} />
+              <EnderecoDaChamada endereco={c} soRegistrado={d.soRegistrado} />
             </p>
           </div>
         </li>
@@ -226,7 +308,7 @@ function DaChamada({ d }: { d: DadosDaChamada }) {
           <div className="min-w-0">
             <p className="font-medium">{t("funil.chamada.whatsapp")}</p>
             <p className="text-xs text-muted-foreground">
-              <EnderecoDe endereco={w} />
+              <EnderecoDaChamada endereco={w} soRegistrado={d.soRegistrado} />
             </p>
           </div>
         </li>
@@ -238,6 +320,11 @@ function DaChamada({ d }: { d: DadosDaChamada }) {
             aria-hidden
           />
           <p className="font-medium">{t("funil.chamada.formulario")}</p>
+        </li>
+      )}
+      {d.soRegistrado && (
+        <li className="text-xs leading-snug text-muted-foreground">
+          {t("funil.chamada.soRegistrado")}
         </li>
       )}
     </ul>

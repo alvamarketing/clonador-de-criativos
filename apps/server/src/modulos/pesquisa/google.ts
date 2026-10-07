@@ -162,6 +162,22 @@ export function dominioDe(endereco: string): string | null {
 
 const PARAMETROS_DE_RASTREIO = /^(utm_|fbclid$|gclid$|gbraid$|wbraid$|msclkid$|ref$|ref_|_hs|mc_|igshid$)/i
 
+/**
+ * O endereço sem os parâmetros de rastreio (utm_*, fbclid, gclid...) e sem o #. Os outros parâmetros ficam, porque podem decidir qual
+ * página abre. Nulo se não for http ou https.
+ */
+export function urlSemRastreio(endereco: string): string | null {
+  try {
+    const u = new URL(endereco)
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null
+    for (const chave of [...u.searchParams.keys()]) if (PARAMETROS_DE_RASTREIO.test(chave)) u.searchParams.delete(chave)
+    u.hash = ""
+    return u.toString()
+  } catch {
+    return null
+  }
+}
+
 /** Chave para saber se dois endereços são a mesma página: sem rastreio, sem #, sem barra final e sem "www". */
 export function chaveDaUrl(endereco: string): string {
   try {
@@ -556,8 +572,13 @@ const CHECKOUTS: [RegExp, string][] = [
  * a quem decide se um link de uma página de venda é checkout (isso é `extrairLinks`, que também olha o caminho).
  */
 export function ehHostDeCheckout(host: string): boolean {
+  return plataformaDoHostDeCheckout(host) !== null
+}
+
+/** O nome da plataforma de pagamento do host (`pay.hotmart.com` dá "Hotmart"), pela mesma lista e pela mesma regra de `ehHostDeCheckout`. Nulo quando o host não é de uma. */
+export function plataformaDoHostDeCheckout(host: string): string | null {
   const limpo = host.toLowerCase().trim().replace(/^www\./, "")
-  return CHECKOUTS.some(([padrao]) => padrao.test(limpo))
+  return CHECKOUTS.find(([padrao]) => padrao.test(limpo))?.[1] ?? null
 }
 
 // Só conta como checkout quando o endereço é de pagamento, e não a página institucional da plataforma.

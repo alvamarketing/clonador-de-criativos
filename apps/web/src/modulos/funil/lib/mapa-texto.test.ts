@@ -7,7 +7,11 @@ import en from "../i18n/en"
 import es from "../i18n/es"
 import pt from "../i18n/pt"
 import { textoDoMapa } from "./mapa-texto"
-import type { ConcorrenteDoFunil, FunilDetalhe } from "./types"
+import type {
+  AnuncianteDoConcorrente,
+  ConcorrenteDoFunil,
+  FunilDetalhe,
+} from "./types"
 
 beforeEach(() => {
   registrarMensagens({
@@ -29,6 +33,8 @@ const completo: ConcorrenteDoFunil = {
     titulo: "Curso de HOF",
     tipo: "venda_direta",
     statusLeitura: "lida",
+    erro: null,
+    chamadaPrincipal: null,
     leitura: {
       promessaPrincipal: "Aprenda harmonização facial",
       oferta: {
@@ -54,6 +60,7 @@ const completo: ConcorrenteDoFunil = {
   anuncios: {
     pedidoId: "ped1",
     status: "coletado",
+    erro: null,
     total: 12,
     ativos: 8,
     diasDoMaisAntigo: 90,
@@ -61,6 +68,8 @@ const completo: ConcorrenteDoFunil = {
     destinoMaisComum: "https://alfa.com.br/oferta",
   },
   caminho: ["anuncio", "pagina", "whatsapp", "checkout"],
+  anunciante: null,
+  google: null,
 }
 
 const vazio: ConcorrenteDoFunil = {
@@ -72,6 +81,8 @@ const vazio: ConcorrenteDoFunil = {
   destinos: { checkout: [], whatsapp: [], redes: [] },
   anuncios: null,
   caminho: [],
+  anunciante: null,
+  google: null,
 }
 
 function detalhe(extra: Partial<FunilDetalhe> = {}): FunilDetalhe {
@@ -80,6 +91,7 @@ function detalhe(extra: Partial<FunilDetalhe> = {}): FunilDetalhe {
       id: "f1",
       termo: "curso de hof online",
       pais: "br",
+      modo: "google",
       estado: "pronto",
       etapa: null,
       erro: null,
@@ -99,6 +111,8 @@ function detalhe(extra: Partial<FunilDetalhe> = {}): FunilDetalhe {
       sinteseStatus: "pronta",
     },
     etapas: [],
+    candidatos: [],
+    descartados: 0,
     concorrentes: [completo, vazio],
     sintese: {
       modelo: "modelo-forte",
@@ -267,5 +281,154 @@ describe("o texto do mapa do funil", () => {
       definirIdioma(idioma)
       expect(textoDoMapa(detalhe())).not.toMatch(/[\u2014\u2013]/)
     }
+  })
+})
+
+describe("o texto do mapa no modo Anúncios", () => {
+  const metricas: AnuncianteDoConcorrente["metricas"] = {
+    criativosAtivos: 12,
+    criativoDias: 2160,
+    sustentados90: 8,
+    maisAntigoDias: 210,
+    copias: 14,
+    distribuicao: {
+      ate30: 2,
+      de31a90: 2,
+      de91a180: 4,
+      de181a365: 4,
+      acima365: 0,
+    },
+    formatos: { video: 8, imagem: 3, carrossel: 1 },
+  }
+  const doAnunciante = (
+    extra: Partial<ConcorrenteDoFunil> = {},
+    entrada: AnuncianteDoConcorrente["entrada"] = {
+      tipo: "pagina",
+      url: "https://alfa.com.br/oferta",
+      dominio: "alfa.com.br",
+    }
+  ): ConcorrenteDoFunil => ({
+    ...completo,
+    posicao: 1,
+    anuncios: null,
+    anunciante: {
+      nome: "Alfa Cursos",
+      pageUrl: "https://www.facebook.com/alfacursos",
+      metricas,
+      entrada,
+    },
+    ...extra,
+  })
+  const SEM_DESTINOS = { checkout: [], whatsapp: [], redes: [] }
+  const modo = (concorrentes: ConcorrenteDoFunil[]) =>
+    textoDoMapa(
+      detalhe({
+        sintese: null,
+        funil: {
+          ...detalhe().funil,
+          opcoes: { concorrentes: 5, modo: "anuncios" },
+        },
+        concorrentes,
+      })
+    )
+
+  it("diz a posição no ranking, quem anuncia e a entrada", () => {
+    const linhas = modo([doAnunciante()]).split("\n")
+    expect(linhas).toContain("1. alfa.com.br (posição 1 no ranking)")
+    expect(linhas).toContain(
+      "   Anunciante: Alfa Cursos, https://www.facebook.com/alfacursos"
+    )
+    expect(linhas).toContain(
+      "   Entrada do funil: alfa.com.br, https://alfa.com.br/oferta"
+    )
+  })
+
+  it("as métricas entram na linha dos anúncios: criativos, criativo-dias, o mais antigo, os sustentados, as cópias, os formatos e a idade", () => {
+    const linha = modo([doAnunciante()])
+      .split("\n")
+      .find((l) => l.startsWith("   Anúncios:"))
+    expect(linha).toBe(
+      "   Anúncios: 12 criativos ativos, 2.160 criativo-dias, mais antigo há 210 dias, 8 sustentados (90 dias ou mais), 14 cópias. Vídeo 8, Imagem 3, Carrossel 1. Idade dos criativos: Até 30 dias: 2, 31 a 90 dias: 2, 91 a 180 dias: 4, 181 a 365 dias: 4, Mais de 1 ano: 0"
+    )
+  })
+
+  it("os selos do Google viram texto: anúncios pagos e posição", () => {
+    const texto = modo([
+      doAnunciante({ google: { anunciosPagos: true, posicao: 3 } }),
+    ])
+    expect(texto).toContain(
+      "   Google: Aparece nos anúncios pagos do Google, Google: posição 3"
+    )
+  })
+
+  it("com o cruzamento feito e nenhum sinal, o texto diz que não apareceu", () => {
+    expect(
+      modo([doAnunciante({ google: { anunciosPagos: false, posicao: null } })])
+    ).toContain("   Google: Não apareceu no Google")
+  })
+
+  it("só a posição, ou só os anúncios pagos, também saem sozinhos", () => {
+    expect(
+      modo([doAnunciante({ google: { anunciosPagos: false, posicao: 7 } })])
+    ).toContain("   Google: Google: posição 7")
+    expect(
+      modo([doAnunciante({ google: { anunciosPagos: true, posicao: null } })])
+    ).toContain("   Google: Aparece nos anúncios pagos do Google")
+  })
+
+  it("sem cruzamento (google nulo), a linha do Google não existe", () => {
+    expect(modo([doAnunciante()])).not.toContain("   Google:")
+  })
+
+  it("entrada em WhatsApp direto diz que não há página, e o checkout direto diz que só foi registrado", () => {
+    const whatsapp = modo([
+      doAnunciante(
+        { pagina: null, caminho: [], destinos: SEM_DESTINOS },
+        {
+          tipo: "whatsapp",
+          url: "https://wa.me/5511999990000",
+        }
+      ),
+    ])
+    expect(whatsapp).toContain(
+      "   Entrada do funil: WhatsApp direto, https://wa.me/5511999990000"
+    )
+    expect(whatsapp).toContain(
+      "   Página: Sem página para ler: a entrada é direta"
+    )
+    const checkout = modo([
+      doAnunciante(
+        { pagina: null, caminho: [], destinos: SEM_DESTINOS },
+        {
+          tipo: "checkout",
+          url: "https://pay.hotmart.com/ABC",
+          plataforma: "Hotmart",
+        }
+      ),
+    ])
+    expect(checkout).toContain(
+      "   Entrada do funil: Checkout direto (Hotmart), https://pay.hotmart.com/ABC (Só registrado, nunca aberto. Sem página para ler.)"
+    )
+  })
+
+  it("funil do modo Google segue sem linha de anunciante, entrada nem Google", () => {
+    const texto = textoDoMapa(detalhe())
+    expect(texto).not.toContain("Anunciante:")
+    expect(texto).not.toContain("Entrada do funil:")
+    expect(texto).not.toContain("   Google:")
+    expect(texto).toContain("1. alfa.com.br (posição 2 no Google)")
+  })
+
+  it("segue o idioma da tela e nenhum travessão sai", () => {
+    for (const idioma of ["pt", "en", "es"] as const) {
+      definirIdioma(idioma)
+      const texto = modo([
+        doAnunciante({ google: { anunciosPagos: true, posicao: 2 } }),
+      ])
+      expect(texto, idioma).not.toMatch(/[\u2014\u2013]/)
+      expect(texto, idioma).not.toMatch(/funil\./)
+    }
+    definirIdioma("en")
+    expect(modo([doAnunciante()])).toContain("12 active creatives")
   })
 })

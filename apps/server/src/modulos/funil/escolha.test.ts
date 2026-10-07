@@ -136,3 +136,37 @@ describe("domínio do pedido de anúncios", () => {
     expect(dominioDoPedidoDeAnuncios("ab.com.br")).toBe("ab.com.br")
   })
 })
+
+describe("escolherConcorrentes recusa o que parece checkout ou link encurtado, sem mudar o que aceitava", () => {
+  const com = (posicao: number, url: string, tipo: PaginaParaEscolha["tipo"] = "venda_direta"): PaginaParaEscolha => ({ id: `u${posicao}-${++n}`, posicao, dominio: new URL(url).hostname.replace(/^www\./, ""), url, tipo })
+
+  it("um subdomínio de pagamento, um caminho de checkout e um link encurtado nunca são o concorrente", () => {
+    const escolhidos = escolherConcorrentes(
+      [
+        com(1, "https://pay.cursoproprio.com.br/checkout/abc"),
+        com(2, "https://checkout.lojaalfa.com.br/p/abc"),
+        com(3, "https://abre.ai/clinicazap"),
+        com(4, "https://hotm.art/xyz"),
+        com(5, "https://marca.com.br/checkout/abc"),
+        com(6, "https://escolabeta.com.br/oferta"),
+      ],
+      8,
+    )
+    expect(escolhidos.map((c) => c.dominio)).toEqual(["escolabeta.com.br"])
+  })
+
+  it("a recusa é por página: o domínio que tem uma página de checkout e uma de venda fica com a de venda", () => {
+    const escolhidos = escolherConcorrentes([com(1, "https://marca.com.br/checkout/abc"), com(2, "https://marca.com.br/oferta")], 3)
+    expect(escolhidos).toHaveLength(1)
+    expect(escolhidos[0]).toMatchObject({ dominio: "marca.com.br", posicao: 2 })
+  })
+
+  it("o que se aceitava continua aceito: página de venda normal, com ou sem o endereço, e subdomínio de campanha", () => {
+    const comUrl = escolherConcorrentes([com(1, "https://lp.marca.com.br/oferta"), com(2, "https://curso.com.br/"), com(3, "https://outra.com.br/aula-gratis")], 5)
+    expect(comUrl.map((c) => c.dominio)).toEqual(["lp.marca.com.br", "curso.com.br", "outra.com.br"])
+    const semUrl = escolherConcorrentes([pagina(1, "lp.marca.com.br", "venda_direta"), pagina(2, "curso.com.br", "venda_direta")], 5)
+    expect(semUrl.map((c) => c.dominio)).toEqual(["lp.marca.com.br", "curso.com.br"])
+    // só pelo domínio (sem o endereço), o subdomínio de pagamento também é recusado
+    expect(escolherConcorrentes([pagina(1, "pay.cursoproprio.com.br", "venda_direta"), pagina(2, "abre.ai", "captura")], 5)).toEqual([])
+  })
+})

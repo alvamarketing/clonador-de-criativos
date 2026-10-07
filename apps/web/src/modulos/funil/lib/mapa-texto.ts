@@ -6,9 +6,16 @@ import {
   nomeDoPais,
   type AchadoDaSintese,
 } from "@/modulos/pesquisa/lib/google"
+import {
+  entradaParaMostrar,
+  formatosDoAnunciante,
+  resumoDasMetricas,
+  textoDaDistribuicao,
+} from "./anunciante"
 import { rotuloDoPasso, passosDoCaminho } from "./caminho"
 import {
   degrausDoConcorrente,
+  enderecoDe,
   formatosPresentes,
   nomeDaRede,
   rotuloDoTipo,
@@ -18,7 +25,13 @@ import {
   type Endereco,
 } from "./degraus"
 import { citadosDoAchado, numerosCitaveis } from "./sintese"
-import type { ConcorrenteDoFunil, FunilDetalhe, SinteseDoFunil } from "./types"
+import type {
+  ConcorrenteDoFunil,
+  EntradaDoFunil,
+  FunilDetalhe,
+  GoogleDoConcorrente,
+  SinteseDoFunil,
+} from "./types"
 
 /**
  * O mapa do funil em texto simples, para colar num documento ou numa conversa. Feito por código, sem IA, com o mesmo
@@ -80,6 +93,18 @@ const enderecoNoTexto = (e: Endereco): string => e.url ?? e.texto
 
 function linhasDosDegraus(g: DegrausDoConcorrente): string[] {
   const anuncios = linha(t("funil.degrau.anuncios"), g.anuncios, (a) => {
+    // Modo Anúncios: as métricas do anunciante, no lugar da contagem do pedido por concorrente.
+    if (a.metricas) {
+      const partes = [resumoDasMetricas(a.metricas).join(", ")]
+      const formatos = formatosDoAnunciante(a.metricas.formatos).map(
+        (f) => `${t(`pesquisa.formato.${f.formato}`)} ${f.n}`
+      )
+      if (formatos.length > 0) partes.push(formatos.join(", "))
+      partes.push(
+        `${t("funil.idade.titulo")}: ${textoDaDistribuicao(a.metricas.distribuicao)}`
+      )
+      return partes.join(". ")
+    }
     const contagem = [
       t("pesquisa.anuncios.contagem", { count: a.total }),
       t("pesquisa.anuncios.ativosNoAr", { n: a.ativos }),
@@ -130,6 +155,31 @@ function linhasDosDegraus(g: DegrausDoConcorrente): string[] {
   return [anuncios, pagina, chamada, redes]
 }
 
+/** A entrada do anunciante: a página, o WhatsApp direto ou o checkout direto (este só registrado, com o aviso). */
+function linhaDaEntrada(e: EntradaDoFunil): string {
+  const entrada = entradaParaMostrar(e)
+  const endereco = enderecoDe(e.url)
+  const partes = [entrada.rotulo]
+  if (endereco) partes.push(enderecoNoTexto(endereco))
+  const nota = entrada.tipo === "checkout" ? entrada.nota : null
+  return `${RECUO}${t("funil.entrada.titulo")}: ${partes.join(", ")}${nota ? ` (${nota})` : ""}`
+}
+
+/** O que o Google mostrou do concorrente: anúncios pagos, posição, ou nada. */
+function linhaDoGoogle(g: GoogleDoConcorrente): string {
+  const sinais = [
+    g.anunciosPagos ? t("funil.google.anunciosPagos") : null,
+    g.posicao !== null ? t("funil.google.posicao", { n: g.posicao }) : null,
+  ].filter((x): x is string => x !== null)
+  return `${RECUO}${t("funil.google.titulo")}: ${sinais.length > 0 ? sinais.join(", ") : t("funil.google.nenhum")}`
+}
+
+/** No modo Anúncios o número é a posição no ranking; no modo Google, a posição que a página tinha no Google. */
+const posicaoEscrita = (c: ConcorrenteDoFunil): string =>
+  c.anunciante
+    ? t("funil.concorrente.ranking", { n: c.posicao })
+    : t("funil.concorrente.posicao", { n: c.posicao })
+
 function linhasDoConcorrente(
   c: ConcorrenteDoFunil,
   funil: FunilDetalhe["funil"]
@@ -138,9 +188,17 @@ function linhasDoConcorrente(
     opcoes: funil.opcoes,
     estado: funil.estado,
   })
+  const { anunciante, google } = c
   return [
     "",
-    `${c.indice}. ${c.dominio} (${t("funil.concorrente.posicao", { n: c.posicao })})`,
+    `${c.indice}. ${c.dominio} (${posicaoEscrita(c)})`,
+    ...(anunciante
+      ? [
+          `${RECUO}${t("funil.anunciante.titulo")}: ${anunciante.nome}${anunciante.pageUrl ? `, ${anunciante.pageUrl}` : ""}`,
+          linhaDaEntrada(anunciante.entrada),
+        ]
+      : []),
+    ...(google ? [linhaDoGoogle(google)] : []),
     `${RECUO}${t("funil.caminho.titulo")}: ${passosDoCaminho(c.caminho).map(rotuloDoPasso).join(", ") || t("funil.caminho.nenhum")}`,
     ...linhasDosDegraus(degraus),
   ]

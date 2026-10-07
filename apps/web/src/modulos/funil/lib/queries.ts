@@ -6,9 +6,11 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { useNavigate } from "react-router"
-import { ServidorFora } from "@/lib/api"
+import { ErroApi, ServidorFora } from "@/lib/api"
 import { apiFunil } from "./api"
-import { emAndamento, INTERVALO_DO_ANDAMENTO_MS } from "./andamento"
+import { andaSozinho, INTERVALO_DO_ANDAMENTO_MS } from "./andamento"
+import { useValorComAtraso } from "./atraso"
+import { marcacaoValida } from "./escolha"
 import type { ParametrosDaEstimativa } from "./novo"
 import type { NovoFunil } from "./types"
 
@@ -19,7 +21,9 @@ import type { NovoFunil } from "./types"
 const CHAVE_DA_LISTA = ["funis"] as const
 const chaveDoFunil = (id: string) => ["funil", id] as const
 
-/** A lista de funis. Enquanto algum anda, olha de novo a cada 4 segundos. */
+/**
+ * A lista de funis. Enquanto algum anda sozinho, olha de novo a cada 4 segundos. Funil que espera a escolha não anda: não puxa o relógio.
+ */
 export function useFunis() {
   return useQuery({
     queryKey: CHAVE_DA_LISTA,
@@ -27,13 +31,16 @@ export function useFunis() {
     // O estado muda enquanto a pessoa está em outra página: ao voltar à lista, ela sempre confere de novo.
     staleTime: 0,
     refetchInterval: (q) =>
-      q.state.data?.some((f) => emAndamento(f.estado))
+      q.state.data?.some((f) => andaSozinho(f.estado))
         ? INTERVALO_DO_ANDAMENTO_MS
         : false,
   })
 }
 
-/** Um funil com as etapas, os concorrentes e a comparação. Atualiza sozinho a cada 4 segundos enquanto o estado não é final. */
+/**
+ * Um funil com as etapas, os concorrentes e a comparação. Atualiza sozinho a cada 4 segundos enquanto o funil anda. Na pausa da escolha
+ * (`aguardando`) nada muda sozinho: a tela espera a pessoa, e o clique em Continuar ou Cancelar já a atualiza.
+ */
 export function useFunil(id: string | undefined) {
   return useQuery({
     queryKey: chaveDoFunil(id ?? ""),
@@ -41,7 +48,7 @@ export function useFunil(id: string | undefined) {
     enabled: Boolean(id),
     staleTime: 0,
     refetchInterval: (q) =>
-      q.state.data && emAndamento(q.state.data.funil.estado)
+      q.state.data && andaSozinho(q.state.data.funil.estado)
         ? INTERVALO_DO_ANDAMENTO_MS
         : false,
   })
@@ -61,6 +68,49 @@ export function useEstimativaDoFunil(params: ParametrosDaEstimativa) {
     refetchInterval: (q) =>
       q.state.error instanceof ServidorFora ? 5000 : false,
   })
+}
+
+/** Quanto a tela espera depois do último clique numa caixa de marcar, antes de perguntar ao servidor o custo da Fase 2. */
+export const ATRASO_DA_FASE2_MS = 350
+
+/**
+ * O custo da Fase 2 para os candidatos marcados (na ordem do ranking), calculado pelo servidor. Pergunta um instante depois do último
+ * clique (a pessoa marca vários seguidos) e só quando a marcação vale. Enquanto o novo custo chega, o anterior continua à vista
+ * (esmaecido, pelo `isPlaceholderData`); `chaveConsultada` diz de quais marcados é a consulta que vale agora.
+ */
+export function useFase2DoFunil(
+  id: string,
+  marcados: string[],
+  limite: number
+) {
+  const cliente = useQueryClient()
+  const chave = marcados.join(",")
+  const chaveConsultada = useValorComAtraso(chave, ATRASO_DA_FASE2_MS)
+  const idsConsultados =
+    chaveConsultada === "" ? [] : chaveConsultada.split(",")
+  const consulta = useQuery({
+    queryKey: ["funil-fase2", id, chaveConsultada],
+    queryFn: async () => {
+      try {
+        return await apiFunil.fase2(id, idsConsultados)
+      } catch (erro) {
+        // 404 e 409: o funil não é mais o que a tela mostra (cancelado em outra aba, ou já confirmado). A página o confere de novo.
+        if (
+          erro instanceof ErroApi &&
+          (erro.status === 404 || erro.status === 409)
+        )
+          void cliente.invalidateQueries({ queryKey: chaveDoFunil(id) })
+        throw erro
+      }
+    },
+    enabled: marcacaoValida(idsConsultados.length, limite),
+    staleTime: 0,
+    retry: false,
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) =>
+      q.state.error instanceof ServidorFora ? 5000 : false,
+  })
+  return { consulta, chaveAtual: chave, chaveConsultada }
 }
 
 /** O que um funil mexe: a página dele, a lista e o custo do dia (o que se gastou entra na conta). */
@@ -91,6 +141,19 @@ export function useContinuarFunil(id: string) {
   return useMutation({
     mutationFn: () => apiFunil.continuar(id),
     onSuccess: () => atualizarFunil(cliente, id),
+  })
+}
+
+/**
+ * Confirma quem entra no mapa e começa a Fase 2. É o clique que autoriza o segundo gasto: fica "pendente" até a página já mostrar o
+ * novo estado. Quando o servidor recusa (409 ou 400), a mensagem dele fica em `error` e a página confere o estado de novo.
+ */
+export function useConfirmarFunil(id: string) {
+  const cliente = useQueryClient()
+  return useMutation({
+    mutationFn: (candidatos: string[]) => apiFunil.confirmar(id, candidatos),
+    onSuccess: () => atualizarFunil(cliente, id),
+    onError: () => cliente.invalidateQueries({ queryKey: chaveDoFunil(id) }),
   })
 }
 

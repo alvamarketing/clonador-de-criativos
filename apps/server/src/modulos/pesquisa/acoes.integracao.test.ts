@@ -16,12 +16,14 @@ const mocks = vi.hoisted(() => ({
   esperarColeta: vi.fn(),
   baixarItens: vi.fn(),
   iniciarColetaAnuncios: vi.fn(),
+  iniciarLeituraDePaginas: vi.fn(),
   gerarJson: vi.fn(),
   chamarJev: vi.fn(),
   conjuntos: {} as Record<string, unknown[]>,
 }))
 vi.mock("../../providers/apify", () => ({ esperarColeta: mocks.esperarColeta, baixarItens: mocks.baixarItens, chamar: vi.fn() }))
 vi.mock("./providers/apify-anuncios", () => ({ iniciarColetaAnuncios: mocks.iniciarColetaAnuncios }))
+vi.mock("./providers/apify-google", async (original) => ({ ...(await original<typeof import("./providers/apify-google")>()), iniciarLeituraDePaginas: mocks.iniciarLeituraDePaginas }))
 vi.mock("../../providers/jev", async (original) => ({ ...(await original<typeof import("../../providers/jev")>()), chamarJev: mocks.chamarJev }))
 vi.mock("../../providers/openrouter", async (original) => ({ ...(await original<typeof import("../../providers/openrouter")>()), gerarJson: mocks.gerarJson }))
 
@@ -111,6 +113,7 @@ describe.skipIf(!bancoLigado)("Pesquisa: ações compartilhadas com as rotas e c
     await segredos.guardarSegredo("openrouter", "chave-de-teste-123")
     mocks.conjuntos = {}
     mocks.iniciarColetaAnuncios.mockReset().mockResolvedValue({ id: "run-ads", status: "RUNNING", defaultDatasetId: "ds-ads" })
+    mocks.iniciarLeituraDePaginas.mockReset().mockResolvedValue({ id: "run-paginas", status: "RUNNING", defaultDatasetId: "ds-ads" })
     mocks.esperarColeta.mockReset().mockImplementation(async (id: string) => ({ id, status: "SUCCEEDED", defaultDatasetId: "ds-ads", usageTotalUsd: 0.058 }))
     mocks.baixarItens.mockReset().mockImplementation(async (dataset: string) => mocks.conjuntos[dataset] ?? [])
     // Sem a chave do Jev (nenhuma foi guardada), a leitura segue sem classificar: se o Jev for chamado, o teste grita.
@@ -322,6 +325,128 @@ describe.skipIf(!bancoLigado)("Pesquisa: ações compartilhadas com as rotas e c
       const resultados = await Promise.all([1, 2].map(() => noProjeto(() => acoesGoogle.iniciarLeitura(busca.id, [paginas[0]!.id], { semSintese: true }))))
       expect(resultados.filter((r) => r.ok)).toHaveLength(1)
       expect(await tarefasDe("ler_paginas_google")).toHaveLength(1)
+    })
+  })
+  describe("criarBuscaDePaginas: uma busca que nasce pronta, com as páginas que quem chama já tem", () => {
+    const PAGINAS = [
+      { url: "https://cursohof.com.br/oferta", titulo: "Curso HOF" },
+      { url: "https://hofpro.com.br/", titulo: "HOF Pro" },
+      { url: "https://www.escolahof.com.br/matricula?id=7" },
+    ]
+    const criar = (extra: Record<string, unknown> = {}) => noProjeto(() => acoesGoogle.criarBuscaDePaginas({ termo: "curso de hof, hof", pais: "br", paginas: PAGINAS, ...extra }))
+
+    it("cria uma busca `buscado`, sem custo e sem nada na fila, e as páginas na ordem dada, com o domínio e o tipo em branco", async () => {
+      const r = await criar()
+      expect(r.ok).toBe(true)
+      if (!r.ok) return
+      const [busca] = await db.select().from(schema.buscasGoogle)
+      expect(busca).toMatchObject({ id: r.id, termo: "curso de hof, hof", pais: "br", idioma: "pt", resultados: 3, comAnuncios: false, tiraRuido: false, status: "buscado", erro: null, sinteseStatus: "nenhuma" })
+      expect(Number(busca!.estimativaUsd)).toBe(0)
+      expect(busca!.anunciosPagos).toEqual([])
+      const paginas = await db.select().from(schema.paginasGoogle).orderBy(schema.paginasGoogle.posicao)
+      expect(paginas.map((p) => [p.posicao, p.url, p.dominio, p.titulo, p.tipo, p.statusLeitura, p.escolhida])).toEqual([
+        [1, "https://cursohof.com.br/oferta", "cursohof.com.br", "Curso HOF", null, "nao_lida", false],
+        [2, "https://hofpro.com.br/", "hofpro.com.br", "HOF Pro", null, "nao_lida", false],
+        [3, "https://www.escolahof.com.br/matricula?id=7", "escolahof.com.br", "", null, "nao_lida", false],
+      ])
+      // não consulta o Google, não classifica e não gasta nada
+      expect(await db.select().from(schema.tarefas)).toHaveLength(0)
+      expect(await db.select().from(schema.custos)).toHaveLength(0)
+    })
+
+    it("não exige as chaves: nada é pago para criá-la", async () => {
+      await segredos.removerSegredo("apify")
+      await segredos.removerSegredo("openrouter")
+      expect((await criar()).ok).toBe(true)
+    })
+
+    it("uma página por endereço: repetido conta uma vez, e o que não é http ou https é ignorado", async () => {
+      const r = await criar({ paginas: [{ url: "https://loja.com.br/a" }, { url: " https://loja.com.br/a " }, { url: "https://loja.com.br/a?x=1" }, { url: "ftp://loja.com.br/" }, { url: "isto não é um endereço" }, { url: "" }] })
+      expect(r).toMatchObject({ ok: true })
+      const paginas = await db.select().from(schema.paginasGoogle).orderBy(schema.paginasGoogle.posicao)
+      expect(paginas.map((p) => [p.posicao, p.url])).toEqual([[1, "https://loja.com.br/a"], [2, "https://loja.com.br/a?x=1"]])
+      expect((await db.select().from(schema.buscasGoogle))[0]!.resultados).toBe(2)
+    })
+
+    it("recusas: sem página que preste, palavra inválida e país inválido, e nada é criado", async () => {
+      expect(await criar({ paginas: [] })).toMatchObject({ ok: false, status: 400, codigo: "sem_paginas" })
+      expect(await criar({ paginas: [{ url: "ftp://loja.com.br/" }] })).toMatchObject({ ok: false, status: 400, codigo: "sem_paginas" })
+      expect(await criar({ termo: " " })).toMatchObject({ ok: false, status: 400, codigo: "termo_invalido" })
+      expect(await criar({ pais: "xx" })).toMatchObject({ ok: false, status: 400, codigo: "pais_invalido" })
+      expect(await db.select().from(schema.buscasGoogle)).toHaveLength(0)
+      expect(await db.select().from(schema.paginasGoogle)).toHaveLength(0)
+    })
+
+    it("com o mesmo id, a segunda chamada não cria outra busca nem outras páginas (ao mesmo tempo também)", async () => {
+      const id = "44444444-4444-4444-8444-444444444444"
+      const resultados = await Promise.all([1, 2, 3].map(() => criar({ id })))
+      expect(resultados.every((r) => r.ok && r.id === id)).toBe(true)
+      expect(await db.select().from(schema.buscasGoogle)).toHaveLength(1)
+      expect(await db.select().from(schema.paginasGoogle)).toHaveLength(3)
+      // uma retomada com outras páginas também não mexe no que já existe
+      expect(await criar({ id, paginas: [{ url: "https://outra.com.br/" }] })).toMatchObject({ ok: true, id })
+      expect(await db.select().from(schema.paginasGoogle)).toHaveLength(3)
+    })
+
+    it("a busca e as páginas nascem juntas: se a transação de quem chama é desfeita, nenhuma das duas fica", async () => {
+      await expect(
+        noProjeto(() =>
+          db.transaction(async (tx) => {
+            const r = await acoesGoogle.criarBuscaDePaginas({ id: "55555555-5555-4555-8555-555555555555", termo: "curso de hof", pais: "br", paginas: PAGINAS }, { tx })
+            expect(r.ok).toBe(true)
+            throw new Error("desfaz")
+          }),
+        ),
+      ).rejects.toThrow("desfaz")
+      expect(await db.select().from(schema.buscasGoogle)).toHaveLength(0)
+      expect(await db.select().from(schema.paginasGoogle)).toHaveLength(0)
+    })
+
+    it("é do projeto de quem a criou, e a rota da Pesquisa a mostra como uma busca pronta, sem anúncios pagos", async () => {
+      const { ESPACO_PADRAO } = await import("../../db")
+      const r = await criar()
+      expect(r.ok).toBe(true)
+      if (!r.ok) return
+      expect((await db.select().from(schema.buscasGoogle))[0]!.espacoId).toBe(ESPACO_PADRAO)
+      const detalhe = await pedir(`/buscas-google/${r.id}`)
+      expect(detalhe.status).toBe(200)
+      expect(await json(detalhe)).toMatchObject({ busca: { id: r.id, status: "buscado", comAnuncios: false, resultados: 3 } })
+    })
+
+    it("a varredura e a leitura funcionam sobre ela, sem classificar nada, e a busca do Google continua como era", async () => {
+      const r = await criar({ paginas: PAGINAS.slice(0, 2) })
+      if (!r.ok) throw new Error("não criou")
+      const ids = (await db.select({ id: schema.paginasGoogle.id }).from(schema.paginasGoogle).where(eq(schema.paginasGoogle.buscaId, r.id))).map((p) => p.id)
+
+      // varredura: página sem tipo entra, e é aberta no Apify uma vez
+      mocks.conjuntos["ds-ads"] = PAGINAS.slice(0, 2).map((p) => ({ url: p.url, markdown: `${TEXTO_DA_PAGINA} WhatsApp https://wa.me/5511999998888` }))
+      expect(await noProjeto(() => acoesGoogle.iniciarVarredura(r.id, ids))).toMatchObject({ ok: true, paginas: 2 })
+      for (const t of await tarefasDe("varrer_paginas_google")) await rodarTarefa(t, jobsLeitura.varrerPaginasGoogle)
+      expect(mocks.iniciarLeituraDePaginas).toHaveBeenCalledTimes(1)
+      expect(mocks.iniciarLeituraDePaginas.mock.calls[0]![0].urls).toEqual([PAGINAS[0]!.url, PAGINAS[1]!.url])
+      const varridas = await db.select().from(schema.paginasGoogle).where(eq(schema.paginasGoogle.buscaId, r.id))
+      expect(varridas.map((p) => p.statusLeitura)).toEqual(["varrida", "varrida"])
+      expect(varridas.every((p) => p.texto && (p.links.whatsapp ?? []).length === 1)).toBe(true)
+
+      // leitura sem a síntese da busca: descreve cada página, sem coleta nova
+      expect(await noProjeto(() => acoesGoogle.iniciarLeitura(r.id, ids, { semSintese: true }))).toMatchObject({ ok: true, paginas: 2 })
+      for (const t of await tarefasDe("ler_paginas_google")) await rodarTarefa(t, jobsLeitura.lerPaginasGoogle)
+      for (const t of await tarefasDe("descrever_pagina_google")) await rodarTarefa(t, jobsLeitura.descreverPaginaGoogle)
+      const lidas = await db.select().from(schema.paginasGoogle).where(eq(schema.paginasGoogle.buscaId, r.id))
+      expect(lidas.map((p) => p.statusLeitura)).toEqual(["lida", "lida"])
+      expect(lidas.every((p) => p.leitura?.promessaPrincipal === "Aprenda HOF")).toBe(true)
+      expect(mocks.iniciarLeituraDePaginas).toHaveBeenCalledTimes(1)
+      expect(await tarefasDe("sintetizar_google")).toHaveLength(0)
+      expect(mocks.chamarJev).not.toHaveBeenCalled()
+
+      // a busca do Google segue igual: nasce `buscando`, com a coleta na fila
+      const google = await noProjeto(() => acoesGoogle.criarBuscaGoogle({ termo: "curso de hof", pais: "br", resultados: 30, comAnuncios: true }))
+      expect(google.ok).toBe(true)
+      if (!google.ok) return
+      const [busca] = await db.select().from(schema.buscasGoogle).where(eq(schema.buscasGoogle.id, google.id))
+      expect(busca).toMatchObject({ status: "buscando", comAnuncios: true, resultados: 30 })
+      expect(await tarefasDe("buscar_google")).toHaveLength(1)
+      expect(await noProjeto(() => acoesGoogle.iniciarVarredura(google.id))).toMatchObject({ ok: false, status: 409, codigo: "busca_nao_pronta" })
     })
   })
 })

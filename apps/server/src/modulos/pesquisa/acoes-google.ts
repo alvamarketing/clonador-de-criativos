@@ -19,6 +19,7 @@ import {
 } from "./acoes-comum"
 import {
   aplicaTiraRuido,
+  dominioDe,
   ehPaisBusca,
   estimarBuscaGoogle,
   estimarLeituraDePaginas,
@@ -103,6 +104,63 @@ export async function criarBuscaGoogle(
     if (!busca) return dados.id!
     // O Apify para sozinho neste valor, mesmo que a busca tente gastar mais.
     await enfileirarEm(ex, "buscar_google", { buscaId: busca.id, tetoUsd: tetoDaBusca(estimativa.totalUsd) })
+    return busca.id
+  })
+  return { ok: true, id }
+}
+
+export interface DadosDaBuscaDePaginas {
+  /** Como em `DadosDaBusca`: com o id reservado, uma segunda chamada não cria outra busca nem outras páginas. */
+  id?: string
+  termo: string
+  pais: string
+  /** As páginas, na ordem: a posição de cada uma é o lugar dela na lista. Endereço repetido conta uma vez. */
+  paginas: { url: string; titulo?: string }[]
+}
+
+/**
+ * Cria uma busca que já nasce pronta, sem consultar o Google e sem custo, com as páginas que quem chama já tem (por exemplo, o link de
+ * destino dos anúncios de um concorrente). A varredura e a leitura funcionam sobre ela como sobre uma busca do Google: elas só pedem
+ * que a busca esteja `buscado` e tenha páginas. O tipo de cada página fica em branco (ninguém a classificou).
+ */
+export async function criarBuscaDePaginas(dados: DadosDaBuscaDePaginas, contexto: Contexto = {}): Promise<ResultadoDeAcao<{ id: string }>> {
+  const termo = limparTermo(dados.termo)
+  if (!termo) return falha(400, "termo_invalido", t("pesquisa.google.termoInvalido"))
+  const pais = dados.pais
+  if (!ehPaisBusca(pais)) return falha(400, "pais_invalido", t("pesquisa.google.paisInvalido"))
+
+  // Só http e https, e cada endereço uma vez: a Pesquisa guarda uma página por endereço em cada busca.
+  const vistas = new Set<string>()
+  const paginas: { url: string; dominio: string; titulo: string }[] = []
+  for (const p of dados.paginas) {
+    const url = p.url.trim()
+    const dominio = dominioDe(url)
+    if (!dominio || vistas.has(url)) continue
+    vistas.add(url)
+    paginas.push({ url, dominio, titulo: (p.titulo ?? "").trim().slice(0, 300) })
+  }
+  if (paginas.length === 0) return falha(400, "sem_paginas", t("pesquisa.google.semPaginas"))
+
+  const id = await emTransacao(contexto, async (ex) => {
+    const [busca] = await ex
+      .insert(buscasGoogle)
+      .values({
+        id: dados.id,
+        espacoId: projetoAtual(),
+        termo,
+        pais,
+        idioma: idiomaDoPais(pais),
+        resultados: paginas.length,
+        comAnuncios: false,
+        tiraRuido: false,
+        status: "buscado",
+        estimativaUsd: "0",
+      })
+      .onConflictDoNothing()
+      .returning({ id: buscasGoogle.id })
+    // Com id reservado, a busca pode já existir (uma retomada): as páginas dela já foram criadas, e não se criam de novo.
+    if (!busca) return dados.id!
+    await ex.insert(paginasGoogle).values(paginas.map((p, i) => ({ buscaId: busca.id, posicao: i + 1, url: p.url, dominio: p.dominio, titulo: p.titulo })))
     return busca.id
   })
   return { ok: true, id }

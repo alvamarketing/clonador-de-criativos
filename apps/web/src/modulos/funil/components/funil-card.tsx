@@ -1,25 +1,38 @@
 import { useState } from "react"
 import { Link } from "react-router"
 import { motion } from "motion/react"
-import { Funnel, LoaderCircle, Trash2 } from "lucide-react"
+import { Funnel, LoaderCircle, Megaphone, Search, Trash2 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { fmtData, fmtUsd } from "@/lib/analise"
 import { localeAtual, t } from "@/lib/i18n"
 import { itemLista } from "@/modulos/pesquisa/components/perfil-card"
 import { nomeDoPais } from "@/modulos/pesquisa/lib/google"
-import { andamentoDoEstado, emAndamento } from "../lib/andamento"
+import { andaSozinho, andamentoDoEstado } from "../lib/andamento"
 import { useApagarFunil } from "../lib/queries"
 import type { FunilResumo } from "../lib/types"
 import { SeloDoFunil } from "./funil-selo"
 
-/** Um funil na lista: a palavra, o país, em que pé está, quantos concorrentes e quanto custou. */
+/** O modo do funil, em um selo pequeno: Anúncios (começou pelos anúncios da Meta) ou Google. */
+function SeloDoModo({ modo }: { modo: FunilResumo["modo"] }) {
+  const Icone = modo === "anuncios" ? Megaphone : Search
+  return (
+    <Badge variant="outline" className="gap-1 text-muted-foreground">
+      <Icone aria-hidden />
+      {t(`funil.modo.${modo}`)}
+    </Badge>
+  )
+}
+
+/** Um funil na lista: a palavra, o país, o modo, em que pé está, quantos concorrentes e quanto custou. */
 export function FunilCard({ funil }: { funil: FunilResumo }) {
   const [confirmando, setConfirmando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const apagar = useApagarFunil(funil.id)
   const removendo = apagar.isPending || apagar.isSuccess
-  const andando = emAndamento(funil.estado)
+  // Funil parado na escolha não anda: sem barra de andamento, que sugeriria o contrário.
+  const andando = andaSozinho(funil.estado)
   const meta = [
     nomeDoPais(funil.pais, localeAtual()),
     fmtData(funil.criadoEm),
@@ -61,6 +74,7 @@ export function FunilCard({ funil }: { funil: FunilResumo }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SeloDoModo modo={funil.modo} />
         <SeloDoFunil estado={funil.estado} />
         <p className="text-xs text-muted-foreground tabular-nums">
           {funil.concorrentes > 0 && (
@@ -77,7 +91,7 @@ export function FunilCard({ funil }: { funil: FunilResumo }) {
 
       {andando && (
         <Progress
-          value={andamentoDoEstado(funil.estado)}
+          value={andamentoDoEstado(funil.estado, funil.modo)}
           aria-label={t("funil.card.andamento")}
           className="h-1.5"
         />

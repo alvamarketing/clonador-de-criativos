@@ -1,7 +1,9 @@
 import { servidor } from "@/lib/api"
+import { consultaDaFase2 } from "./escolha"
 import { consultaDaEstimativa, type ParametrosDaEstimativa } from "./novo"
 import type {
   EstimativaDoFunil,
+  Fase2DoFunil,
   FunilDetalhe,
   FunilResumo,
   NovoFunil,
@@ -22,6 +24,27 @@ export const apiFunil = {
 
   obter: (id: string) =>
     servidor<FunilDetalhe>(`/funis/${encodeURIComponent(id)}`),
+
+  /**
+   * Modo Anúncios, na pausa da escolha: o custo da Fase 2 para os candidatos marcados, com a mesma conta do Confirmar e a mesma regra do
+   * limite do dia. 404 (funil que não existe), 409 (o funil não espera escolha) e 400 (id inválido, lista vazia ou acima do limite)
+   * trazem a mensagem do servidor.
+   */
+  fase2: (id: string, candidatos: string[]) =>
+    servidor<Fase2DoFunil>(
+      `/funis/${encodeURIComponent(id)}/fase2?${consultaDaFase2(candidatos)}`
+    ),
+
+  /**
+   * Modo Anúncios, na pausa da escolha: confirma quem entra no mapa e começa a Fase 2 (paga). Os ids são de `candidatos`, de 1 até o
+   * número de concorrentes pedido. O servidor recusa com 409 (o funil não espera escolha, ou o limite do dia não comporta a Fase 2) e
+   * com 400 (id que não é candidato deste funil, ou quantidade fora do intervalo): a mensagem dele vai à tela.
+   */
+  confirmar: (id: string, candidatos: string[]) =>
+    servidor<{ ok: boolean }>(`/funis/${encodeURIComponent(id)}/confirmar`, {
+      method: "POST",
+      body: JSON.stringify({ candidatos }),
+    }),
 
   /** Volta à etapa que falhou. O que já foi pago não é pago de novo. */
   continuar: (id: string) =>

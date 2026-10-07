@@ -5,6 +5,7 @@ import {
   Ban,
   CircleAlert,
   LoaderCircle,
+  Plus,
   RotateCcw,
   SearchX,
   Search,
@@ -17,7 +18,7 @@ import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ErroApi } from "@/lib/api"
-import { fmtData, fmtUsd } from "@/lib/analise"
+import { fmtData } from "@/lib/analise"
 import { localeAtual, t } from "@/lib/i18n"
 import {
   mensagemDeErro,
@@ -28,11 +29,20 @@ import { destinoDoGoogle } from "@/modulos/pesquisa/lib/novo-pedido"
 import { ColunaDoConcorrente } from "../components/funil-concorrente"
 import { CopiarMapa } from "../components/funil-copiar"
 import { FunilAndamento } from "../components/funil-andamento"
+import { FunilEscolha } from "../components/funil-escolha"
+import { GastoDoFunil } from "../components/funil-gasto"
 import { FunilSintese } from "../components/funil-sintese"
 import { SeloDoFunil } from "../components/funil-selo"
-import { emAndamento, podeCancelar, podeContinuar } from "../lib/andamento"
-import { tetoDoFunil } from "../lib/estimativa"
+import {
+  aguardandoEscolha,
+  emAndamento,
+  falhouSemAnuncios,
+  podeCancelar,
+  podeContinuarFunil,
+} from "../lib/andamento"
+import { caminhoDoNovoFunil } from "../lib/novo"
 import { useCancelarFunil, useContinuarFunil, useFunil } from "../lib/queries"
+import type { ContextoDosDegraus } from "../lib/degraus"
 import { idDaColuna } from "../lib/sintese"
 import type { FunilDetalhe } from "../lib/types"
 
@@ -66,7 +76,8 @@ function FunilErro({ erro, voltar }: { erro: unknown; voltar: ReactNode }) {
 
 /**
  * Continuar (depois de uma falha, ou num funil que anda mas travou: o servidor decide e, quando não pode, diz o motivo) e Cancelar
- * (só enquanto anda). O clique mostra o estado na hora, e a recusa do servidor aparece escrita.
+ * (só enquanto anda). O clique mostra o estado na hora, e a recusa do servidor aparece escrita. Na pausa da escolha os dois botões
+ * moram na faixa de ação da própria escolha (Continuar leva os marcados), então aqui não se repetem.
  */
 function AcoesDoFunil({ detalhe }: { detalhe: FunilDetalhe }) {
   const { id, estado } = detalhe.funil
@@ -75,7 +86,7 @@ function AcoesDoFunil({ detalhe }: { detalhe: FunilDetalhe }) {
   const ocupado = continuar.isPending || cancelar.isPending
   const erro = continuar.error ?? cancelar.error
   const mostraCancelar = podeCancelar(estado)
-  const mostraContinuar = podeContinuar(estado)
+  const mostraContinuar = podeContinuarFunil(detalhe.funil)
   // Num funil que anda, o pedido aceito não muda nada na tela: um aviso curto diz que saiu.
   const { isSuccess: continuou, reset: limparContinuar } = continuar
   useEffect(() => {
@@ -83,6 +94,7 @@ function AcoesDoFunil({ detalhe }: { detalhe: FunilDetalhe }) {
     const espera = setTimeout(limparContinuar, 6000)
     return () => clearTimeout(espera)
   }, [continuou, limparContinuar])
+  if (aguardandoEscolha(estado)) return null
   if (!mostraCancelar && !mostraContinuar) return null
   const falhou = estado === "falhou"
   return (
@@ -147,36 +159,41 @@ function AcoesDoFunil({ detalhe }: { detalhe: FunilDetalhe }) {
   )
 }
 
-/** Em que pé o funil está, o gasto até agora e o aviso do motivo quando falhou ou foi cancelado. */
+/**
+ * Em que pé o funil está, o gasto até agora (no cifrão, com a estimativa por etapa dentro da janela) e o aviso do motivo quando falhou
+ * ou foi cancelado.
+ */
 function FaixaDoEstado({ detalhe }: { detalhe: FunilDetalhe }) {
   const { funil } = detalhe
-  const gasto = fmtUsd(funil.gastoUsd)
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <SeloDoFunil estado={funil.estado} />
-        <p className="text-sm tabular-nums">
-          {funil.estimativaUsd !== null
-            ? t("funil.gasto.comEstimativa", {
-                gasto,
-                estimativa: fmtUsd(funil.estimativaUsd),
-              })
-            : t("funil.gasto.semEstimativa", { gasto })}
-        </p>
+        <GastoDoFunil funil={funil} />
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {t("funil.gasto.ressalva")}
-        {funil.estimativaUsd !== null &&
-          ` ${t("funil.gasto.teto", { teto: fmtUsd(tetoDoFunil(funil.estimativaUsd)) })}`}
-      </p>
       {funil.estado === "falhou" && (
         <div role="alert">
           <Aviso tom="perigo" icone={<CircleAlert className="size-4" />}>
             <p className="font-medium">{t("funil.falhou.titulo")}</p>
             <p>{funil.erro ?? t("funil.falhou.semMotivo")}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t("funil.falhou.continuarNota")}
-            </p>
+            {falhouSemAnuncios(funil) ? (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p className="text-sm">{t("funil.falhou.outrasPalavras")}</p>
+                <Button asChild size="sm" variant="outline">
+                  <Link
+                    to={caminhoDoNovoFunil(funil.termo)}
+                    className="gap-1.5"
+                  >
+                    <Plus className="size-4" aria-hidden />
+                    {t("funil.falhou.novoFunil")}
+                  </Link>
+                </Button>
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t("funil.falhou.continuarNota")}
+              </p>
+            )}
           </Aviso>
         </div>
       )}
@@ -190,7 +207,7 @@ function FaixaDoEstado({ detalhe }: { detalhe: FunilDetalhe }) {
 }
 
 function FunilConteudo({ detalhe }: { detalhe: FunilDetalhe }) {
-  const { funil, etapas, concorrentes } = detalhe
+  const { funil, etapas } = detalhe
   const [destacada, setDestacada] = useState<number | null>(null)
   const relogio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(relogio.current), [])
@@ -219,53 +236,79 @@ function FunilConteudo({ detalhe }: { detalhe: FunilDetalhe }) {
     <>
       <FaixaDoEstado detalhe={detalhe} />
       <FunilAndamento etapas={etapas} estado={funil.estado} />
-      <FunilSintese detalhe={detalhe} aoIrParaColuna={irParaColuna} />
-
-      <section
-        aria-labelledby="funil-concorrentes-titulo"
-        className="space-y-4"
-      >
-        <div className="space-y-3">
-          <div>
-            <h2 id="funil-concorrentes-titulo" className="text-lg font-medium">
-              {t("funil.concorrentes.titulo")}
-            </h2>
-            <p className="max-w-2xl text-sm text-muted-foreground">
-              {t("funil.concorrentes.texto")}
-            </p>
-          </div>
-          {concorrentes.length > 0 && <CopiarMapa detalhe={detalhe} />}
-        </div>
-
-        {concorrentes.length === 0 ? (
-          <p className="surface px-4 py-6 text-center text-sm text-muted-foreground">
-            {emAndamento(funil.estado)
-              ? t("funil.concorrentes.aguardando")
-              : t("funil.concorrentes.nenhum")}
-          </p>
-        ) : (
-          // A faixa rola para os lados e o teclado também rola: sem o foco, quem não usa o mouse não alcançaria as últimas colunas.
-          // O contain tira a largura das colunas da conta de largura mínima da página: sem ele, a página inteira passaria da tela.
-          <div
-            role="region"
-            aria-label={t("funil.concorrentes.titulo")}
-            tabIndex={0}
-            className="-mx-4 overflow-x-auto rounded-xl px-4 pb-3 [contain:inline-size] outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mx-0 sm:px-0"
-          >
-            <ul className="flex snap-x snap-proximity items-start gap-4">
-              {concorrentes.map((c) => (
-                <ColunaDoConcorrente
-                  key={c.id}
-                  concorrente={c}
-                  contexto={contexto}
-                  destacada={destacada === c.indice}
-                />
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
+      {aguardandoEscolha(funil.estado) ? (
+        <FunilEscolha detalhe={detalhe} />
+      ) : (
+        <>
+          <FunilSintese detalhe={detalhe} aoIrParaColuna={irParaColuna} />
+          <SecaoDosConcorrentes
+            detalhe={detalhe}
+            contexto={contexto}
+            destacada={destacada}
+          />
+        </>
+      )}
     </>
+  )
+}
+
+/** Os concorrentes que o funil mapeou: uma coluna por concorrente, do anúncio às redes, e o botão de copiar o mapa. */
+function SecaoDosConcorrentes({
+  detalhe,
+  contexto,
+  destacada,
+}: {
+  detalhe: FunilDetalhe
+  contexto: ContextoDosDegraus
+  destacada: number | null
+}) {
+  const { funil, concorrentes } = detalhe
+  return (
+    <section aria-labelledby="funil-concorrentes-titulo" className="space-y-4">
+      <div className="space-y-3">
+        <div>
+          <h2 id="funil-concorrentes-titulo" className="text-lg font-medium">
+            {t("funil.concorrentes.titulo")}
+          </h2>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            {t("funil.concorrentes.texto")}
+          </p>
+        </div>
+        {concorrentes.length > 0 && <CopiarMapa detalhe={detalhe} />}
+      </div>
+
+      {concorrentes.length === 0 ? (
+        <p className="surface px-4 py-6 text-center text-sm text-muted-foreground">
+          {emAndamento(funil.estado)
+            ? t(
+                funil.modo === "anuncios"
+                  ? "funil.concorrentes.aguardandoAnuncios"
+                  : "funil.concorrentes.aguardando"
+              )
+            : t("funil.concorrentes.nenhum")}
+        </p>
+      ) : (
+        // A faixa rola para os lados e o teclado também rola: sem o foco, quem não usa o mouse não alcançaria as últimas colunas.
+        // O contain tira a largura das colunas da conta de largura mínima da página: sem ele, a página inteira passaria da tela.
+        <div
+          role="region"
+          aria-label={t("funil.concorrentes.titulo")}
+          tabIndex={0}
+          className="-mx-4 overflow-x-auto rounded-xl px-4 pb-3 [contain:inline-size] outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mx-0 sm:px-0"
+        >
+          <ul className="flex snap-x snap-proximity items-start gap-4">
+            {concorrentes.map((c) => (
+              <ColunaDoConcorrente
+                key={c.id}
+                concorrente={c}
+                contexto={contexto}
+                destacada={destacada === c.indice}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -298,7 +341,9 @@ export function FunilPage() {
     )
 
   const { funil } = data
+  const porAnuncios = funil.modo === "anuncios"
   const meta = [
+    t(porAnuncios ? "funil.modo.anuncios" : "funil.modo.google"),
     nomeDoPais(funil.pais, localeAtual()),
     fmtData(funil.criadoEm),
   ].join(" · ")
@@ -318,7 +363,7 @@ export function FunilPage() {
           className="inline-flex items-center gap-1.5 text-sm text-brand-soft underline underline-offset-4"
         >
           <Search className="size-4" aria-hidden />
-          {t("funil.verBusca")}
+          {porAnuncios ? t("funil.verPaginas") : t("funil.verBusca")}
         </Link>
       )}
       <FunilConteudo detalhe={data} />

@@ -167,11 +167,12 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
   let eq: typeof import("drizzle-orm").eq
   let asc: typeof import("drizzle-orm").asc
   let sql: typeof import("drizzle-orm").sql
+  let inArray: typeof import("drizzle-orm").inArray
   let ErroTemporario: typeof import("../../queue").ErroTemporario
   let ESPACO_PADRAO: string
 
   const json = async <T = Record<string, unknown>>(r: Response) => (await r.json()) as T
-  const CORPO = { modo: "pessoa", termo: NOME, pais: "br", anunciante: { id: PAGINA, nome: NOME }, concorrentes: 5, lerPaginas: true, sintese: true, anunciosNaBusca: 50 }
+  const CORPO = { modo: "pessoa", termo: NOME, pais: "br", anunciante: { id: PAGINA, nome: NOME }, concorrentes: 5, estudarAnuncios: false, lerPaginas: true, sintese: true, anunciosNaBusca: 50 }
   const criar = async (corpo: Record<string, unknown> = {}, headers: Record<string, string> = {}) => {
     const r = await pedir("/funis", { method: "POST", body: JSON.stringify({ ...CORPO, ...corpo }), headers })
     return { status: r.status, corpo: await json<{ id?: string; erro?: string }>(r) }
@@ -316,7 +317,7 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
     app = await iniciarApp(["pesquisa", "funil"])
     ;({ pedir, db } = app)
     schema = { ...(await import("../../db/schema")), ...(await import("../pesquisa/schema")), ...(await import("./schema")) }
-    ;({ eq, asc, sql } = await import("drizzle-orm"))
+    ;({ eq, asc, sql, inArray } = await import("drizzle-orm"))
     ErroTemporario = (await import("../../queue")).ErroTemporario
     segredos = await import("../../segredos")
     ajustes = await import("../../ajustes")
@@ -621,14 +622,58 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
 
   // ---- a API do modo -------------------------------------------------------------------------------------------------------
 
+  it("estudar os anúncios de um funil pronto: reabre na leitura, reivindica cada anúncio uma vez, espera a análise da Pesquisa e refaz o resumo; o que não baixou não para o funil", async () => {
+    const id = await ateAPausa()
+    expect((await confirmar(id, await idsDe(id, TODAS))).status).toBe(202)
+    expect(await ateOFim(id)).toBe("pronto")
+    expect((await funilDe(id)).opcoes.estudarAnuncios).toBe(false)
+    const antes = chamadas()
+
+    // fora de hora ou de modo: 400 e 409, sem mexer em nada
+    expect((await pedir(`/funis/${id}/estudar-anuncios`, { method: "POST", body: JSON.stringify({ porOferta: 7 }) })).status).toBe(400)
+    expect((await pedir("/funis/99999999-9999-4999-8999-999999999999/estudar-anuncios", { method: "POST", body: "{}" })).status).toBe(404)
+
+    const r = await pedir(`/funis/${id}/estudar-anuncios`, { method: "POST", body: JSON.stringify({ porOferta: 3 }) })
+    expect(r.status, JSON.stringify(await r.clone().json())).toBe(202)
+    expect(await funilDe(id)).toMatchObject({ estado: "lendo", etapa: "lendo", concluidoEm: null, sinteseStatus: "nenhuma", opcoes: { estudarAnuncios: true, anunciosPorOferta: 3 } })
+    // um funil em andamento não aceita outro pedido igual
+    expect((await pedir(`/funis/${id}/estudar-anuncios`, { method: "POST", body: "{}" })).status).toBe(409)
+
+    // 1o passo: cada anúncio é reivindicado (de `sem_leitor` para `pendente`) e a baixa da mídia entra na fila, uma por anúncio
+    expect(await umPasso(id)).toBeInstanceOf(ErroTemporario)
+    const baixas = await tarefasDe("baixar_midia")
+    expect(baixas.length).toBeGreaterThan(0)
+    expect(baixas.length).toBeLessThanOrEqual(TODAS.length * 3)
+    const pendentes = (await db.select().from(schema.publicacoes)).filter((p) => p.statusLeitura === "pendente")
+    expect(pendentes).toHaveLength(baixas.length)
+    // 2o passo: com as tarefas vivas, só espera; nada é enfileirado de novo
+    expect(await umPasso(id)).toBeInstanceOf(ErroTemporario)
+    expect(await tarefasDe("baixar_midia")).toHaveLength(baixas.length)
+    expect(await tarefasDe("ler_publicacao")).toHaveLength(0)
+
+    // a Pesquisa leu uns, e a mídia de um não baixou (a tarefa falhou): o funil segue, e o resumo é refeito
+    const [semMidia, ...lidos] = pendentes
+    await db.update(schema.publicacoes).set({ statusLeitura: "lida", leitura: { gancho: "Gancho de teste", resumo: "Resumo de teste" } }).where(inArray(schema.publicacoes.id, lidos.map((p) => p.id)))
+    await db.update(schema.tarefas).set({ status: "concluida" }).where(eq(schema.tarefas.tipo, "baixar_midia"))
+    expect(await ate(id, ["pronto", "falhou"], 30, (t) => t.tipo === "funil_avancar")).toBe("pronto")
+    expect(await funilDe(id)).toMatchObject({ estado: "pronto", sinteseStatus: "pronta", erro: null })
+    expect((await db.select().from(schema.publicacoes).where(eq(schema.publicacoes.id, semMidia!.id)))[0]!.statusLeitura).toBe("falhou")
+    // o estudo não coletou nem abriu nada de novo: só o resumo foi chamado outra vez
+    expect(chamadas()).toEqual({ ...antes, sintese: antes.sintese + 1 })
+    // o detalhe conta o estudo
+    const d = await detalhe(id)
+    expect((d as unknown as { estudo: unknown }).estudo).toMatchObject({ lidos: lidos.length, falharam: 1, andando: 0, aEstudar: 0 })
+    expect(JSON.stringify(d.candidatos)).toContain("Gancho de teste")
+  })
+
   it("o POST do modo pessoa guarda o que a pessoa escolheu (página e quantos anúncios) e a estimativa; o Google não entra nas opções", async () => {
-    const r = await criar({ concorrentes: 3, anunciosNaBusca: 100, cruzarComGoogle: true, lerPaginas: false, sintese: false, anunciante: { id: `  ${PAGINA} `, nome: "  Pedro   Sobral \n CST  " } })
+    const r = await criar({ concorrentes: 3, anunciosNaBusca: 100, cruzarComGoogle: true, lerPaginas: false, sintese: false, estudarAnuncios: true, anunciosPorOferta: 6, anunciante: { id: `  ${PAGINA} `, nome: "  Pedro   Sobral \n CST  " } })
     expect(r.status, JSON.stringify(r.corpo)).toBe(202)
     const funil = await funilDe(r.corpo.id!)
     expect(funil.termo).toBe(NOME)
-    expect(funil.opcoes).toEqual({ modo: "pessoa", concorrentes: 3, anuncios: true, anunciosPorConcorrente: 10, lerPaginas: false, sintese: false, anunciosNaBusca: 100, anunciante: { id: PAGINA, nome: "Pedro Sobral CST" } })
-    // US$ 0,58 de anúncios e a varredura de US$ 0,05: sem leitura e sem resumo
-    expect(Number(funil.estimativaUsd)).toBeCloseTo(0.58 + 0.05, 3)
+    expect(funil.opcoes).toEqual({ modo: "pessoa", concorrentes: 3, anuncios: true, anunciosPorConcorrente: 10, lerPaginas: false, sintese: false, anunciosNaBusca: 100, anunciante: { id: PAGINA, nome: "Pedro Sobral CST" }, estudarAnuncios: true, anunciosPorOferta: 6 })
+    // US$ 0,58 de anúncios, a varredura de US$ 0,05 e o estudo de até 6 anúncios por oferta (3 x 6 x US$ 0,011): sem leitura de página e sem resumo
+    expect(Number(funil.estimativaUsd)).toBeCloseTo(0.58 + 0.05 + 3 * 6 * 0.011, 3)
     expect(await db.select().from(schema.pedidos)).toHaveLength(0)
     expect((await json<{ modo: string; termo: string }[]>(await pedir("/funis")))[0]).toMatchObject({ modo: "pessoa", termo: NOME })
   })
@@ -661,8 +706,11 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
     const e = await json<{ modo: string; totalUsd: number; fase1Usd: number; fase2Usd: number; etapas: { id: string; fase?: number }[] }>(await pedir("/funis/estimativa?modo=pessoa"))
     expect(e.modo).toBe("pessoa")
     expect(e.fase1Usd).toBeCloseTo(0.29, 4)
-    expect(e.fase2Usd).toBeCloseTo(0.1558, 3)
+    // A Fase 2 de teto: varredura 0,05, leitura das páginas 0,0258, estudo de 5 x 6 anúncios (US$ 0,011 cada, como vídeo) e o resumo 0,08
+    expect(e.fase2Usd).toBeCloseTo(0.05 + 0.0258 + 5 * 6 * 0.011 + 0.08, 3)
     expect(e.etapas.map((x) => [x.id, x.fase])).toEqual([["colhendo", 1], ["varrendo", 2], ["lendo", 2], ["sintetizando", 2]])
+    // Sem o estudo, a Fase 2 volta a custar só o que custava
+    expect((await json<{ fase2Usd: number }>(await pedir("/funis/estimativa?modo=pessoa&estudarAnuncios=false"))).fase2Usd).toBeCloseTo(0.1558, 3)
     expect((await json<{ fase1Usd: number }>(await pedir("/funis/estimativa?modo=pessoa&anunciosNaBusca=100"))).fase1Usd).toBeCloseTo(0.58, 4)
     expect((await pedir("/funis/estimativa?modo=pessoa&anunciosNaBusca=200")).status).toBe(400)
     expect((await pedir("/funis/estimativa?modo=anuncios&anunciosNaBusca=30")).status).toBe(400)

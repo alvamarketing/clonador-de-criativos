@@ -1,12 +1,12 @@
 {
   "id": "funil",
   "nome": "Funil",
-  "versao": "1.2.0",
+  "versao": "1.3.0",
   "depende": [
     "pesquisa"
   ],
   "dependeVersoes": {
-    "pesquisa": "1.15.0"
+    "pesquisa": "1.16.0"
   },
   "nucleoMinimo": "1.8.0",
   "descricao": "Escolha uma pessoa ou empresa (a página dela na Biblioteca de Anúncios) e veja, com o custo à vista, o funil completo dela: para onde cada anúncio leva, o que cada página de venda diz, o que o Google mostra, e um resumo de quem é o lead, dos argumentos e do caminho. Também mapeia os concorrentes de uma palavra, pelos anúncios da Meta que quem sustenta mais criativos por mais tempo mostra, ou pela busca no Google.",

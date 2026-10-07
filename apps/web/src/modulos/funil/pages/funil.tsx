@@ -28,7 +28,11 @@ import {
 } from "@/modulos/pesquisa/components/anuncios-util"
 import { nomeDoPais } from "@/modulos/pesquisa/lib/google"
 import { destinoDoGoogle } from "@/modulos/pesquisa/lib/novo-pedido"
+import { motion } from "motion/react"
 import { ColunaDoConcorrente } from "../components/funil-concorrente"
+import { EstudarAnuncios } from "../components/funil-estudar"
+import { OfertaCard } from "../components/funil-oferta-card"
+import { FichaDaOferta } from "../components/funil-oferta-ficha"
 import { CopiarMapa } from "../components/funil-copiar"
 import { FunilAndamento } from "../components/funil-andamento"
 import { FunilEscolha } from "../components/funil-escolha"
@@ -220,11 +224,17 @@ function FaixaDoEstado({ detalhe }: { detalhe: FunilDetalhe }) {
 function FunilConteudo({ detalhe }: { detalhe: FunilDetalhe }) {
   const { funil, etapas } = detalhe
   const [destacada, setDestacada] = useState<number | null>(null)
+  // No modo Pessoa as ofertas são cartões: o chip da comparação abre a ficha da oferta em vez de rolar até uma coluna.
+  const [ficha, setFicha] = useState<number | null>(null)
   const relogio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(relogio.current), [])
 
   /** O chip da comparação leva até a coluna do concorrente: rola, foca e marca a coluna por um instante. */
   function irParaColuna(coluna: number) {
+    if (funil.modo === "pessoa") {
+      setFicha(coluna)
+      return
+    }
     const el = document.getElementById(idDaColuna(coluna))
     if (!el) return
     const reduzir = window.matchMedia(
@@ -256,10 +266,13 @@ function FunilConteudo({ detalhe }: { detalhe: FunilDetalhe }) {
       ) : (
         <>
           <FunilSintese detalhe={detalhe} aoIrParaColuna={irParaColuna} />
+          <EstudarAnuncios detalhe={detalhe} />
           <SecaoDosConcorrentes
             detalhe={detalhe}
             contexto={contexto}
             destacada={destacada}
+            ficha={ficha}
+            aoAbrirFicha={setFicha}
           />
         </>
       )}
@@ -272,10 +285,14 @@ function SecaoDosConcorrentes({
   detalhe,
   contexto,
   destacada,
+  ficha,
+  aoAbrirFicha,
 }: {
   detalhe: FunilDetalhe
   contexto: ContextoDosDegraus
   destacada: number | null
+  ficha: number | null
+  aoAbrirFicha: (indice: number | null) => void
 }) {
   const { funil, concorrentes } = detalhe
   const porOferta = funil.modo === "pessoa"
@@ -311,6 +328,36 @@ function SecaoDosConcorrentes({
               ? t("funil.concorrentes.nenhumPessoa")
               : t("funil.concorrentes.nenhum")}
         </p>
+      ) : porOferta ? (
+        <>
+          <motion.div
+            variants={{
+              oculto: {},
+              visivel: { transition: { staggerChildren: 0.04 } },
+            }}
+            initial="oculto"
+            animate="visivel"
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          >
+            {concorrentes.map((c) => (
+              <OfertaCard
+                key={c.id}
+                concorrente={c}
+                aoAbrir={() => aoAbrirFicha(c.indice)}
+              />
+            ))}
+          </motion.div>
+          <FichaDaOferta
+            concorrente={concorrentes.find((c) => c.indice === ficha) ?? null}
+            pedidoId={
+              concorrentes.find((c) => c.anuncios?.pedidoId)?.anuncios
+                ?.pedidoId ?? null
+            }
+            contexto={contexto}
+            voltarPara={`/funil/${funil.id}`}
+            aoFechar={() => aoAbrirFicha(null)}
+          />
+        </>
       ) : (
         // A faixa rola para os lados e o teclado também rola: sem o foco, quem não usa o mouse não alcançaria as últimas colunas.
         // O contain tira a largura das colunas da conta de largura mínima da página: sem ele, a página inteira passaria da tela.

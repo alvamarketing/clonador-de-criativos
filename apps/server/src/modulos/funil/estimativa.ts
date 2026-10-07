@@ -3,8 +3,9 @@ import { db } from "../../db"
 import { custos } from "../../db/schema"
 import { t } from "../../i18n"
 import { doProjeto } from "../../projeto-atual"
-import { estimarPedidoUsd } from "../pesquisa/anuncios"
+import { estimarPedidoUsd, USD_LEITURA_POR_VIDEO } from "../pesquisa/anuncios"
 import { estimarBuscaGoogle, estimarLeituraDePaginas, estimarVarredura, RESULTADOS_MAX, USD } from "../pesquisa/google"
+import { anunciosPorOferta } from "./estudo"
 import { modoDoFunil, type EtapaDoFunil, type ModoDoFunil, type OpcoesDoFunil } from "./schema"
 
 /** Até este número de concorrentes, a busca pede 30 resultados (3 páginas de 10), o mesmo padrão da Pesquisa, e dá domínios de sobra. */
@@ -183,14 +184,25 @@ function estimarFunilDaPessoa(opcoes: OpcoesDoFunil): EstimativaDoFunil {
   const n = opcoes.concorrentes
   const anuncios = opcoes.anunciosNaBusca ?? ANUNCIOS_NA_PAGINA_PADRAO
   const desligada = t("funil.estimativa.desligada")
+  // O estudo dos anúncios conta todos como vídeo (o mais caro de ler): é teto, e a leitura real custa menos.
+  const estudo = opcoes.estudarAnuncios !== false
+  const anunciosEstudados = n * anunciosPorOferta(opcoes)
+  const estudoUsd = estudo ? arredonda(anunciosEstudados * USD_LEITURA_POR_VIDEO) : 0
   const etapas: EtapaEstimada[] = [
     { id: "colhendo", rotulo: t("funil.etapa.colhendoPagina"), usd: custoDosAnunciosDaPagina(anuncios), detalhe: t("funil.estimativa.colhendoPagina", { anuncios }), fase: 1 },
     { id: "varrendo", rotulo: t("funil.etapa.varrendo"), usd: custoDaVarredura(n), detalhe: t("funil.estimativa.varrendo", { paginas: n }), fase: 2 },
     {
       id: "lendo",
       rotulo: t("funil.etapa.lendo"),
-      usd: opcoes.lerPaginas ? custoDaLeitura(n) : 0,
-      detalhe: opcoes.lerPaginas ? t("funil.estimativa.lendo", { paginas: n }) : desligada,
+      usd: (opcoes.lerPaginas ? custoDaLeitura(n) : 0) + estudoUsd,
+      detalhe:
+        opcoes.lerPaginas && estudo
+          ? t("funil.estimativa.lendoEstudando", { paginas: n, anuncios: anunciosEstudados })
+          : estudo
+            ? t("funil.estimativa.estudando", { anuncios: anunciosEstudados })
+            : opcoes.lerPaginas
+              ? t("funil.estimativa.lendo", { paginas: n })
+              : desligada,
       fase: 2,
     },
     {
@@ -216,6 +228,7 @@ export function estimarFase2(opcoes: OpcoesDoFunil, concorrentes: number, comPag
   return arredonda(
     (comPagina > 0 ? custoDaVarredura(comPagina) : 0) +
       (opcoes.lerPaginas && comPagina > 0 ? custoDaLeitura(comPagina) : 0) +
+      (modo === "pessoa" && opcoes.estudarAnuncios !== false ? arredonda(concorrentes * anunciosPorOferta(opcoes) * USD_LEITURA_POR_VIDEO) : 0) +
       (cruzar ? custoDaBusca(RESULTADOS_DA_BUSCA_PADRAO) : 0) +
       (opcoes.sintese ? custoDaSintese(concorrentes, modo) : 0),
   )

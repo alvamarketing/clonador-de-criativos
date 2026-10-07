@@ -418,6 +418,16 @@ Desenho em `docs/superpowers/specs/2026-10-07-funil-por-pessoa-design.md`. Funil
 - **Desempate:** passou a ser o criativo mais antigo antes do nome, nos dois modos (nos testes por palavra o empate caía em ordem alfabética).
 - **Como se construiu:** núcleo primeiro, sem revisores caros e sem provas repetidas do que já estava provado, por pedido do Tai (cota semanal em 80%). Testes: servidor 1.544, tela 749.
 
+## Funil por pessoa: estudar os anúncios com a máquina que já existe (7 de outubro de 2026)
+
+O Tai testou o funil por pessoa com a V4 e achou superficial: os anúncios só entravam como contagem, sem capa nem análise, e "tudo era criado do zero" em vez de usar as mecânicas existentes. Funil 1.3.0 e Pesquisa 1.16.0.
+
+- **Causa:** o funil coleta os anúncios como `sem_leitura` (para não pagar a leitura de cada um) e mostrava um mostrador próprio. Isso pulava toda a análise da página Anúncios (baixar a mídia, ler imagem e vídeo por IA, classificar pelo Jev).
+- **O conserto liga o funil à análise que já existe, sem criar outra:** a ação `iniciarLeituraDeAnuncios` (Pesquisa) pega os anúncios já guardados (`sem_leitor`), relê do Apify, sem pagar, os endereços da mídia da coleta (os links duram dias; testado: 8 de 8 válidos 3 horas depois), reivindica cada anúncio de `sem_leitor` para `pendente` e enfileira as mesmas tarefas `baixar_midia`, `ler_publicacao` e `classificar_publicacao`. Idempotente: chamar de novo, ou duas ao mesmo tempo, não relê nada.
+- **No funil:** a etapa `lendo` do modo `pessoa` estuda, depois de ler as páginas, até 6 anúncios por oferta (3, 6 ou 10), os mais antigos primeiro; o que não baixou fica `falhou` e não para o funil. Funil já pronto ganha o botão "Estudar os anúncios" (`POST /funis/:id/estudar-anuncios`), que reabre na leitura e refaz o resumo com o que foi lido; só gasta o estudo e o resumo (a V4 gastou US$ 0,034 de leitura e US$ 0,057 de resumo para 13 anúncios, abaixo da estimativa de teto de US$ 0,18). O resumo executivo recebe, por anúncio, o gancho, a fala, o texto na tela, o visual e os rótulos.
+- **Tela:** as ofertas deixam de ser colunas compridas: são cartões pequenos no padrão do site; cada um abre uma ficha com os mesmos cartões e a mesma ficha de anúncio da página Anúncios (capa, nota, dias no ar, variações) e, embaixo, a página e o caminho.
+- **Ainda não feito (pedido, mas cortado por custo de tokens):** os anúncios do Google (Transparency) e "Procurar pelo nome".
+
 ## Pendências
 
 - Manifesto com versão mínima de um módulo do qual se depende (hoje só o núcleo é conferido; Criação 1.2.0 exige Pesquisa 1.4.0).

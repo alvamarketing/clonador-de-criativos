@@ -449,4 +449,73 @@ describe.skipIf(!bancoLigado)("Pesquisa: ações compartilhadas com as rotas e c
       expect(await noProjeto(() => acoesGoogle.iniciarVarredura(google.id))).toMatchObject({ ok: false, status: 409, codigo: "busca_nao_pronta" })
     })
   })
+
+  describe("estudar anúncios que já foram coletados sem leitura (o que o Funil faz depois da pausa)", () => {
+    const ANUNCIOS = [
+      anuncio("7200000000001", "111", "https://cursohof.com.br/oferta", "IMAGE"),
+      anuncio("7200000000002", "111", "https://cursohof.com.br/oferta", "VIDEO"),
+      anuncio("7200000000003", "111", "https://cursohof.com.br/outra", "CAROUSEL"),
+    ]
+    const coletar = async () => {
+      mocks.conjuntos["ds-ads"] = ANUNCIOS
+      const r = await pedir("/pedidos", { method: "POST", body: JSON.stringify({ tipo: "site", termo: "cursohof.com.br", limite: 15, semLeitura: true }) })
+      expect(r.status).toBe(202)
+      const [tarefa] = await tarefasDe("coletar_anuncios")
+      await rodarTarefa(tarefa!, coletarAnuncios)
+      const [pedido] = await db.select().from(schema.pedidos)
+      const pubs = await db.select().from(schema.publicacoes)
+      return { pedidoId: pedido!.id, ids: pubs.map((p) => p.id) }
+    }
+    const estudar = async (pedidoId: string, ids: string[]) => {
+      const { iniciarLeituraDeAnuncios } = await import("./acoes-anuncios")
+      return noProjeto(() => iniciarLeituraDeAnuncios(pedidoId, ids))
+    }
+
+    it("manda baixar a mídia de cada anúncio com os endereços da coleta, reivindica cada um uma vez só e chamar de novo não repete nada", async () => {
+      const { pedidoId, ids } = await coletar()
+      expect(await tarefasDe("baixar_midia")).toHaveLength(0)
+
+      const primeira = await estudar(pedidoId, ids)
+      expect(primeira).toEqual({ ok: true, iniciados: 3 })
+      const pubs = await db.select().from(schema.publicacoes)
+      expect(pubs.every((p) => p.statusLeitura === "pendente")).toBe(true)
+      const baixas = await tarefasDe("baixar_midia")
+      expect(baixas).toHaveLength(3)
+      const cargas = baixas.map((b) => b.carga as { capaUrl: string | null; videoUrl: string | null; laminasUrls: string[] })
+      expect(cargas.every((c) => typeof c.capaUrl === "string" && c.capaUrl.includes("fbcdn.net"))).toBe(true)
+      expect(cargas.filter((c) => c.videoUrl).length).toBe(1)
+      expect(cargas.filter((c) => c.laminasUrls.length === 2).length).toBe(1)
+
+      // De novo, e duas ao mesmo tempo: nenhum anúncio é reivindicado outra vez.
+      expect(await estudar(pedidoId, ids)).toEqual({ ok: true, iniciados: 0 })
+      const [a, b] = await Promise.all([estudar(pedidoId, ids), estudar(pedidoId, ids)])
+      expect([a, b]).toEqual([{ ok: true, iniciados: 0 }, { ok: true, iniciados: 0 }])
+      expect(await tarefasDe("baixar_midia")).toHaveLength(3)
+    })
+
+    it("pedido que ainda não terminou de coletar é 409 e nada é reivindicado", async () => {
+      mocks.conjuntos["ds-ads"] = ANUNCIOS
+      const r = await pedir("/pedidos", { method: "POST", body: JSON.stringify({ tipo: "site", termo: "cursohof.com.br", limite: 15, semLeitura: true }) })
+      const { id } = await json<{ id: string }>(r)
+      const resposta = await estudar(id, ["00000000-0000-4000-8000-000000000001"])
+      expect(resposta).toMatchObject({ ok: false, status: 409, codigo: "pedido_nao_coletado" })
+    })
+
+    it("sem os endereços da mídia (a execução do Apify não guardou os dados) é 409, e os anúncios continuam sem leitura, prontos para outra tentativa", async () => {
+      const { pedidoId, ids } = await coletar()
+      mocks.conjuntos["ds-ads"] = []
+      const resposta = await estudar(pedidoId, ids)
+      expect(resposta).toMatchObject({ ok: false, status: 409, codigo: "sem_enderecos_de_midia" })
+      const pubs = await db.select().from(schema.publicacoes)
+      expect(pubs.every((p) => p.statusLeitura === "sem_leitor")).toBe(true)
+      expect(await tarefasDe("baixar_midia")).toHaveLength(0)
+    })
+
+    it("o custo do estudo é a estimativa por formato: US$ 0,011 o vídeo e US$ 0,0055 a imagem ou o carrossel", async () => {
+      const { estimarLeituraDeAnuncios } = await import("./anuncios")
+      expect(estimarLeituraDeAnuncios(["video", "imagem", "carrossel"])).toBeCloseTo(0.011 + 0.0055 + 0.0055, 6)
+      expect(estimarLeituraDeAnuncios([])).toBe(0)
+    })
+  })
+
 })

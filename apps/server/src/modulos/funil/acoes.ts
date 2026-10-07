@@ -7,7 +7,7 @@ import { t } from "../../i18n"
 import { doProjeto, projetoAtual } from "../../projeto-atual"
 import { chavesConfiguradas, conferirLimite, enfileirarEm, type Executor } from "../pesquisa/acoes-comum"
 import { criarBuscaDePaginas } from "../pesquisa/acoes-google"
-import { ehNumeroDePagina, palavrasDoPedido } from "../pesquisa/anuncios"
+import { ehNumeroDePagina, estimarLeituraDeAnuncios, palavrasDoPedido } from "../pesquisa/anuncios"
 import { ehPaisBusca, limparTermo } from "../pesquisa/google"
 import type { StatusLeituraPagina } from "../pesquisa/google-tipos"
 import { buscasGoogle, paginasGoogle, pedidos } from "../pesquisa/schema"
@@ -17,12 +17,14 @@ import {
   ANUNCIOS_NA_PAGINA_OPCOES,
   ANUNCIOS_NA_PAGINA_PADRAO,
   CONCORRENTES_COM_BUSCA_PADRAO,
+  custoDaSintese,
   estimarFase2,
   estimarFunil,
   gastoDesde,
   gastoDoFunil,
   tetoDoFunil,
 } from "./estimativa"
+import { ANUNCIOS_POR_OFERTA_OPCOES, ANUNCIOS_POR_OFERTA_PADRAO, anunciosParaEstudar, resumoDoEstudo } from "./estudo"
 import { cancelarPendentes, reviver, tarefasDoTipo, tarefasParadas, temTarefaViva, ZUMBI_APOS_MIN } from "./fila"
 import { MAX_TENTATIVAS_DA_TAREFA } from "./jobs/avancar"
 import { carregarAnunciosDoPedido } from "./mapa"
@@ -113,6 +115,7 @@ export async function criarFunil(dados: { termo: string; pais: string } & Opcoes
     if (!limpo) return recusa(400, t("pesquisa.google.termoInvalido"))
     termo = limpo
     if (dados.anunciosNaBusca !== undefined && !(ANUNCIOS_NA_PAGINA_OPCOES as readonly number[]).includes(dados.anunciosNaBusca)) return recusa(400, t("funil.corpoInvalido"))
+    if (dados.anunciosPorOferta !== undefined && !(ANUNCIOS_POR_OFERTA_OPCOES as readonly number[]).includes(dados.anunciosPorOferta)) return recusa(400, t("funil.corpoInvalido"))
   } else if (modo === "anuncios") {
     const palavras = palavrasDoPedido(dados.termo)
     if (palavras.length === 0) return recusa(400, t("pesquisa.pedidos.semPalavra"))
@@ -143,7 +146,9 @@ export async function criarFunil(dados: { termo: string; pais: string } & Opcoes
     lerPaginas: dados.lerPaginas,
     sintese: dados.sintese,
     ...(modo === "anuncios" ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_BUSCA_PADRAO, cruzarComGoogle: dados.cruzarComGoogle ?? true } : {}),
-    ...(modo === "pessoa" ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_PAGINA_PADRAO, anunciante } : {}),
+    ...(modo === "pessoa"
+      ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_PAGINA_PADRAO, anunciante, estudarAnuncios: dados.estudarAnuncios ?? true, anunciosPorOferta: dados.anunciosPorOferta ?? ANUNCIOS_POR_OFERTA_PADRAO }
+      : {}),
   }
   const { totalUsd, fase1Usd } = estimarFunil(opcoes)
   const hoje = await gastoDoDia()
@@ -550,4 +555,55 @@ export async function confirmarFunil(id: string, candidatoIds: string[]): Promis
     await enfileirarEm(tx, "funil_avancar", { funilId: id }, { maxTentativas: MAX_TENTATIVAS_DA_TAREFA })
     return { ok: true } as const
   })
+}
+
+/**
+ * Estuda os anúncios das ofertas de um funil do modo `pessoa` que já está pronto (e que foi feito sem o estudo): reabre o funil na etapa
+ * de leitura, onde as tarefas da Pesquisa leem cada anúncio como na página Anúncios, e depois ele refaz o resumo com o que foi lido. Só gasta
+ * o que o estudo e o resumo custam; nada é coletado de novo. O gasto de outra atividade do projeto desde que o funil terminou não conta contra ele.
+ */
+export async function estudarAnunciosDoFunil(id: string, porOferta = ANUNCIOS_POR_OFERTA_PADRAO): Promise<{ ok: true } | Recusa> {
+  if (!(ANUNCIOS_POR_OFERTA_OPCOES as readonly number[]).includes(porOferta)) return recusa(400, t("funil.corpoInvalido"))
+  const chaves = await chavesConfiguradas()
+  if (!chaves.openrouter) return recusa(409, t("funil.faltaOpenrouter"))
+  try {
+    return await db.transaction(async (tx) => {
+      const [funil] = await tx.select().from(funis).where(funilDoProjeto(id)).for("update")
+      if (!funil) return recusa(404, t("funil.naoEncontrado"))
+      if (modoDoFunil(funil.opcoes) !== "pessoa") return recusa(409, t("funil.estudoSoPessoa"))
+      if (funil.estado !== "pronto") return recusa(409, t("funil.estudoSoDepoisDePronto"))
+      if (await haFunilEmAndamento(tx, funil.id)) return recusa(409, t("funil.jaHaFunilEmAndamento"))
+
+      const opcoes: OpcoesDoFunil = { ...funil.opcoes, estudarAnuncios: true, anunciosPorOferta: porOferta }
+      const alvo = await anunciosParaEstudar({ id: funil.id, pedidoId: funil.pedidoId, opcoes })
+      const resumo = resumoDoEstudo(alvo)
+      if (resumo.aEstudar === 0) return recusa(409, t("funil.nadaParaEstudar"))
+      const custo = resumo.custoUsd + (opcoes.sintese ? custoDaSintese(alvo.length > 0 ? new Set(alvo.map((a) => a.concorrenteId)).size : 0, "pessoa") : 0)
+      const hoje = await gastoDoDia()
+      const limite = await orcamentoUsdDia()
+      if (hoje + custo > limite) return recusa(409, t("funil.limiteDoDia", { limite: limite.toFixed(2), hoje: hoje.toFixed(2), custo: custo.toFixed(2) }))
+
+      const foraUsd = await gastoDesde(funil.concluidoEm ?? funil.atualizadoEm)
+      await tx
+        .update(funis)
+        .set({
+          estado: "lendo",
+          etapa: "lendo",
+          erro: null,
+          concluidoEm: null,
+          sinteseStatus: "nenhuma",
+          opcoes,
+          // O teto acompanha o que o estudo e o resumo novo vão custar, para não parar um funil legítimo.
+          estimativaUsd: (Number(funil.estimativaUsd ?? 0) + custo).toFixed(4),
+          gastoForaUsd: sql`${funis.gastoForaUsd} + ${foraUsd.toFixed(6)}`,
+          atualizadoEm: new Date(),
+        })
+        .where(funilDoProjeto(id))
+      await enfileirarEm(tx, "funil_avancar", { funilId: id }, { maxTentativas: MAX_TENTATIVAS_DA_TAREFA })
+      return { ok: true } as const
+    })
+  } catch (e) {
+    if (ehViolacaoDeUnico(e)) return recusa(409, t("funil.jaHaFunilEmAndamento"))
+    throw e
+  }
 }

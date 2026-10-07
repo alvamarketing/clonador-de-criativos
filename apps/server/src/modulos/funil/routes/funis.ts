@@ -6,7 +6,7 @@ import { db } from "../../../db"
 import { t } from "../../../i18n"
 import { doProjeto } from "../../../projeto-atual"
 import { etiquetas, perfis, publicacoes } from "../../pesquisa/schema"
-import { cancelarFunil, confirmarFunil, continuarFunil, criarFunil, estimativaDoFunil, fase2DoFunil } from "../acoes"
+import { cancelarFunil, confirmarFunil, continuarFunil, criarFunil, estimativaDoFunil, estudarAnunciosDoFunil, fase2DoFunil } from "../acoes"
 import {
   ANUNCIOS_NA_BUSCA_OPCOES,
   ANUNCIOS_NA_BUSCA_PADRAO,
@@ -20,6 +20,7 @@ import {
   CONCORRENTES_PADRAO,
   gastoDoFunil,
 } from "../estimativa"
+import { ANUNCIOS_POR_OFERTA_OPCOES, anunciosParaEstudar, resumoDoEstudo } from "../estudo"
 import { carregarAnunciosDoPedido, carregarDadosDoFunil, montarEtapas } from "../mapa"
 import { rankearAnunciantes } from "../ranking"
 import { funilConcorrentes, funis, modoDoFunil, type OpcoesDoFunil } from "../schema"
@@ -53,6 +54,9 @@ const corpoFunil = z
     cruzarComGoogle: z.boolean().default(true),
     // Só no modo `pessoa` (e obrigatória nele): a página cujo funil se mapeia. Nos outros modos é ignorada.
     anunciante: z.unknown().optional(),
+    // Só no modo `pessoa`: estudar os anúncios das ofertas (padrão ligado) e quantos por oferta (3, 6 ou 10).
+    estudarAnuncios: z.boolean().default(true),
+    anunciosPorOferta: z.number().int().refine((n) => (ANUNCIOS_POR_OFERTA_OPCOES as readonly number[]).includes(n)).optional(),
   })
   .superRefine((c, ctx) => {
     if ((c.modo === "anuncios" || c.modo === "pessoa") && c.anunciosNaBusca !== undefined && !anunciosNaBuscaValido(c.modo, c.anunciosNaBusca)) ctx.addIssue({ code: "custom", path: ["anunciosNaBusca"], message: MENSAGEM_ANUNCIOS_NA_BUSCA(c.modo) })
@@ -83,6 +87,8 @@ const consultaEstimativa = z
     sintese: booleano("true"),
     anunciosNaBusca: z.string().optional(),
     cruzarComGoogle: booleano("true"),
+    estudarAnuncios: booleano("true"),
+    anunciosPorOferta: z.coerce.number().refine((n) => (ANUNCIOS_POR_OFERTA_OPCOES as readonly number[]).includes(n)).optional(),
   })
   .superRefine((q, ctx) => {
     if ((q.modo === "anuncios" || q.modo === "pessoa") && q.anunciosNaBusca !== undefined && !anunciosNaBuscaValido(q.modo, Number(q.anunciosNaBusca))) ctx.addIssue({ code: "custom", path: ["anunciosNaBusca"], message: MENSAGEM_ANUNCIOS_NA_BUSCA(q.modo) })
@@ -117,7 +123,7 @@ rotasFunis.get("/funis/estimativa", zValidator("query", consultaEstimativa, corp
     lerPaginas: q.lerPaginas,
     sintese: q.sintese,
     ...(q.modo === "anuncios" ? { anunciosNaBusca: q.anunciosNaBusca, cruzarComGoogle: q.cruzarComGoogle } : {}),
-    ...(q.modo === "pessoa" ? { anunciosNaBusca: q.anunciosNaBusca } : {}),
+    ...(q.modo === "pessoa" ? { anunciosNaBusca: q.anunciosNaBusca, estudarAnuncios: q.estudarAnuncios, ...(q.anunciosPorOferta !== undefined ? { anunciosPorOferta: q.anunciosPorOferta } : {}) } : {}),
   }
   return c.json(await estimativaDoFunil(opcoes))
 })
@@ -184,6 +190,8 @@ rotasFunis.get("/funis/:id", zValidator("param", idParam), async (c) => {
 
   const dados = await carregarDadosDoFunil(funil)
   const candidatos = dados.candidatos ?? []
+  // Só no modo `pessoa`: em que ponto está o estudo dos anúncios das ofertas (a mesma análise da página Anúncios) e quanto custaria o que falta.
+  const estudo = modoDoFunil(funil.opcoes) === "pessoa" && candidatos.length > 0 ? resumoDoEstudo(await anunciosParaEstudar(funil)) : null
   // Quantos anunciantes ficaram de fora do ranking por não levarem a página, WhatsApp nem checkout. Sai dos mesmos anúncios, por código:
   // o ranking não guarda os descartados.
   const descartados = candidatos.length > 0 && funil.pedidoId ? rankearAnunciantes(await carregarAnunciosDoPedido(funil.pedidoId), new Date(), modoDoFunil(funil.opcoes) === "pessoa" ? "destino" : "anunciante").descartados : 0
@@ -210,9 +218,22 @@ rotasFunis.get("/funis/:id", zValidator("param", idParam), async (c) => {
     concorrentes: dados.concorrentes.map((x) => ({ ...x, anunciante: x.anunciante ?? null, google: x.google ?? null })),
     candidatos,
     descartados,
+    estudo,
     sintese: funil.sintese,
   })
 })
+
+/** Modo `pessoa`: estuda os anúncios das ofertas de um funil pronto, com a mesma análise da página Anúncios, e refaz o resumo com o que foi lido. */
+rotasFunis.post(
+  "/funis/:id/estudar-anuncios",
+  zValidator("param", idParam),
+  zValidator("json", z.object({ porOferta: z.number().int().optional() }).default({}), (r, c) => (r.success ? undefined : c.json({ erro: t("funil.corpoInvalido") }, 400))),
+  async (c) => {
+    const r = await estudarAnunciosDoFunil(c.req.valid("param").id, c.req.valid("json").porOferta)
+    if (!r.ok) return c.json({ erro: r.erro }, r.status)
+    return c.json({ ok: true }, 202)
+  },
+)
 
 /** Modo `anuncios`: a pessoa escolheu quem entra no funil (ids de `candidatos`), e o funil sai da pausa. */
 rotasFunis.post(

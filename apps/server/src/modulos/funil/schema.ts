@@ -78,6 +78,10 @@ export interface OpcoesDoFunil {
   cruzarComGoogle?: boolean
   /** Só no modo `pessoa` (e obrigatório nele): a página da Meta cujo funil se mapeia. `id` é o número dela (só dígitos, de 5 a 25), e `nome` o que a tela mostra. */
   anunciante?: { id: string; nome: string }
+  /** Só no modo `pessoa`: estuda os anúncios das ofertas (baixa a mídia, lê a imagem ou o vídeo por IA e classifica), pelas mesmas tarefas da página Anúncios. Padrão ligado. */
+  estudarAnuncios?: boolean
+  /** Só no modo `pessoa`: quantos anúncios estudar por oferta, os mais antigos primeiro (3, 6 ou 10; padrão 6). */
+  anunciosPorOferta?: number
 }
 
 /** O que se sabe de um anunciante pelos anúncios dele que estão no ar. Tudo calculado por código, a partir do pedido de anúncios. */
@@ -108,6 +112,20 @@ export interface AnuncioDaAmostra {
   titulo: string
   texto: string
   cta: string
+  /** O que a leitura por IA da página Anúncios (imagem, vídeo e classificação) tirou deste anúncio. Só aparece depois do estudo, e nunca fica guardado aqui: é lido do anúncio a cada pedido. */
+  estudo?: EstudoDoAnuncio
+}
+
+/** O estudo de um anúncio, resumido para a tela e para o resumo executivo. Texto de terceiros: tudo é dado. */
+export interface EstudoDoAnuncio {
+  status: "lida" | "falhou" | "pendente" | "lendo" | "sem_leitor"
+  resumo: string
+  gancho: string
+  fala: string
+  textoNaTela: string
+  descricaoVisual: string
+  cta: string
+  rotulos: string[]
 }
 
 /** Para onde os anúncios do anunciante levam. `checkout` só é registrado: nunca é aberto. */
@@ -132,7 +150,8 @@ export function etapaDoEstado(modo: ModoDoFunil, estado: EstadoDoFunil | null): 
 
 /** Quais etapas do modo a pessoa deixou ligadas. `varrendo` e a busca do Google (modo `google`) não se desligam. */
 export function etapasLigadas(modo: ModoDoFunil, opcoes: OpcoesDoFunil): Partial<Record<EtapaDoFunil, boolean>> {
-  if (modo === "pessoa") return { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas, sintetizando: opcoes.sintese }
+  // No modo `pessoa` a etapa `lendo` também estuda os anúncios; ligada se qualquer das duas leituras estiver.
+  if (modo === "pessoa") return { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas || opcoes.estudarAnuncios !== false, sintetizando: opcoes.sintese }
   return modo === "anuncios"
     ? { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas, cruzando: opcoes.cruzarComGoogle ?? true, sintetizando: opcoes.sintese }
     : { buscando: true, varrendo: true, lendo: opcoes.lerPaginas, anuncios: opcoes.anuncios, sintetizando: opcoes.sintese }

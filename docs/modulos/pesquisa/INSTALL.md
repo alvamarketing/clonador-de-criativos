@@ -1,4 +1,4 @@
-# Install the Pesquisa module (version 1.15.1)
+# Install the Pesquisa module (version 1.16.0)
 
 > This guide is also available in other languages: [Português](INSTALAR.md) and [Español](INSTALAR.es.md).
 
@@ -9,7 +9,7 @@ Spy on competitors and profiles in a single request: Meta Ad Library ads by keyw
 - The Clonador base package is already installed and opens in your browser at http://localhost:5310.
 - This module needs core **1.9.0** or newer (the version in `package.json`).
 - Keys it uses: OpenRouter, Apify, Jev (opcional). Paste each one in Settings, inside the app.
-- The file you received is called `clonador-modulo-pesquisa-1.15.1.zip`. Keep it outside the project folder.
+- The file you received is called `clonador-modulo-pesquisa-1.16.0.zip`. Keep it outside the project folder.
 - The `pnpm modulo` command uses your terminal's language (Portuguese, English or Spanish). To change it, use `--idioma pt`, `--idioma en` or `--idioma es` (for example, `pnpm modulo listar --idioma en`), or set the `CLONADOR_IDIOMA` variable.
 
 ## Install automatically (recommended)
@@ -18,7 +18,7 @@ Spy on competitors and profiles in a single request: Meta Ad Library ads by keyw
 2. Run this (change the path to where you saved the zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.15.1.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-pesquisa-1.16.0.zip
 ```
 
 3. The command checks the zip, copies the files to the right places and ends with a checklist. Every line must start with ✓. When everything works, the last line is: "Next step: restart the server (Ctrl+C and pnpm dev:all). The new tables are created automatically."
@@ -31,13 +31,13 @@ The zip has the same folder structure as the project: every file is already in i
 1. Mac or Linux, in the project folder:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-pesquisa-1.15.1.zip -d .
+unzip -o ~/Downloads/clonador-modulo-pesquisa-1.16.0.zip -d .
 ```
 
    Windows (PowerShell), in the project folder:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.15.1.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-pesquisa-1.16.0.zip .
 ```
 
 2. Restart the server (`Ctrl+C` and `pnpm dev:all`).
@@ -66,6 +66,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 **`apps/server/src/modulos/pesquisa/`**: Server: the module's entry point and what it does behind the scenes.
 
+- `apps/server/src/modulos/pesquisa/acoes-anuncios.ts`
 - `apps/server/src/modulos/pesquisa/acoes-comum.ts`
 - `apps/server/src/modulos/pesquisa/acoes-google.ts`
 - `apps/server/src/modulos/pesquisa/acoes-pedidos.ts`
@@ -326,7 +327,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `modulos/arquivos/pesquisa.json`
 
-Total: 202 files.
+Total: 203 files.
 
 ## If something goes wrong
 

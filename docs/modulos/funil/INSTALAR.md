@@ -1,4 +1,4 @@
-# Instalar o módulo Funil (versão 1.2.0)
+# Instalar o módulo Funil (versão 1.3.0)
 
 > Este guia também existe em outros idiomas: [English](INSTALL.md) e [Español](INSTALAR.es.md).
 
@@ -8,10 +8,10 @@ Escolha uma pessoa ou empresa (a página dela na Biblioteca de Anúncios) e veja
 
 - O Clonador base já está instalado e abre no navegador em http://localhost:5310.
 - Este módulo precisa de: **Pesquisa**. Para ver o que já está instalado, rode `pnpm modulo listar`.
-- O módulo **Pesquisa** precisa estar na versão **1.15.0** ou mais nova. Se o seu estiver mais antigo, instale primeiro o zip novo dele.
+- O módulo **Pesquisa** precisa estar na versão **1.16.0** ou mais nova. Se o seu estiver mais antigo, instale primeiro o zip novo dele.
 - Este módulo precisa do núcleo **1.8.0** ou mais novo (a versão que está em `package.json`).
 - Chaves que ele usa: Apify, OpenRouter, Jev (opcional). Você cola cada uma em Configurações, dentro do app.
-- O arquivo que você recebeu se chama `clonador-modulo-funil-1.2.0.zip`. Guarde-o fora da pasta do projeto.
+- O arquivo que você recebeu se chama `clonador-modulo-funil-1.3.0.zip`. Guarde-o fora da pasta do projeto.
 - O comando `pnpm modulo` fala o idioma do seu terminal (português, inglês ou espanhol). Para trocar, use `--idioma pt`, `--idioma en` ou `--idioma es` (por exemplo, `pnpm modulo listar --idioma en`), ou defina a variável `CLONADOR_IDIOMA`.
 
 ## Instalar, caminho automático (recomendado)
@@ -20,7 +20,7 @@ Escolha uma pessoa ou empresa (a página dela na Biblioteca de Anúncios) e veja
 2. Rode (troque o caminho pelo lugar onde você guardou o zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.2.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.3.0.zip
 ```
 
 3. O comando confere o zip, copia os arquivos para os lugares certos e termina com a lista de verificação. Todas as linhas devem começar com ✓. Quando tudo dá certo, a última linha é: "Próximo passo: reinicie o servidor (Ctrl+C e pnpm dev:all). As tabelas novas nascem sozinhas."
@@ -33,13 +33,13 @@ O zip tem a mesma estrutura de pastas do projeto: cada arquivo já está no cami
 1. Mac ou Linux, na pasta do projeto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-funil-1.2.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-funil-1.3.0.zip -d .
 ```
 
    Windows (PowerShell), na pasta do projeto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.2.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.3.0.zip .
 ```
 
 2. Reinicie o servidor (`Ctrl+C` e `pnpm dev:all`).
@@ -74,6 +74,7 @@ Cada arquivo vem no caminho do destino: o zip e a pasta do projeto têm a mesma 
 - `apps/server/src/modulos/funil/escolha.ts`
 - `apps/server/src/modulos/funil/estimativa.test.ts`
 - `apps/server/src/modulos/funil/estimativa.ts`
+- `apps/server/src/modulos/funil/estudo.ts`
 - `apps/server/src/modulos/funil/fila.ts`
 - `apps/server/src/modulos/funil/index.ts`
 - `apps/server/src/modulos/funil/mapa.test.ts`
@@ -125,7 +126,10 @@ Cada arquivo vem no caminho do destino: o zip e a pasta do projeto têm a mesma 
 - `apps/web/src/modulos/funil/components/funil-degraus.tsx`
 - `apps/web/src/modulos/funil/components/funil-desenho.tsx`
 - `apps/web/src/modulos/funil/components/funil-escolha.tsx`
+- `apps/web/src/modulos/funil/components/funil-estudar.tsx`
 - `apps/web/src/modulos/funil/components/funil-gasto.tsx`
+- `apps/web/src/modulos/funil/components/funil-oferta-card.tsx`
+- `apps/web/src/modulos/funil/components/funil-oferta-ficha.tsx`
 - `apps/web/src/modulos/funil/components/funil-resumo.tsx`
 - `apps/web/src/modulos/funil/components/funil-selo.tsx`
 - `apps/web/src/modulos/funil/components/funil-sintese.tsx`
@@ -161,6 +165,8 @@ Cada arquivo vem no caminho do destino: o zip e a pasta do projeto têm a mesma 
 - `apps/web/src/modulos/funil/lib/mapa-texto.ts`
 - `apps/web/src/modulos/funil/lib/novo.test.ts`
 - `apps/web/src/modulos/funil/lib/novo.ts`
+- `apps/web/src/modulos/funil/lib/oferta.test.ts`
+- `apps/web/src/modulos/funil/lib/oferta.ts`
 - `apps/web/src/modulos/funil/lib/pessoa.test.ts`
 - `apps/web/src/modulos/funil/lib/pessoa.ts`
 - `apps/web/src/modulos/funil/lib/queries.ts`
@@ -190,7 +196,7 @@ Cada arquivo vem no caminho do destino: o zip e a pasta do projeto têm a mesma 
 
 - `modulos/arquivos/funil.json`
 
-Total: 86 arquivos.
+Total: 92 arquivos.
 
 ## Se algo der errado
 

@@ -39,6 +39,8 @@ export type CodigoDeErro =
   | "nada_para_varrer"
   | "nenhuma_escolhida"
   | "muitas_paginas"
+  | "pedido_nao_coletado"
+  | "sem_enderecos_de_midia"
 
 /** Uma recusa: o status HTTP, a mensagem e o código que a rota devolve (o código serve a quem chama sem ser rota). */
 export interface FalhaDeAcao {

@@ -193,6 +193,31 @@ export interface AnuncioDaAmostra {
   titulo: string
   texto: string
   cta: string
+  /** O estudo do anúncio (a leitura por IA da página Anúncios), quando já foi feito. */
+  estudo?: EstudoDoAnuncio
+}
+
+/** O que a leitura por IA tirou de um anúncio, resumido pelo servidor. Texto de terceiros: tudo é dado. */
+export interface EstudoDoAnuncio {
+  status: "lida" | "falhou" | "pendente" | "lendo" | "sem_leitor"
+  resumo: string
+  gancho: string
+  fala: string
+  textoNaTela: string
+  descricaoVisual: string
+  cta: string
+  rotulos: string[]
+}
+
+/** Em que ponto está o estudo dos anúncios das ofertas (só no modo Pessoa). */
+export interface ResumoDoEstudo {
+  total: number
+  lidos: number
+  falharam: number
+  andando: number
+  aEstudar: number
+  /** O que falta estudar custa, em estimativa. */
+  custoUsd: number
 }
 
 /** Os anúncios de um anunciante (ou de uma oferta, no modo Pessoa), vistos pelos criativos distintos que ele sustenta. */
@@ -346,6 +371,8 @@ export interface FunilDetalhe {
     sinteseStatus: StatusSinteseDoFunil
   }
   etapas: EtapaDoFunil[]
+  /** Só no modo Pessoa, com as ofertas já escolhidas: o andamento do estudo dos anúncios. Nulo nos outros casos. */
+  estudo: ResumoDoEstudo | null
   /** Os anunciantes do ranking. Vazio antes do `aguardando` e no modo Google. */
   candidatos: CandidatoDoFunil[]
   /** Quantos anunciantes ficaram fora do ranking: sem página para ler (só rede social, loja de aplicativos ou sem destino). */

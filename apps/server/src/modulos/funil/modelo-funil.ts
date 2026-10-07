@@ -120,6 +120,21 @@ function paraOndeLeva(c: ConcorrenteDoMapa): string {
  * para onde a página leva (checkout, WhatsApp ou formulário) e a leitura da
  * página (promessa, público, oferta e preço, objeções, provas, seções, chamadas e o formulário que ela mostra). Tudo é dado de terceiros.
  */
+/** O que a leitura por IA tirou do anúncio (a mesma da página Anúncios): gancho, fala, texto na tela, visual e rótulos. Dado de terceiros, em linhas curtas. */
+function estudoParaOPrompt(x: { estudo?: import("./schema").EstudoDoAnuncio }, compacto: boolean): string[] {
+  const e = x.estudo
+  if (!e || e.status !== "lida") return []
+  const n = compacto ? 80 : 200
+  const partes = [
+    e.gancho && `gancho "${umaLinha(e.gancho, n)}"`,
+    e.fala && `fala "${umaLinha(e.fala, n)}"`,
+    e.textoNaTela && `texto na tela "${umaLinha(e.textoNaTela, n)}"`,
+    e.descricaoVisual && `visual "${umaLinha(e.descricaoVisual, n)}"`,
+    e.rotulos.length > 0 && `rótulos: ${e.rotulos.slice(0, compacto ? 4 : 8).map((r) => umaLinha(r, 30)).join(", ")}`,
+  ].filter((p): p is string => Boolean(p))
+  return partes.length > 0 ? [`      Estudo do anúncio (leitura por IA): ${partes.join(" | ")}`] : []
+}
+
 function resumoDaOferta(c: ConcorrenteDoMapa, compacto: boolean): string {
   const p = c.pagina
   const a = c.anunciante
@@ -147,6 +162,7 @@ function resumoDaOferta(c: ConcorrenteDoMapa, compacto: boolean): string {
       linhas.push("  Amostra dos anúncios desta oferta (do mais antigo ao mais novo, como a Meta os devolveu):")
       for (const x of amostra) {
         linhas.push(`    - ${x.diasNoAr !== null ? `${x.diasNoAr} dias` : "tempo no ar não consta"}, ${FORMATO_DO_ANUNCIO[x.formato]}${x.cta ? `, botão "${umaLinha(x.cta, 40)}"` : ""}: título "${umaLinha(x.titulo, limite.tituloDoAnuncio)}" | texto "${umaLinha(x.texto, limite.textoDoAnuncio)}"`)
+        linhas.push(...estudoParaOPrompt(x, compacto))
       }
     }
   }

@@ -12,10 +12,10 @@ import type { Executor } from "../pesquisa/acoes-comum"
  */
 
 /** Em que campo da carga a tarefa guarda o que ela trata. */
-export type CampoDaCarga = "buscaId" | "paginaId" | "pedidoId" | "funilId"
+export type CampoDaCarga = "buscaId" | "paginaId" | "pedidoId" | "funilId" | "publicacaoId"
 
 /** Os tipos de tarefa que o funil espera ou revive. */
-export type TipoDeEspera = "buscar_google" | "varrer_paginas_google" | "ler_paginas_google" | "descrever_pagina_google" | "coletar_anuncios" | "funil_avancar"
+export type TipoDeEspera = "buscar_google" | "varrer_paginas_google" | "ler_paginas_google" | "descrever_pagina_google" | "coletar_anuncios" | "baixar_midia" | "ler_publicacao" | "classificar_publicacao" | "funil_avancar"
 
 /** Uma tarefa `rodando` há mais que isto (sem tocar em `atualizado_em`) é um zumbi: a fila a devolve depois de 15 minutos na subida. */
 export const ZUMBI_APOS_MIN = 15

@@ -8,14 +8,17 @@ import { doProjeto } from "../../../projeto-atual"
 import { gerarSintese } from "../../../providers/openrouter"
 import { ErroTemporario, type Tarefa } from "../../../queue"
 import { chavesConfiguradas, type FalhaDeAcao } from "../../pesquisa/acoes-comum"
+import { iniciarLeituraDeAnuncios } from "../../pesquisa/acoes-anuncios"
 import { criarBuscaGoogle, iniciarLeitura, iniciarVarredura } from "../../pesquisa/acoes-google"
+import { estimarLeituraDeAnuncios } from "../../pesquisa/anuncios"
 import { PAGINAS_POR_LEITURA_MAX } from "../../pesquisa/google"
 import { criarPedidoDeAnuncios } from "../../pesquisa/acoes-pedidos"
 import { conferirOrcamento, registrarCusto } from "../../pesquisa/jobs/google-comum"
-import { buscasGoogle, paginasGoogle, pedidos } from "../../pesquisa/schema"
+import { buscasGoogle, paginasGoogle, pedidos, publicacoes } from "../../pesquisa/schema"
 import { pareceCheckoutOuEncurtado, temMarcaPropria } from "../destino"
 import { dominioDoPedidoDeAnuncios, escolherConcorrentes } from "../escolha"
-import { motivoDaTarefaParada } from "../fila"
+import { anunciosParaEstudar } from "../estudo"
+import { motivoDaTarefaParada, temTarefaViva } from "../fila"
 import {
   ANUNCIOS_NA_BUSCA_PADRAO,
   ANUNCIOS_NA_PAGINA_PADRAO,
@@ -347,9 +350,10 @@ export function emLotes<T>(lista: T[], tamanho: number): T[][] {
 
 async function passoLendo(funil: Funil): Promise<Resultado> {
   const { buscaId, paginas } = await paginasDosConcorrentes(funil)
-  if (buscaId === null || paginas.length === 0) return avancarPara(funil, "lendo")
+  if (buscaId === null || paginas.length === 0) return fimDaLeitura(funil)
   // Só se lê página que a varredura abriu: o texto já está guardado, então a leitura não paga a coleta de novo.
-  const aLer = paginas.filter((p) => p.status === "varrida").map((p) => p.id)
+  // Só lê as páginas se a pessoa deixou ligado (no modo `pessoa` a etapa também existe para estudar os anúncios).
+  const aLer = funil.opcoes.lerPaginas ? paginas.filter((p) => p.status === "varrida").map((p) => p.id) : []
   if (aLer.length > 0) {
     await conferirTeto(funil)
     await conferirOrcamento(custoDaLeitura(aLer.length))
@@ -372,6 +376,33 @@ async function passoLendo(funil: Funil): Promise<Resultado> {
       (lendo.length > 0 ? await motivoDaTarefaParada("descrever_pagina_google", "paginaId", lendo.map((p) => p.id)) : null)
     if (parou !== null) throw new FalhaDoFunil(t("funil.tarefaParou", { etapa: t("funil.etapa.lendo"), motivo: parou || t("funil.semMotivo") }))
     return esperar(t("funil.aguardando.leitura"))
+  }
+  return fimDaLeitura(funil)
+}
+
+/**
+ * O fim da etapa de leitura. No modo `pessoa`, antes de seguir, estuda os anúncios das ofertas com a MESMA análise da página Anúncios:
+ * baixar a mídia, ler a imagem ou o vídeo por IA e classificar (as tarefas da Pesquisa). Cada anúncio é reivindicado de `sem_leitor` para
+ * `pendente` dentro da ação da Pesquisa, então nenhum é lido duas vezes. O que não der para estudar (mídia que não baixou) fica como
+ * `falhou` e não para o funil.
+ */
+async function fimDaLeitura(funil: Funil): Promise<Resultado> {
+  if (modoDoFunil(funil.opcoes) !== "pessoa" || funil.opcoes.estudarAnuncios === false || !funil.pedidoId) return avancarPara(funil, "lendo")
+  const alvo = await anunciosParaEstudar(funil)
+  const novos = alvo.filter((a) => a.status === "sem_leitor")
+  if (novos.length > 0) {
+    await conferirTeto(funil)
+    await conferirOrcamento(estimarLeituraDeAnuncios(novos.map((a) => a.formato)))
+    const r = await iniciarLeituraDeAnuncios(funil.pedidoId, novos.map((a) => a.id))
+    if (!r.ok) recusar(r)
+    return esperar(t("funil.aguardando.estudo"))
+  }
+  const andando = alvo.filter((a) => a.status === "pendente" || a.status === "lendo").map((a) => a.id)
+  if (andando.length > 0) {
+    const vivas = await Promise.all((["baixar_midia", "ler_publicacao", "classificar_publicacao"] as const).map((tipo) => temTarefaViva(tipo, "publicacaoId", andando)))
+    if (vivas.some(Boolean)) return esperar(t("funil.aguardando.estudo"))
+    // Nenhuma tarefa anda e o anúncio não foi lido: a mídia não baixou ou a leitura esgotou as tentativas. Não vale parar o funil por isso.
+    await db.update(publicacoes).set({ statusLeitura: "falhou" }).where(and(inArray(publicacoes.id, andando), inArray(publicacoes.statusLeitura, ["pendente", "lendo"])))
   }
   return avancarPara(funil, "lendo")
 }

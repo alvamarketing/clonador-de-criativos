@@ -2,7 +2,7 @@
 
 > This guide is also available in other languages: [Português](INSTALAR.md) and [Español](INSTALAR.es.md).
 
-This package contains the full app with **Pesquisa** 1.15.0. Other modules come as separate zips and install on top, without touching what is already there.
+This package contains the full app with **Pesquisa** 1.16.0. Other modules come as separate zips and install on top, without touching what is already there.
 
 ## What you need
 

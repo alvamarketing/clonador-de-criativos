@@ -279,8 +279,12 @@ export function levaAoSite(d: Pick<DadosAnuncio, "dominio" | "dominioExibido">, 
 /** Preço por anúncio no plano gratuito do Apify (Facebook Ads Library Scraper, cobrança por evento). Conferido em 3 de outubro de 2026. */
 export const USD_POR_ANUNCIO = 0.0058
 /** Leitura medida em 2 de outubro de 2026: Reel de 30 s e imagem ou carrossel pelo OpenRouter e pelo Jev. */
-const USD_LEITURA_POR_VIDEO = 0.011
-const USD_LEITURA_POR_IMAGEM = 0.0055
+export const USD_LEITURA_POR_VIDEO = 0.011
+export const USD_LEITURA_POR_IMAGEM = 0.0055
+
+/** O que custa estudar estes anúncios depois de coletados (baixar a mídia e ler por IA): US$ 0,011 o vídeo, US$ 0,0055 a imagem ou o carrossel. */
+export const estimarLeituraDeAnuncios = (formatos: readonly string[]) =>
+  Math.round(formatos.reduce((soma, f) => soma + (f === "video" ? USD_LEITURA_POR_VIDEO : USD_LEITURA_POR_IMAGEM), 0) * 10_000) / 10_000
 /** Hipótese de estimativa: se vídeos entram, 40% dos anúncios são vídeo. */
 const FRACAO_DE_VIDEOS = 0.4
 

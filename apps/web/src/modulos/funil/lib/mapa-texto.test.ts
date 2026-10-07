@@ -111,6 +111,7 @@ function detalhe(extra: Partial<FunilDetalhe> = {}): FunilDetalhe {
       sinteseStatus: "pronta",
     },
     etapas: [],
+    estudo: null,
     candidatos: [],
     descartados: 0,
     concorrentes: [completo, vazio],

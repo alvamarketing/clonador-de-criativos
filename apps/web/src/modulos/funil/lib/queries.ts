@@ -171,6 +171,16 @@ export function useConfirmarFunil(id: string) {
   })
 }
 
+/** Manda estudar os anúncios das ofertas de um funil pronto (o custo está à vista no cifrão do botão). Fica "pendente" até a página mostrar o novo estado. */
+export function useEstudarAnuncios(id: string) {
+  const cliente = useQueryClient()
+  return useMutation({
+    mutationFn: (porOferta?: number) => apiFunil.estudarAnuncios(id, porOferta),
+    onSuccess: () => atualizarFunil(cliente, id),
+    onError: () => cliente.invalidateQueries({ queryKey: chaveDoFunil(id) }),
+  })
+}
+
 /** Manda cancelar. Pelo mesmo motivo do continuar, fica "pendente" até a página mostrar o estado novo. */
 export function useCancelarFunil(id: string) {
   const cliente = useQueryClient()

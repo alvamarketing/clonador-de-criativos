@@ -2,7 +2,7 @@
 
 > Este guia também existe em outros idiomas: [English](INSTALL.md) e [Español](INSTALAR.es.md).
 
-Este pacote traz o app completo com **Pesquisa** 1.15.0. Outros módulos chegam em zips separados e se instalam por cima, sem mexer no que já existe.
+Este pacote traz o app completo com **Pesquisa** 1.16.0. Outros módulos chegam em zips separados e se instalam por cima, sem mexer no que já existe.
 
 ## O que você precisa ter
 

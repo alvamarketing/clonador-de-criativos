@@ -23,6 +23,7 @@ import {
   type OpcoesDoFunil,
   type StatusSinteseDoFunil,
 } from "./schema"
+import { anexarEstudos } from "./estudo"
 import { classificarDestino, type AnuncioParaRanking } from "./ranking"
 
 /**
@@ -457,6 +458,9 @@ export async function carregarDadosDoFunil(funil: { id: string; buscaId: string 
       ...(porAnuncios ? { anunciante: candidato ? { anuncianteId: candidato.anuncianteId, nome: candidato.nome, pageUrl: candidato.pageUrl, metricas: candidato.metricas, entrada: candidato.entrada } : null, google: l.google ?? null } : {}),
     }
   })
+
+  // No modo `pessoa`, cada anúncio da amostra leva o estudo dele (a leitura por IA da página Anúncios), quando já foi feito.
+  if (porPessoa && funil.pedidoId) await anexarEstudos(funil.pedidoId, candidatosCompletos.flatMap((c) => c.metricas.amostra ?? []))
 
   const colheitaPedido = porAnuncios && funil.pedidoId ? pedidoPorId.get(funil.pedidoId) : undefined
   const colheitaAnuncios = anunciosLinhas.filter((a) => a.anuncio)

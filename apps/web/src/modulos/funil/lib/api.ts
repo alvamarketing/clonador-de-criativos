@@ -60,6 +60,13 @@ export const apiFunil = {
       method: "POST",
     }),
 
+  /** Estuda os anúncios das ofertas de um funil pronto, com a mesma análise da página Anúncios, e refaz o resumo. */
+  estudarAnuncios: (id: string, porOferta?: number) =>
+    servidor<{ ok: boolean }>(`/funis/${encodeURIComponent(id)}/estudar-anuncios`, {
+      method: "POST",
+      body: JSON.stringify(porOferta === undefined ? {} : { porOferta }),
+    }),
+
   cancelar: (id: string) =>
     servidor<{ ok: boolean }>(`/funis/${encodeURIComponent(id)}/cancelar`, {
       method: "POST",

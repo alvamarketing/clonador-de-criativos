@@ -24,10 +24,13 @@ export function ColunaDoConcorrente({
   concorrente,
   contexto,
   destacada,
+  emFicha = false,
 }: {
   concorrente: ConcorrenteDoFunil
   contexto: ContextoDosDegraus
   destacada: boolean
+  /** Dentro da ficha da oferta a coluna ocupa a largura toda, em vez dos 19 rem da faixa que rola. */
+  emFicha?: boolean
 }) {
   const numero = concorrente.indice
   const degraus = degrausDoConcorrente(concorrente, contexto)
@@ -43,7 +46,8 @@ export function ColunaDoConcorrente({
       tabIndex={-1}
       aria-labelledby={`${idDaColuna(numero)}-titulo`}
       className={cn(
-        "surface w-[19rem] shrink-0 snap-start scroll-mt-24 space-y-4 p-4 transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "surface space-y-4 p-4 transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        !emFicha && "w-[19rem] shrink-0 snap-start scroll-mt-24",
         destacada && "ring-2 ring-brand-soft"
       )}
     >

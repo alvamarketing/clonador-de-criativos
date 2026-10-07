@@ -182,7 +182,7 @@ describe("estimativa do modo pessoa, em duas fases e sem o Google", () => {
     await carregarModulos(["pesquisa", "funil"])
   })
 
-  const PESSOA: OpcoesDoFunil = { ...TUDO, modo: "pessoa", anunciosNaBusca: 50, anunciante: { id: "738424242687707", nome: "Pedro Sobral - CST" } }
+  const PESSOA: OpcoesDoFunil = { ...TUDO, modo: "pessoa", estudarAnuncios: false, anunciosNaBusca: 50, anunciante: { id: "738424242687707", nome: "Pedro Sobral - CST" } }
 
   it("a Fase 1 puxa os anúncios ativos da página (padrão 50, opções 30, 50 e 100), a US$ 0,0058 cada", () => {
     expect(ANUNCIOS_NA_PAGINA_PADRAO).toBe(50)

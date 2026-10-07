@@ -10,6 +10,8 @@ export default {
   "pesquisa.pedidos.marcaNaoEncontrada": "Brand not found.",
   "pesquisa.pedidos.limiteDoDia": "This request doesn't fit in the daily spending limit (US$ {limite}): US$ {hoje} has already been spent today and the request costs about US$ {custo}. Raise the limit in Costs or ask for fewer ads.",
   "pesquisa.pedidos.naoEncontrado": "request not found",
+  "pesquisa.leituraAnuncios.pedidoNaoColetado": "the ad request has not finished collecting yet",
+  "pesquisa.leituraAnuncios.semEnderecos": "The media links of these ads have expired. Collect the page again to study them",
   "pesquisa.pedidos.buscaFalhou": "The search failed.",
   "pesquisa.analises.corpoInvalido": "Enter the profile and a quantity from 1 to 50.",
   "pesquisa.analises.perfilInvalido": "That profile name doesn't look valid. Try something like @profilename.",

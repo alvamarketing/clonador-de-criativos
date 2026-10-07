@@ -242,7 +242,7 @@ describe("modo pessoa: etapas, rótulos e o que cada uma já fez", () => {
     await carregarModulos(["pesquisa", "funil"])
   })
 
-  const PESSOA: OpcoesDoFunil = { ...TUDO, modo: "pessoa", anunciosNaBusca: 50, anunciante: { id: "738424242687707", nome: "Pedro Sobral - CST" } }
+  const PESSOA: OpcoesDoFunil = { ...TUDO, modo: "pessoa", estudarAnuncios: false, anunciosNaBusca: 50, anunciante: { id: "738424242687707", nome: "Pedro Sobral - CST" } }
   const METRICAS = { criativosAtivos: 4, criativoDias: 400, sustentados90: 2, maisAntigoDias: 200, copias: 4, distribuicao: { ate30: 1, de31a90: 1, de91a180: 1, de181a365: 1, acima365: 0 }, formatos: { video: 1, imagem: 3, carrossel: 0 } }
   const candidato = (posicao: number): CandidatoDoFunil => ({ id: `k${posicao}`, posicao, anuncianteId: "738424242687707", nome: `go.pedrosobral.com.br/oferta-${posicao}`, pageUrl: null, escolhido: true, metricas: METRICAS, entrada: { tipo: "pagina", url: `https://go.pedrosobral.com.br/oferta-${posicao}`, dominio: "go.pedrosobral.com.br" } })
   const concorrente = (indice: number, extra: Partial<ConcorrenteDoMapa> = {}): ConcorrenteDoMapa => ({ id: `c${indice}`, indice, dominio: `go.pedrosobral.com.br/oferta-${indice}`, posicao: indice, pagina: null, destinos: SEM_DESTINOS, anuncios: null, caminho: [], ...extra })

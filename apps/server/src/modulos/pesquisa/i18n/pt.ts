@@ -10,6 +10,8 @@ export default {
   "pesquisa.pedidos.marcaNaoEncontrada": "Marca não encontrada.",
   "pesquisa.pedidos.limiteDoDia": "O limite de gasto do dia (US$ {limite}) não comporta este pedido: já foram US$ {hoje} hoje e ele custa cerca de US$ {custo}. Aumente o limite em Custos ou peça menos anúncios.",
   "pesquisa.pedidos.naoEncontrado": "pedido não encontrado",
+  "pesquisa.leituraAnuncios.pedidoNaoColetado": "o pedido de anúncios ainda não terminou de coletar",
+  "pesquisa.leituraAnuncios.semEnderecos": "Os endereços da mídia desses anúncios expiraram. Colete a página de novo para estudá-los",
   "pesquisa.pedidos.buscaFalhou": "A busca falhou.",
   "pesquisa.analises.corpoInvalido": "Informe o perfil e uma quantidade de 1 a 50.",
   "pesquisa.analises.perfilInvalido": "Esse nome de perfil não parece válido. Use algo como @nomedoperfil.",

@@ -186,6 +186,14 @@ export interface PedidoResumo extends ComEtiquetas {
   anunciantes: number
 }
 
+/** Os anúncios de uma pessoa ou negócio (parte deles, os que ficam mais tempo no ar) e os totais de todos. */
+export interface AnunciosDaEtiqueta {
+  total: number
+  ativos: number
+  diasDoMaisAntigo: number | null
+  anuncios: Anuncio[]
+}
+
 export interface ResumoAnuncios {
   total: number
   ativos: number

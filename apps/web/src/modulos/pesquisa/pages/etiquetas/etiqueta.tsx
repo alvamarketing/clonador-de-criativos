@@ -30,7 +30,9 @@ import {
 } from "@/modulos/pesquisa/components/anuncios-util"
 import { EtiquetaJuntarDialog } from "@/modulos/pesquisa/components/etiqueta-juntar-dialog"
 import {
+  SecaoAnunciosDele,
   SecaoBuscas,
+  SecaoPaginasDele,
   SecaoCriativos,
   SecaoOrganico,
   SecaoPedidos,
@@ -360,6 +362,8 @@ export function EtiquetaPage() {
       ) : (
         <>
           {contagens.organico > 0 && <SecaoOrganico etiqueta={etiqueta.id} />}
+          {contagens.anuncios > 0 && <SecaoAnunciosDele etiqueta={etiqueta.id} />}
+          {contagens.paginas > 0 && <SecaoPaginasDele etiqueta={etiqueta.id} />}
           {contagens.anuncios > 0 && (
             <SecaoPedidos etiqueta={etiqueta.id} tipo="palavra" />
           )}

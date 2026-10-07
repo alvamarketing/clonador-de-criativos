@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ErroApi } from "@/lib/api"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { Encaixe } from "@/registro-modulos"
 import { temModulo } from "@/registro-modulos"
 import {
   mensagemDeErro,
@@ -362,6 +363,7 @@ export function EtiquetaPage() {
       ) : (
         <>
           {contagens.organico > 0 && <SecaoOrganico etiqueta={etiqueta.id} />}
+          <Encaixe nome="pesquisa:etiqueta-blocos" props={{ etiquetaId: etiqueta.id }} />
           {contagens.anuncios > 0 && <SecaoAnunciosDele etiqueta={etiqueta.id} />}
           {contagens.paginas > 0 && <SecaoPaginasDele etiqueta={etiqueta.id} />}
           {contagens.anuncios > 0 && (

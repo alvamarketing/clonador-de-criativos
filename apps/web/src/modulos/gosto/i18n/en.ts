@@ -135,6 +135,9 @@ export default {
   "gosto.acompanhar.seloSemEtiqueta": "Already in {redes}",
   "gosto.acompanhar.interesse_one": "Follow the {count} Interest account",
   "gosto.acompanhar.interesse_other": "Follow the {count} Interest accounts",
+  "gosto.pessoa.titulo": "What you have seen from them",
+  "gosto.pessoa.mostrando": "Showing {mostrando} of {total} pieces of content.",
+  "gosto.pessoa.abrir": "Open in My taste",
   "gosto.acompanhar.titulo": "Follow the Interest accounts",
   "gosto.acompanhar.confirma_one":
     "This creates {count} followed profile in {redes} and in {pessoas}. It collects nothing. At most it costs a few cents for the AI to tell whether each one is a person or a business. To collect its posts, use {atualizar} in {redes}, which shows the cost first.",

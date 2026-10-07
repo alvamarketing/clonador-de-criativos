@@ -7,7 +7,8 @@ import { t } from "../../../i18n"
 import { acompanharContas } from "../acompanhar"
 import { ESCOPOS, estimarClassificacao, estimarSeguidores, pedirClassificacao, pedirSeguidores } from "../acoes"
 import { filtrarContas, FILTROS_DE_CLASSE, ordenarContas, ORDENS } from "../contas"
-import { aceitarSugestoes, analisarGosto, apagarTudo, decidirConta, estadoDoGosto, itensDaConta, listarContas } from "../dados"
+import { aceitarSugestoes, analisarGosto, apagarTudo, decidirConta, estadoDoGosto, itensDaConta, itensDaEtiqueta, listarContas } from "../dados"
+import { obterEtiqueta } from "../../pesquisa/etiquetas"
 import { ErroDeImportacao, importarZip } from "../importacao"
 import { ExcessoNaImportacao, LIMITES_DA_IMPORTACAO } from "../importar"
 import { ErroDeZip, LIMITES } from "../zip"
@@ -109,6 +110,14 @@ rotasGosto.get("/gosto/contas/:id/itens", zValidator("param", idParam, corpoInva
   // Conta de outro projeto é "não encontrada", igual a um id que não existe.
   if (!itens) return c.json({ erro: t("gosto.contaNaoEncontrada") }, 404)
   return c.json(itens)
+})
+
+// O mesmo, a partir de uma pessoa ou negócio da Pesquisa (a página dele em Pessoas e negócios). Sem conta no Meu gosto, o corpo é nulo.
+rotasGosto.get("/gosto/etiquetas/:id/itens", zValidator("param", idParam, corpoInvalido), async (c) => {
+  const { id } = c.req.valid("param")
+  // Etiqueta de outro projeto é "não encontrada", igual a um id que não existe.
+  if (!(await obterEtiqueta(id))) return c.json({ erro: t("gosto.etiquetaNaoEncontrada") }, 404)
+  return c.json(await itensDaEtiqueta(id))
 })
 
 rotasGosto.post("/gosto/contas/decisao", zValidator("json", z.object({ aceitarSugestoes: z.literal(true) }), corpoInvalido), async (c) => c.json({ alteradas: await aceitarSugestoes() }))

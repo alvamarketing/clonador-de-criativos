@@ -3,6 +3,7 @@ import type { ModuloWeb } from "@/registro-modulos"
 import en from "./i18n/en"
 import es from "./i18n/es"
 import pt from "./i18n/pt"
+import { BlocoGostoDaPessoa } from "./components/gosto-bloco-pessoa"
 import { GostoPage } from "./pages/gosto"
 
 /**
@@ -25,5 +26,7 @@ export const modulo: ModuloWeb = {
       icone: Heart,
     },
   ],
+  // Na página de uma pessoa ou negócio (Pessoas e negócios), o que a pessoa viu, curtiu e salvou dele.
+  encaixes: { "pesquisa:etiqueta-blocos": BlocoGostoDaPessoa },
   mensagens: { pt, en, es },
 }

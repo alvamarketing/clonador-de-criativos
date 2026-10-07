@@ -12,6 +12,8 @@ import { AdicionarRedeDialog } from "@/modulos/pesquisa/components/adicionar-red
 import { AgendaDialog } from "@/modulos/pesquisa/components/agenda-dialog"
 import { AtualizarDialog } from "@/modulos/pesquisa/components/atualizar-dialog"
 import { CanalCard } from "@/modulos/pesquisa/components/canal-card"
+import { PublicacoesDaConta } from "@/modulos/pesquisa/components/publicacoes-da-conta"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Avatar, itemLista } from "@/modulos/pesquisa/components/perfil-card"
 import { RedeIcone } from "@/modulos/pesquisa/components/rede-icone"
 import { apiPesquisa } from "@/modulos/pesquisa/lib/api"
@@ -107,6 +109,32 @@ export function AcompanhadoPage() {
           ))}
         </motion.div>
       </section>
+
+      {contas.length > 0 && (
+        <section className="space-y-4" aria-labelledby="publicacoes">
+          <h2 id="publicacoes" className="text-lg font-medium">
+            {t("pesquisa.acompanhado.publicacoes")}
+          </h2>
+          {contas.length === 1 ? (
+            <PublicacoesDaConta contaId={contas[0]!.id} />
+          ) : (
+            <Tabs defaultValue={(contas.find((c) => c.totalPublicacoes > 0) ?? contas[0]!).id} className="gap-4">
+              <TabsList>
+                {contas.map((c) => (
+                  <TabsTrigger key={c.id} value={c.id}>
+                    <RedeIcone rede={c.plataforma} comNome />
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {contas.map((c) => (
+                <TabsContent key={c.id} value={c.id}>
+                  <PublicacoesDaConta contaId={c.id} />
+                </TabsContent>
+              ))}
+            </Tabs>
+          )}
+        </section>
+      )}
 
       {faltam.length > 0 && (
         <section className="space-y-3" aria-labelledby="adicionar">

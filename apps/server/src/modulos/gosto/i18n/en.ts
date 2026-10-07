@@ -4,6 +4,7 @@ export default {
   "gosto.apify.falhou": "Apify could not read the profiles this time. Use Read followers to try again.",
   "gosto.apify.vazio": "Apify finished without returning any profile. The accounts are still unread: use Read followers to try again.",
   "gosto.contaNaoEncontrada": "Account not found.",
+  "gosto.etiquetaNaoEncontrada": "Person or business not found.",
   "gosto.corpoInvalido": "Invalid request. Check the data you sent.",
   "gosto.estimativa.classificacao.detalhe": "{n} captions, one Jev query per post. Only the caption and the format go to Jev.",
   "gosto.estimativa.classificacao.rotulo": "Content classification (Jev)",

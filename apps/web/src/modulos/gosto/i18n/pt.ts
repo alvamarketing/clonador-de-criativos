@@ -133,6 +133,9 @@ export default {
   "gosto.acompanhar.seloSemEtiqueta": "Já está em {redes}",
   "gosto.acompanhar.interesse_one": "Acompanhar a {count} de Interesse",
   "gosto.acompanhar.interesse_other": "Acompanhar as {count} de Interesse",
+  "gosto.pessoa.titulo": "O que você viu dele",
+  "gosto.pessoa.mostrando": "Mostrando {mostrando} de {total} conteúdos.",
+  "gosto.pessoa.abrir": "Abrir no Meu gosto",
   "gosto.acompanhar.titulo": "Acompanhar as contas de Interesse",
   "gosto.acompanhar.confirma_one":
     "Isto cria {count} acompanhado em {redes} e em {pessoas}. Não coleta nada. No máximo gasta centavos para a IA descobrir se cada um é pessoa ou negócio. Para coletar as publicações dele, use {atualizar} em {redes}, que mostra o custo antes.",

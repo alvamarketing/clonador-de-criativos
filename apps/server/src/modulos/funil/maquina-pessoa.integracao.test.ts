@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   iniciarBuscaGoogle: vi.fn(),
   iniciarLeituraDePaginas: vi.fn(),
   iniciarColetaAnuncios: vi.fn(),
+  iniciarTransparencia: vi.fn(),
   chamarJev: vi.fn(),
   gerarJson: vi.fn(),
   gerarSintese: vi.fn(),
@@ -32,6 +33,10 @@ const mocks = vi.hoisted(() => ({
   falhas: new Set<string>(),
   /** Os anúncios que a Meta "devolve" para a página. */
   anunciosDaPagina: [] as unknown[],
+  /** Os anúncios que o Transparency Center do Google "devolve" (nunca vem texto do anúncio: só quem anuncia, o formato e as datas). */
+  anunciosDoGoogle: [] as unknown[],
+  /** Quando ligado, a execução do Google termina como FAILED no Apify. */
+  googleFalha: false,
   /** Quando preenchido, esperar a execução do Apify dá este erro (a Apify fora do ar): a tarefa já guardou o `runId`. */
   esperaErro: null as Error | null,
   sequencia: 0,
@@ -39,6 +44,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../providers/apify", () => ({ esperarColeta: mocks.esperarColeta, baixarItens: mocks.baixarItens, chamar: vi.fn() }))
 vi.mock("../pesquisa/providers/apify-google", () => ({ iniciarBuscaGoogle: mocks.iniciarBuscaGoogle, iniciarLeituraDePaginas: mocks.iniciarLeituraDePaginas }))
 vi.mock("../pesquisa/providers/apify-anuncios", () => ({ iniciarColetaAnuncios: mocks.iniciarColetaAnuncios }))
+vi.mock("./providers/apify-transparencia", () => ({ iniciarTransparencia: mocks.iniciarTransparencia }))
 vi.mock("../../providers/jev", async (original) => ({ ...(await original<typeof import("../../providers/jev")>()), chamarJev: mocks.chamarJev }))
 vi.mock("../../providers/openrouter", async (original) => ({ ...(await original<typeof import("../../providers/openrouter")>()), gerarJson: mocks.gerarJson, gerarSintese: mocks.gerarSintese }))
 
@@ -172,7 +178,7 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
   let ESPACO_PADRAO: string
 
   const json = async <T = Record<string, unknown>>(r: Response) => (await r.json()) as T
-  const CORPO = { modo: "pessoa", termo: NOME, pais: "br", anunciante: { id: PAGINA, nome: NOME }, concorrentes: 5, estudarAnuncios: false, lerPaginas: true, sintese: true, anunciosNaBusca: 50 }
+  const CORPO = { modo: "pessoa", termo: NOME, pais: "br", anunciante: { id: PAGINA, nome: NOME }, concorrentes: 5, estudarAnuncios: false, lerPaginas: true, sintese: true, anunciosNaBusca: 50, cruzarComGoogle: false }
   const criar = async (corpo: Record<string, unknown> = {}, headers: Record<string, string> = {}) => {
     const r = await pedir("/funis", { method: "POST", body: JSON.stringify({ ...CORPO, ...corpo }), headers })
     return { status: r.status, corpo: await json<{ id?: string; erro?: string }>(r) }
@@ -336,6 +342,8 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
     mocks.falhas = new Set()
     mocks.esperaErro = null
     mocks.sequencia = 0
+    mocks.googleFalha = false
+    mocks.anunciosDoGoogle = []
     mocks.anunciosDaPagina = anunciosBons()
     mocks.iniciarBuscaGoogle.mockReset().mockImplementation(async () => {
       const id = `run-busca-${++mocks.sequencia}`
@@ -352,6 +360,13 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
       const id = `run-anuncios-${++mocks.sequencia}`
       mocks.conjuntos[`ds-${id}`] = mocks.anunciosDaPagina
       mocks.usos[id] = 0.29
+      return { id, status: "RUNNING", defaultDatasetId: `ds-${id}` }
+    })
+    mocks.iniciarTransparencia.mockReset().mockImplementation(async () => {
+      const id = `run-google-${++mocks.sequencia}`
+      mocks.conjuntos[`ds-${id}`] = mocks.anunciosDoGoogle
+      mocks.usos[id] = 0.034
+      if (mocks.googleFalha) mocks.falhas.add(id)
       return { id, status: "RUNNING", defaultDatasetId: `ds-${id}` }
     })
     mocks.esperarColeta.mockReset().mockImplementation(async (id: string) => {
@@ -424,8 +439,8 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
     await fixarAPausa(id)
     const d1 = await detalhe(id)
     expect(d1.funil).toMatchObject({ modo: "pessoa", estado: "aguardando", etapa: "aguardando", opcoes: { anunciante: { id: PAGINA, nome: NOME } } })
-    expect(d1.etapas.map((e) => [e.id, e.estado])).toEqual([["colhendo", "pronta"], ["aguardando", "andando"], ["varrendo", "pendente"], ["lendo", "pendente"], ["sintetizando", "pendente"]])
-    expect(d1.etapas.map((e) => e.rotulo)).toEqual(["Anúncios ativos da página", "Escolha das ofertas", "Abertura das páginas", "Leitura das páginas", "Resumo executivo"])
+    expect(d1.etapas.map((e) => [e.id, e.estado])).toEqual([["colhendo", "pronta"], ["aguardando", "andando"], ["varrendo", "pendente"], ["lendo", "pendente"], ["cruzando", "pulada"], ["sintetizando", "pendente"]])
+    expect(d1.etapas.map((e) => e.rotulo)).toEqual(["Anúncios ativos da página", "Escolha das ofertas", "Abertura das páginas", "Leitura das páginas", "Anúncios do Google", "Resumo executivo"])
     expect(d1.etapas[0]!.detalhe).toBe("29 anúncios ativos da página.")
     expect(d1.etapas[1]!.detalhe).toBe("Escolha as ofertas que entram no mapa e confirme.")
     expect(d1.candidatos.map((c) => [c.nome, c.escolhido])).toEqual(TODAS.map((o) => [NOMES[o], true]))
@@ -473,8 +488,8 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
     const d = await detalhe(id)
     expect(d.funil).toMatchObject({ estado: "pronto", etapa: "sintetizando", sinteseStatus: "pronta" })
     expect(d.funil.gastoUsd).toBeLessThan(d.funil.estimativaUsd * 1.5)
-    expect(d.etapas.map((e) => [e.id, e.estado])).toEqual([["colhendo", "pronta"], ["aguardando", "pronta"], ["varrendo", "pronta"], ["lendo", "pronta"], ["sintetizando", "pronta"]])
-    expect(d.etapas.map((e) => e.detalhe)).toEqual(["29 anúncios ativos da página.", "5 ofertas escolhidas de 5.", "3 de 3 páginas abertas. (2 sem página: WhatsApp ou checkout.)", "3 de 3 páginas lidas.", ""])
+    expect(d.etapas.map((e) => [e.id, e.estado])).toEqual([["colhendo", "pronta"], ["aguardando", "pronta"], ["varrendo", "pronta"], ["lendo", "pronta"], ["cruzando", "pulada"], ["sintetizando", "pronta"]])
+    expect(d.etapas.map((e) => e.detalhe)).toEqual(["29 anúncios ativos da página.", "5 ofertas escolhidas de 5.", "3 de 3 páginas abertas. (2 sem página: WhatsApp ou checkout.)", "3 de 3 páginas lidas.", "", ""])
     expect(d.candidatos).toHaveLength(5)
     expect(d.descartados).toBe(5)
 
@@ -666,14 +681,14 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
     expect(JSON.stringify(d.candidatos)).toContain("Gancho de teste")
   })
 
-  it("o POST do modo pessoa guarda o que a pessoa escolheu (página e quantos anúncios) e a estimativa; o Google não entra nas opções", async () => {
+  it("o POST do modo pessoa guarda o que a pessoa escolheu (página, quantos anúncios e o Google) e a estimativa", async () => {
     const r = await criar({ concorrentes: 3, anunciosNaBusca: 100, cruzarComGoogle: true, lerPaginas: false, sintese: false, estudarAnuncios: true, anunciosPorOferta: 6, anunciante: { id: `  ${PAGINA} `, nome: "  Pedro   Sobral \n CST  " } })
     expect(r.status, JSON.stringify(r.corpo)).toBe(202)
     const funil = await funilDe(r.corpo.id!)
     expect(funil.termo).toBe(NOME)
-    expect(funil.opcoes).toEqual({ modo: "pessoa", concorrentes: 3, anuncios: true, anunciosPorConcorrente: 10, lerPaginas: false, sintese: false, anunciosNaBusca: 100, anunciante: { id: PAGINA, nome: "Pedro Sobral CST" }, estudarAnuncios: true, anunciosPorOferta: 6 })
-    // US$ 0,58 de anúncios, a varredura de US$ 0,05 e o estudo de até 6 anúncios por oferta (3 x 6 x US$ 0,011): sem leitura de página e sem resumo
-    expect(Number(funil.estimativaUsd)).toBeCloseTo(0.58 + 0.05 + 3 * 6 * 0.011, 3)
+    expect(funil.opcoes).toEqual({ modo: "pessoa", concorrentes: 3, anuncios: true, anunciosPorConcorrente: 10, lerPaginas: false, sintese: false, anunciosNaBusca: 100, anunciante: { id: PAGINA, nome: "Pedro Sobral CST" }, estudarAnuncios: true, anunciosPorOferta: 6, cruzarComGoogle: true })
+    // US$ 0,58 de anúncios, a varredura de US$ 0,05, o estudo de até 6 anúncios por oferta (3 x 6 x US$ 0,011) e o Google (3 x US$ 0,04): sem leitura de página e sem resumo
+    expect(Number(funil.estimativaUsd)).toBeCloseTo(0.58 + 0.05 + 3 * 6 * 0.011 + 3 * 0.04, 3)
     expect(await db.select().from(schema.pedidos)).toHaveLength(0)
     expect((await json<{ modo: string; termo: string }[]>(await pedir("/funis")))[0]).toMatchObject({ modo: "pessoa", termo: NOME })
   })
@@ -708,7 +723,7 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
     expect(e.fase1Usd).toBeCloseTo(0.29, 4)
     // A Fase 2 de teto: varredura 0,05, leitura das páginas 0,0258, estudo de 5 x 6 anúncios (US$ 0,011 cada, como vídeo) e o resumo 0,08
     expect(e.fase2Usd).toBeCloseTo(0.05 + 0.0258 + 5 * 6 * 0.011 + 0.08, 3)
-    expect(e.etapas.map((x) => [x.id, x.fase])).toEqual([["colhendo", 1], ["varrendo", 2], ["lendo", 2], ["sintetizando", 2]])
+    expect(e.etapas.map((x) => [x.id, x.fase])).toEqual([["colhendo", 1], ["varrendo", 2], ["lendo", 2], ["cruzando", 2], ["sintetizando", 2]])
     // Sem o estudo, a Fase 2 volta a custar só o que custava
     expect((await json<{ fase2Usd: number }>(await pedir("/funis/estimativa?modo=pessoa&estudarAnuncios=false"))).fase2Usd).toBeCloseTo(0.1558, 3)
     expect((await json<{ fase1Usd: number }>(await pedir("/funis/estimativa?modo=pessoa&anunciosNaBusca=100"))).fase1Usd).toBeCloseTo(0.58, 4)
@@ -770,6 +785,208 @@ describe.skipIf(!bancoLigado)("Funil por pessoa: a máquina de estados, de ponta
       expect({ funil: JSON.stringify(await funilDe(id)), candidatos: JSON.stringify(await candidatosDe(id)), tarefas: (await db.select().from(schema.tarefas)).length }).toEqual(antes)
       // o B pode ter o próprio funil por pessoa ao mesmo tempo
       expect((await criar({}, comoB)).status).toBe(202)
+    } finally {
+      await limparTabelas(TABELAS)
+      await db.execute(sql`delete from espacos where id = ${B}`)
+    }
+  })
+
+  // ---- os anúncios do Google (Transparency Center) --------------------------------------------------------------------------
+
+  const anunciosDoGoogle = () => [
+    { creativeId: "CR1", advertiserId: "AR1", advertiserName: "Pedro Sobral Educação", domain: "go.pedrosobral.com.br", format: "IMAGE", shownForDays: 210 },
+    { creativeId: "CR2", advertiserId: "AR1", advertiserName: "Pedro Sobral Educação", domain: "pedrosobral.com.br", format: "VIDEO", shownForDays: 35 },
+    { creativeId: "CR3", advertiserId: "AR2", advertiserName: "Escola Beta", domain: "escolabeta.com.br", format: "TEXT", shownForDays: 12 },
+  ]
+  const googleDe = async (id: string) => (await concorrentesDe(id)).map((c) => [c.dominio, c.google?.transparencia ? [c.google.transparencia.status, c.google.transparencia.dominio, c.google.transparencia.anuncios] : null])
+  const custosDoGoogle = async () => (await db.select().from(schema.custos)).filter((c) => c.operacao.startsWith("transparencia:"))
+  /** Roda tudo, menos a consulta ao Google, até ela entrar na fila. */
+  async function ateAConsultaDoGoogle(id: string) {
+    for (let i = 0; i < 40 && (await tarefasDe("consultar_transparencia")).length === 0; i++) await passada((t) => t.tipo !== "consultar_transparencia")
+    return tarefasDe("consultar_transparencia")
+  }
+  const AB_E = ["A", "B", "E"] as (keyof typeof NOMES)[]
+
+  it("com o Google ligado: uma consulta só, com os domínios de marca própria das ofertas marcadas, o resultado vai para cada oferta e o resumo o cita", async () => {
+    mocks.anunciosDoGoogle = anunciosDoGoogle()
+    const id = await ateAPausa({ cruzarComGoogle: true })
+    expect((await funilDe(id)).opcoes).toMatchObject({ cruzarComGoogle: true })
+    // o teto do funil inteiro ganha US$ 0,04 por oferta (5 x US$ 0,04)
+    expect(Number((await funilDe(id)).estimativaUsd)).toBeCloseTo(0.4458 + 0.2, 3)
+    expect((await confirmar(id, await idsDe(id, TODAS))).status).toBe(202)
+    expect(await ateOFim(id)).toBe("pronto")
+
+    // A e B são o mesmo domínio e E é outro; C (WhatsApp) e D (checkout) não têm domínio de marca: uma consulta, dois domínios
+    expect(mocks.iniciarTransparencia).toHaveBeenCalledTimes(1)
+    expect(mocks.iniciarTransparencia.mock.calls[0]![0]).toEqual({ dominios: ["pedrosobral.com.br", "escolabeta.com.br"], tetoUsd: 0.12 })
+    expect(await googleDe(id)).toEqual([
+      [NOMES.A, ["ok", "pedrosobral.com.br", 2]],
+      [NOMES.B, ["ok", "pedrosobral.com.br", 2]],
+      [NOMES.C, null],
+      [NOMES.D, null],
+      [NOMES.E, ["ok", "escolabeta.com.br", 1]],
+    ])
+    const [a] = await concorrentesDe(id)
+    expect(a!.google).toMatchObject({ anunciosPagos: false, posicao: null, transparencia: { maisAntigoDias: 210, formatos: { imagem: 1, video: 1, texto: 0, outros: 0 }, anunciantes: [{ nome: "Pedro Sobral Educação", anuncios: 2 }], url: "https://adstransparency.google.com/?region=BR&domain=pedrosobral.com.br" } })
+    // o gasto real da execução entra no livro de custos, uma vez
+    expect((await custosDoGoogle()).map((c) => [c.operacao, Number(c.usd)])).toEqual([["transparencia:run-google-" + mocks.sequencia, 0.034]])
+    // o mapa: a etapa fecha contando quem tem anúncio no Google, e o resumo recebe o que o Google mostrou, dito como do domínio
+    const d = await detalhe(id)
+    expect(d.etapas.find((e) => e.id === "cruzando")).toMatchObject({ rotulo: "Anúncios do Google", estado: "pronta", detalhe: "3 de 3 ofertas com anúncios no Google." })
+    const prompt = String(mocks.gerarSintese.mock.calls[0]![0])
+    expect(prompt).toContain("No Google (domínio pedrosobral.com.br, qualquer página dele; a consulta traz no máximo 20 anúncios): 2 anúncios")
+    expect(prompt).toContain("o mais antigo aparece há 210 dias")
+    expect(prompt).not.toContain("não aparece nos anúncios pagos")
+  })
+
+  it("três cópias do passo do funil na hora de pedir o Google pedem uma consulta só, e uma execução do Apify só", async () => {
+    mocks.anunciosDoGoogle = anunciosDoGoogle()
+    const id = await ateAPausa({ cruzarComGoogle: true })
+    expect((await confirmar(id, await idsDe(id, AB_E))).status).toBe(202)
+    // pula a abertura e a leitura das páginas: o que se prova aqui é só a reivindicação do passo do Google
+    await db.update(schema.funis).set({ estado: "cruzando", etapa: "cruzando" }).where(eq(schema.funis.id, id))
+    await emTrio(id)
+    const consultas = await tarefasDe("consultar_transparencia")
+    expect(consultas).toHaveLength(1)
+    expect(consultas[0]!.carga).toMatchObject({ funilId: id, tetoUsd: 0.12, alvos: [{ dominio: "pedrosobral.com.br" }, { dominio: "escolabeta.com.br" }] })
+    expect((await funilDe(id)).buscaCruzamentoId).toBe((consultas[0]!.carga as { cruzamentoId: string }).cruzamentoId)
+    expect(mocks.iniciarTransparencia).not.toHaveBeenCalled()
+    // a tarefa roda duas vezes (a fila a entregou de novo depois de uma queda): a execução e o custo continuam um só
+    await passada((t) => t.tipo === "consultar_transparencia")
+    await executar({ ...consultas[0]!, ...(await tarefasDe("consultar_transparencia"))[0]! })
+    expect(mocks.iniciarTransparencia).toHaveBeenCalledTimes(1)
+    expect(await custosDoGoogle()).toHaveLength(1)
+    expect(await googleDe(id)).toEqual(expect.arrayContaining([[NOMES.A, ["ok", "pedrosobral.com.br", 2]]]))
+    // o funil sai do Google sem pedir outra consulta
+    await passada((t) => t.tipo === "funil_avancar")
+    expect((await funilDe(id)).estado).not.toBe("cruzando")
+    expect(await tarefasDe("consultar_transparencia")).toHaveLength(1)
+  })
+
+  it("o Apify falha no Google: o funil NÃO falha, as ofertas ficam marcadas como não consultadas (nunca como sem anúncios), a etapa conta como pulada e o resumo avisa", async () => {
+    mocks.googleFalha = true
+    const id = await ateAPausa({ cruzarComGoogle: true })
+    expect((await confirmar(id, await idsDe(id, AB_E))).status).toBe(202)
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(await googleDe(id)).toEqual([
+      [NOMES.A, ["falhou", "pedrosobral.com.br", 0]],
+      [NOMES.B, ["falhou", "pedrosobral.com.br", 0]],
+      [NOMES.E, ["falhou", "escolabeta.com.br", 0]],
+    ])
+    expect((await custosDoGoogle()).length).toBe(1)
+    const d = await detalhe(id)
+    expect(d.etapas.find((e) => e.id === "cruzando")).toMatchObject({ estado: "pulada", detalhe: "O Google não respondeu: o funil seguiu sem os anúncios dele." })
+    expect(String(mocks.gerarSintese.mock.calls[0]![0])).toContain("No Google: não consultado (o Google não respondeu para pedrosobral.com.br)")
+  })
+
+  it("domínio sem anúncio no Google fica marcado como sem anúncios, e só WhatsApp e checkout nem chamam o Google", async () => {
+    mocks.anunciosDoGoogle = [{ creativeId: "CR3", advertiserName: "Escola Beta", domain: "escolabeta.com.br", format: "TEXT", shownForDays: 12 }]
+    const id = await ateAPausa({ cruzarComGoogle: true })
+    expect((await confirmar(id, await idsDe(id, ["A", "E"]))).status).toBe(202)
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(await googleDe(id)).toEqual([[NOMES.A, ["sem_anuncios", "pedrosobral.com.br", 0]], [NOMES.E, ["ok", "escolabeta.com.br", 1]]])
+
+    mocks.iniciarTransparencia.mockClear()
+    await limparTabelas(TABELAS)
+    const sem = await ateAPausa({ cruzarComGoogle: true })
+    expect((await confirmar(sem, await idsDe(sem, ["C", "D"]))).status).toBe(202)
+    expect(await ateOFim(sem)).toBe("pronto")
+    expect(mocks.iniciarTransparencia).not.toHaveBeenCalled()
+    expect(await tarefasDe("consultar_transparencia")).toHaveLength(0)
+    expect(await custosDoGoogle()).toHaveLength(0)
+  })
+
+  it("cancelar antes de a consulta começar tira a tarefa da fila: o Apify nunca é chamado e nada se paga", async () => {
+    mocks.anunciosDoGoogle = anunciosDoGoogle()
+    const id = await ateAPausa({ cruzarComGoogle: true })
+    expect((await confirmar(id, await idsDe(id, AB_E))).status).toBe(202)
+    const [tarefa] = await ateAConsultaDoGoogle(id)
+    expect(tarefa!.status).toBe("pendente")
+    expect((await pedir(`/funis/${id}/cancelar`, { method: "POST" })).status).toBe(200)
+    expect((await tarefasDe("consultar_transparencia")).map((t) => [t.status, t.erro])).toEqual([["falhou", "Cancelado pelo funil"]])
+    await passada()
+    expect(mocks.iniciarTransparencia).not.toHaveBeenCalled()
+    expect(await custosDoGoogle()).toHaveLength(0)
+    expect((await funilDe(id)).estado).toBe("cancelado")
+  })
+
+  it("a consulta que parou depois de começar: o funil mostra o motivo, e o Continuar retoma a MESMA execução do Apify, sem pagar outra", async () => {
+    mocks.anunciosDoGoogle = anunciosDoGoogle()
+    const id = await ateAPausa({ cruzarComGoogle: true })
+    expect((await confirmar(id, await idsDe(id, AB_E))).status).toBe(202)
+    await ateAConsultaDoGoogle(id)
+    // o Apify aceita a consulta (e já cobra), mas a espera pelo resultado cai com um erro que não passa sozinho
+    mocks.esperaErro = new Error("O Apify ficou sem crédito")
+    await passada((t) => t.tipo === "consultar_transparencia")
+    const [parada] = await tarefasDe("consultar_transparencia")
+    expect(parada).toMatchObject({ status: "falhou" })
+    expect((parada!.carga as { runId?: string }).runId).toMatch(/^run-google-/)
+    mocks.esperaErro = null
+    expect(await ate(id, ["falhou", "pronto"])).toBe("falhou")
+    const falhou = await funilDe(id)
+    expect(falhou.erro).toContain("Anúncios do Google")
+    expect(falhou.erro).toContain("O Apify ficou sem crédito")
+
+    expect((await pedir(`/funis/${id}/continuar`, { method: "POST" })).status).toBe(202)
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(mocks.iniciarTransparencia).toHaveBeenCalledTimes(1)
+    expect(await tarefasDe("consultar_transparencia")).toHaveLength(1)
+    expect(await custosDoGoogle()).toHaveLength(1)
+    expect(await googleDe(id)).toEqual(expect.arrayContaining([[NOMES.A, ["ok", "pedrosobral.com.br", 2]]]))
+  })
+
+  it("consultar o Google de um funil pronto feito sem ele: paga só os domínios sem resposta e o resumo novo, reabre na etapa do Google e não repete o que já veio", async () => {
+    mocks.anunciosDoGoogle = anunciosDoGoogle()
+    const id = await ateAPausa()
+    // ainda na pausa, pronto não é: recusa
+    expect((await pedir(`/funis/${id}/consultar-google`, { method: "POST" })).status).toBe(409)
+    expect((await confirmar(id, await idsDe(id, AB_E))).status).toBe(202)
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(mocks.iniciarTransparencia).not.toHaveBeenCalled()
+    expect(mocks.gerarSintese).toHaveBeenCalledTimes(1)
+
+    // o detalhe diz quanto custa: 2 domínios (A e B dividem um) a até US$ 0,04
+    const antes = await detalhe(id)
+    expect((antes as unknown as { google: unknown }).google).toEqual({ dominios: 2, custoUsd: 0.08 })
+    expect(antes.etapas.find((e) => e.id === "cruzando")).toMatchObject({ estado: "pulada" })
+    const estimativaAntes = Number((await funilDe(id)).estimativaUsd)
+
+    const r = await pedir(`/funis/${id}/consultar-google`, { method: "POST" })
+    expect(r.status, JSON.stringify(await json(r.clone()))).toBe(202)
+    // reabre na etapa do Google, com o teto subindo o que a consulta e o resumo novo custam
+    const reaberto = await funilDe(id)
+    expect(reaberto).toMatchObject({ estado: "cruzando", etapa: "cruzando", erro: null, sinteseStatus: "nenhuma", buscaCruzamentoId: null })
+    expect(reaberto.opcoes).toMatchObject({ cruzarComGoogle: true })
+    expect(Number(reaberto.estimativaUsd)).toBeCloseTo(estimativaAntes + 0.08 + 0.08, 3)
+    // enquanto anda, outro pedido igual é recusado (um funil de cada vez) e nada é pedido duas vezes
+    expect((await pedir(`/funis/${id}/consultar-google`, { method: "POST" })).status).toBe(409)
+
+    expect(await ateOFim(id)).toBe("pronto")
+    expect(mocks.iniciarTransparencia).toHaveBeenCalledTimes(1)
+    expect(mocks.iniciarTransparencia.mock.calls[0]![0]).toMatchObject({ dominios: ["pedrosobral.com.br", "escolabeta.com.br"] })
+    expect(mocks.gerarSintese).toHaveBeenCalledTimes(2)
+    expect(String(mocks.gerarSintese.mock.calls[1]![0])).toContain("No Google (domínio pedrosobral.com.br")
+    expect(await googleDe(id)).toEqual(expect.arrayContaining([[NOMES.A, ["ok", "pedrosobral.com.br", 2]], [NOMES.E, ["ok", "escolabeta.com.br", 1]]]))
+    // tudo respondido: não há o que consultar de novo, e o detalhe mostra zero
+    expect((await detalhe(id) as unknown as { google: unknown }).google).toEqual({ dominios: 0, custoUsd: 0 })
+    expect((await pedir(`/funis/${id}/consultar-google`, { method: "POST" })).status).toBe(409)
+    expect(mocks.iniciarTransparencia).toHaveBeenCalledTimes(1)
+    expect(await custosDoGoogle()).toHaveLength(1)
+  })
+
+  it("consultar o Google não vale para funil de outro projeto (404) nem para funil sem domínio de marca (409), e nada muda", async () => {
+    const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    await db.execute(sql`insert into espacos (id, nome) values (${B}, 'Projeto B') on conflict do nothing`)
+    try {
+      const id = await ateAPausa()
+      expect((await confirmar(id, await idsDe(id, ["C", "D"]))).status).toBe(202)
+      expect(await ateOFim(id)).toBe("pronto")
+      const antes = JSON.stringify(await funilDe(id))
+      // só WhatsApp e checkout: nenhum domínio para consultar
+      expect((await pedir(`/funis/${id}/consultar-google`, { method: "POST" })).status).toBe(409)
+      expect((await pedir(`/funis/${id}/consultar-google`, { method: "POST", headers: { "X-Projeto": B } })).status).toBe(404)
+      expect(JSON.stringify(await funilDe(id))).toBe(antes)
+      expect(mocks.iniciarTransparencia).not.toHaveBeenCalled()
     } finally {
       await limparTabelas(TABELAS)
       await db.execute(sql`delete from espacos where id = ${B}`)

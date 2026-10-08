@@ -112,6 +112,7 @@ function detalhe(extra: Partial<FunilDetalhe> = {}): FunilDetalhe {
     },
     etapas: [],
     estudo: null,
+    google: null,
     candidatos: [],
     descartados: 0,
     concorrentes: [completo, vazio],
@@ -376,6 +377,24 @@ describe("o texto do mapa no modo Anúncios", () => {
     expect(
       modo([doAnunciante({ google: { anunciosPagos: true, posicao: null } })])
     ).toContain("   Google: Aparece nos anúncios pagos do Google")
+  })
+
+  it("modo Pessoa: a linha do Google diz quantos anúncios, quem anuncia, que vale para o domínio e leva o link de conferência", () => {
+    const transparencia = {
+      status: "ok" as const,
+      dominio: "marca.com.br",
+      anuncios: 12,
+      maisAntigoDias: 210,
+      formatos: { texto: 4, imagem: 5, video: 3, outros: 0 },
+      anunciantes: [{ nome: "Marca", anuncios: 9 }, { nome: "Agência X", anuncios: 3 }],
+      url: "https://adstransparency.google.com/?region=BR&domain=marca.com.br",
+    }
+    expect(modo([doAnunciante({ google: { anunciosPagos: false, posicao: null, transparencia } })])).toContain(
+      "   Anúncios no Google: 12, o mais antigo há 210 dias. Quem anuncia: Marca (9), Agência X (3). Vale para o domínio marca.com.br, de qualquer página dele, e mostra no máximo 20 anúncios. (https://adstransparency.google.com/?region=BR&domain=marca.com.br)"
+    )
+    // não consultado nunca vira "sem anúncios", e não leva o aviso do domínio
+    const naoConsultado = { ...transparencia, status: "falhou" as const, anuncios: 0, maisAntigoDias: null, anunciantes: [] }
+    expect(modo([doAnunciante({ google: { anunciosPagos: false, posicao: null, transparencia: naoConsultado } })])).toContain("   Google: não consultado (https://adstransparency")
   })
 
   it("sem cruzamento (google nulo), a linha do Google não existe", () => {

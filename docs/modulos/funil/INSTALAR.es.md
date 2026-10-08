@@ -1,4 +1,4 @@
-# Instalar el módulo Funil (versión 1.3.0)
+# Instalar el módulo Funil (versión 1.4.0)
 
 > Esta guía también existe en otros idiomas: [Português](INSTALAR.md) y [English](INSTALL.md).
 
@@ -11,7 +11,7 @@ Elige una persona o una empresa (su página en la Biblioteca de Anuncios) y mira
 - El módulo **Pesquisa** debe estar en la versión **1.16.0** o más nueva. Si el tuyo es más antiguo, instala primero su zip nuevo.
 - Este módulo necesita el núcleo **1.8.0** o más nuevo (la versión que está en `package.json`).
 - Claves que usa: Apify, OpenRouter, Jev (opcional). Pegas cada una en Configuración, dentro de la app.
-- El archivo que recibiste se llama `clonador-modulo-funil-1.3.0.zip`. Guárdalo fuera de la carpeta del proyecto.
+- El archivo que recibiste se llama `clonador-modulo-funil-1.4.0.zip`. Guárdalo fuera de la carpeta del proyecto.
 - El comando `pnpm modulo` habla el idioma de tu terminal (portugués, inglés o español). Para cambiarlo, usa `--idioma pt`, `--idioma en` o `--idioma es` (por ejemplo, `pnpm modulo listar --idioma en`), o define la variable `CLONADOR_IDIOMA`.
 
 ## Instalar, opción automática (recomendada)
@@ -20,7 +20,7 @@ Elige una persona o una empresa (su página en la Biblioteca de Anuncios) y mira
 2. Ejecuta esto (cambia la ruta por el lugar donde guardaste el zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.3.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.4.0.zip
 ```
 
 3. El comando revisa el zip, copia los archivos a los lugares correctos y termina con la lista de verificación. Todas las líneas deben empezar con ✓. Cuando todo sale bien, la última línea es: "Siguiente paso: reinicia el servidor (Ctrl+C y pnpm dev:all). Las tablas nuevas se crean solas."
@@ -33,13 +33,13 @@ El zip tiene la misma estructura de carpetas que el proyecto: cada archivo ya es
 1. Mac o Linux, en la carpeta del proyecto:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-funil-1.3.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-funil-1.4.0.zip -d .
 ```
 
    Windows (PowerShell), en la carpeta del proyecto:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.3.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.4.0.zip .
 ```
 
 2. Reinicia el servidor (`Ctrl+C` y `pnpm dev:all`).
@@ -90,6 +90,8 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/server/src/modulos/funil/schema.ts`
 - `apps/server/src/modulos/funil/sem-anuncios.ts`
 - `apps/server/src/modulos/funil/termo.ts`
+- `apps/server/src/modulos/funil/transparencia.test.ts`
+- `apps/server/src/modulos/funil/transparencia.ts`
 
 **`apps/server/src/modulos/funil/i18n/`**: Idiomas: los textos del módulo en portugués, inglés y español.
 
@@ -101,11 +103,16 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 **`apps/server/src/modulos/funil/jobs/`**: Servidor: tareas que se ejecutan en segundo plano, en la cola.
 
 - `apps/server/src/modulos/funil/jobs/avancar.ts`
+- `apps/server/src/modulos/funil/jobs/transparencia.ts`
 
 **`apps/server/src/modulos/funil/migracoes/`**: Base de datos: crea las tablas del módulo. Se ejecuta automáticamente cuando el servidor arranca.
 
 - `apps/server/src/modulos/funil/migracoes/0001_funil.sql`
 - `apps/server/src/modulos/funil/migracoes/0002_funil_anuncios.sql`
+
+**`apps/server/src/modulos/funil/providers/`**: Servidor: habla con servicios externos (OpenRouter, Apify y similares).
+
+- `apps/server/src/modulos/funil/providers/apify-transparencia.ts`
 
 **`apps/server/src/modulos/funil/routes/`**: Servidor: las direcciones de la API, es decir, lo que la pantalla le pide al servidor.
 
@@ -128,6 +135,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 - `apps/web/src/modulos/funil/components/funil-escolha.tsx`
 - `apps/web/src/modulos/funil/components/funil-estudar.tsx`
 - `apps/web/src/modulos/funil/components/funil-gasto.tsx`
+- `apps/web/src/modulos/funil/components/funil-google.tsx`
 - `apps/web/src/modulos/funil/components/funil-oferta-card.tsx`
 - `apps/web/src/modulos/funil/components/funil-oferta-ficha.tsx`
 - `apps/web/src/modulos/funil/components/funil-resumo.tsx`
@@ -196,7 +204,7 @@ Cada archivo viene en su ruta de destino: el zip y la carpeta del proyecto tiene
 
 - `modulos/arquivos/funil.json`
 
-Total: 92 archivos.
+Total: 97 archivos.
 
 ## Si algo sale mal
 

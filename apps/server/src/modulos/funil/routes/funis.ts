@@ -6,7 +6,7 @@ import { db } from "../../../db"
 import { t } from "../../../i18n"
 import { doProjeto } from "../../../projeto-atual"
 import { etiquetas, perfis, publicacoes } from "../../pesquisa/schema"
-import { cancelarFunil, confirmarFunil, continuarFunil, criarFunil, estimativaDoFunil, estudarAnunciosDoFunil, fase2DoFunil } from "../acoes"
+import { cancelarFunil, confirmarFunil, continuarFunil, criarFunil, estimativaDoFunil, estudarAnunciosDoFunil, fase2DoFunil, consultarGoogleDoFunil } from "../acoes"
 import {
   ANUNCIOS_NA_BUSCA_OPCOES,
   ANUNCIOS_NA_BUSCA_PADRAO,
@@ -21,6 +21,7 @@ import {
   gastoDoFunil,
 } from "../estimativa"
 import { ANUNCIOS_POR_OFERTA_OPCOES, anunciosParaEstudar, resumoDoEstudo } from "../estudo"
+import { alvosSemResposta, custoDaTransparencia } from "../transparencia"
 import { carregarAnunciosDoPedido, carregarDadosDoFunil, montarEtapas } from "../mapa"
 import { rankearAnunciantes } from "../ranking"
 import { funilConcorrentes, funis, modoDoFunil, type OpcoesDoFunil } from "../schema"
@@ -192,6 +193,12 @@ rotasFunis.get("/funis/:id", zValidator("param", idParam), async (c) => {
   const candidatos = dados.candidatos ?? []
   // Só no modo `pessoa`: em que ponto está o estudo dos anúncios das ofertas (a mesma análise da página Anúncios) e quanto custaria o que falta.
   const estudo = modoDoFunil(funil.opcoes) === "pessoa" && candidatos.length > 0 ? resumoDoEstudo(await anunciosParaEstudar(funil)) : null
+  // Só no modo `pessoa`, com o funil pronto: quantos domínios de oferta ainda não têm resposta do Google e quanto custaria perguntar (no máximo).
+  const googlePendente =
+    modoDoFunil(funil.opcoes) === "pessoa" && funil.estado === "pronto"
+      ? alvosSemResposta(dados.concorrentes.map((x) => ({ id: x.id, entrada: x.anunciante?.entrada ?? null, google: x.google ?? null })), true)
+      : []
+  const google = modoDoFunil(funil.opcoes) === "pessoa" ? { dominios: googlePendente.length, custoUsd: custoDaTransparencia(googlePendente.length) } : null
   // Quantos anunciantes ficaram de fora do ranking por não levarem a página, WhatsApp nem checkout. Sai dos mesmos anúncios, por código:
   // o ranking não guarda os descartados.
   const descartados = candidatos.length > 0 && funil.pedidoId ? rankearAnunciantes(await carregarAnunciosDoPedido(funil.pedidoId), new Date(), modoDoFunil(funil.opcoes) === "pessoa" ? "destino" : "anunciante").descartados : 0
@@ -219,6 +226,7 @@ rotasFunis.get("/funis/:id", zValidator("param", idParam), async (c) => {
     candidatos,
     descartados,
     estudo,
+    google,
     sintese: funil.sintese,
   })
 })
@@ -234,6 +242,13 @@ rotasFunis.post(
     return c.json({ ok: true }, 202)
   },
 )
+
+/** Modo `pessoa`: consulta o Google (Transparency Center) para as ofertas de um funil pronto e refaz o resumo com o que ele mostrou. */
+rotasFunis.post("/funis/:id/consultar-google", zValidator("param", idParam), async (c) => {
+  const r = await consultarGoogleDoFunil(c.req.valid("param").id)
+  if (!r.ok) return c.json({ erro: r.erro }, r.status)
+  return c.json({ ok: true }, 202)
+})
 
 /** Modo `anuncios`: a pessoa escolheu quem entra no funil (ids de `candidatos`), e o funil sai da pausa. */
 rotasFunis.post(

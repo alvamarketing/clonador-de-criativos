@@ -279,12 +279,29 @@ export interface CandidatoDoFunil {
   entrada: EntradaDoFunil
 }
 
+/**
+ * Modo Pessoa: o que o Transparency Center do Google mostrou para o DOMÍNIO da oferta (de qualquer página dele, até 20 anúncios).
+ * `falhou` quer dizer "não consultado", nunca "sem anúncios".
+ */
+export interface TransparenciaDoGoogle {
+  status: "ok" | "sem_anuncios" | "falhou"
+  dominio: string
+  anuncios: number
+  maisAntigoDias: number | null
+  formatos: { texto: number; imagem: number; video: number; outros: number }
+  anunciantes: { nome: string; anuncios: number }[]
+  /** A página do Transparency Center para o domínio: só um link para conferir. */
+  url: string
+}
+
 /** O que o Google mostrou do concorrente, só marcado por código: não escolhe nem remove ninguém. */
 export interface GoogleDoConcorrente {
   /** O domínio da entrada aparece nos anúncios pagos da busca. */
   anunciosPagos: boolean
   /** A melhor posição orgânica desse domínio, ou nulo. */
   posicao: number | null
+  /** Só no modo Pessoa: o que o Transparency Center mostrou para o domínio da oferta. */
+  transparencia?: TransparenciaDoGoogle
 }
 
 export interface AnuncianteDoConcorrente {
@@ -373,6 +390,8 @@ export interface FunilDetalhe {
   etapas: EtapaDoFunil[]
   /** Só no modo Pessoa, com as ofertas já escolhidas: o andamento do estudo dos anúncios. Nulo nos outros casos. */
   estudo: ResumoDoEstudo | null
+  /** Só no modo Pessoa: quantos domínios de oferta ainda não têm resposta do Google (só com o funil pronto) e quanto custaria perguntar, no máximo. */
+  google: { dominios: number; custoUsd: number } | null
   /** Os anunciantes do ranking. Vazio antes do `aguardando` e no modo Google. */
   candidatos: CandidatoDoFunil[]
   /** Quantos anunciantes ficaram fora do ranking: sem página para ler (só rede social, loja de aplicativos ou sem destino). */

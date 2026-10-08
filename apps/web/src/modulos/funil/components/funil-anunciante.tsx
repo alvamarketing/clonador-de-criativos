@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { FormatIcon } from "@/modulos/pesquisa/components/format-icon"
 import { nomeDoFormato } from "@/modulos/pesquisa/lib/analise"
+import { urlSegura } from "@/modulos/pesquisa/lib/google"
 import {
   barraDeIdade,
   corDaFatia,
@@ -20,6 +21,7 @@ import {
   entradaParaMostrar,
   fmtInteiro,
   formatosDoAnunciante,
+  resumoDaTransparencia,
   rotuloDaFaixa,
 } from "../lib/anunciante"
 import type {
@@ -27,6 +29,7 @@ import type {
   EntradaDoFunil,
   GoogleDoConcorrente,
   MetricasDoAnunciante,
+  TransparenciaDoGoogle,
 } from "../lib/types"
 
 /**
@@ -237,6 +240,8 @@ export function EntradaDoAnunciante({
  * uma marca apagada diz que o cruzamento rodou e não achou. Não escolhe nem tira ninguém do mapa.
  */
 export function SelosDoGoogle({ google }: { google: GoogleDoConcorrente }) {
+  // Modo Pessoa: o cruzamento é o Transparency Center (por domínio), e "não apareceu no Google" não se aplica.
+  if (google.transparencia) return <TransparenciaNaFicha transparencia={google.transparencia} />
   const algum = google.anunciosPagos || google.posicao !== null
   return (
     <ul
@@ -277,5 +282,53 @@ export function SelosDoGoogle({ google }: { google: GoogleDoConcorrente }) {
         </li>
       )}
     </ul>
+  )
+}
+
+/**
+ * Modo Pessoa: os anúncios do Google do domínio da oferta, na coluna da ficha. Diz quantos são, há quanto tempo o mais antigo aparece,
+ * quem anuncia e que o número vale para o domínio inteiro (qualquer página dele, no máximo 20 anúncios). O link só leva ao Transparency
+ * Center para conferir. Nomes de quem anuncia são texto de terceiros.
+ */
+export function TransparenciaNaFicha({ transparencia }: { transparencia: TransparenciaDoGoogle }) {
+  const link = urlSegura(transparencia.url)
+  const quem = transparencia.anunciantes.map((a) => `${a.nome} (${a.anuncios})`).join(", ")
+  return (
+    <div className="space-y-1.5" aria-label={t("funil.google.titulo")}>
+      <ul className="flex flex-wrap items-center gap-1.5">
+        <li>
+          <Badge
+            variant="outline"
+            className={cn("h-auto gap-1 py-0.5 text-left whitespace-normal tabular-nums", transparencia.status === "ok" ? "text-brand-soft" : "text-muted-foreground")}
+          >
+            <Search aria-hidden />
+            {resumoDaTransparencia(transparencia)}
+          </Badge>
+        </li>
+        {link && (
+          <li>
+            <a
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs underline underline-offset-4"
+            >
+              {t("funil.google.verNoGoogle")}
+              <ExternalLink className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            </a>
+          </li>
+        )}
+      </ul>
+      {transparencia.status === "ok" && quem && (
+        <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+          {t("funil.google.quemAnuncia")}: {quem}
+        </p>
+      )}
+      {transparencia.status !== "falhou" && (
+        <p className="text-[11px] text-muted-foreground">
+          {t("funil.google.valeParaODominio", { dominio: transparencia.dominio })}
+        </p>
+      )}
+    </div>
   )
 }

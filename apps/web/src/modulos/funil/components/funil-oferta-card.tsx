@@ -1,5 +1,5 @@
 import { motion } from "motion/react"
-import { BookOpenCheck, Megaphone } from "lucide-react"
+import { BookOpenCheck, Megaphone, Search } from "lucide-react"
 import { t } from "@/lib/i18n"
 import { itemGrade } from "@/modulos/pesquisa/components/post-card"
 import {
@@ -9,6 +9,7 @@ import {
   diasEscritos,
   entradaParaMostrar,
   fmtInteiro,
+  resumoDaTransparencia,
 } from "../lib/anunciante"
 import { anunciosEstudados } from "../lib/oferta"
 import type { ConcorrenteDoFunil } from "../lib/types"
@@ -32,6 +33,7 @@ export function OfertaCard({
   const titulo = concorrente.pagina?.titulo?.trim() || null
   const preco = concorrente.pagina?.precos?.[0]?.texto ?? null
   const barra = m ? barraDeIdade(m.distribuicao) : null
+  const google = concorrente.google?.transparencia ?? null
   return (
     <motion.button
       type="button"
@@ -115,6 +117,18 @@ export function OfertaCard({
         {preco && (
           <span className="rounded-full border px-2 py-0.5 font-medium">
             {preco}
+          </span>
+        )}
+        {google && (
+          <span
+            className={
+              google.status === "ok"
+                ? "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium text-brand-soft tabular-nums"
+                : "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-muted-foreground"
+            }
+          >
+            <Search className="size-3" aria-hidden />
+            {resumoDaTransparencia(google, false)}
           </span>
         )}
         <span

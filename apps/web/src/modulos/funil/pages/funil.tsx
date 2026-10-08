@@ -31,6 +31,7 @@ import { destinoDoGoogle } from "@/modulos/pesquisa/lib/novo-pedido"
 import { motion } from "motion/react"
 import { ColunaDoConcorrente } from "../components/funil-concorrente"
 import { EstudarAnuncios } from "../components/funil-estudar"
+import { ConsultarGoogle } from "../components/funil-google"
 import { OfertaCard } from "../components/funil-oferta-card"
 import { FichaDaOferta } from "../components/funil-oferta-ficha"
 import { CopiarMapa } from "../components/funil-copiar"
@@ -267,6 +268,7 @@ function FunilConteudo({ detalhe }: { detalhe: FunilDetalhe }) {
         <>
           <FunilSintese detalhe={detalhe} aoIrParaColuna={irParaColuna} />
           <EstudarAnuncios detalhe={detalhe} />
+          <ConsultarGoogle detalhe={detalhe} />
           <SecaoDosConcorrentes
             detalhe={detalhe}
             contexto={contexto}

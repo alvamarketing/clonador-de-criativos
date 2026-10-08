@@ -6,7 +6,8 @@ import { doProjeto } from "../../projeto-atual"
 import { estimarPedidoUsd, USD_LEITURA_POR_VIDEO } from "../pesquisa/anuncios"
 import { estimarBuscaGoogle, estimarLeituraDePaginas, estimarVarredura, RESULTADOS_MAX, USD } from "../pesquisa/google"
 import { anunciosPorOferta } from "./estudo"
-import { modoDoFunil, type EtapaDoFunil, type ModoDoFunil, type OpcoesDoFunil } from "./schema"
+import { cruzaComGoogle, modoDoFunil, type EtapaDoFunil, type ModoDoFunil, type OpcoesDoFunil } from "./schema"
+import { custoDaTransparencia } from "./transparencia"
 
 /** Até este número de concorrentes, a busca pede 30 resultados (3 páginas de 10), o mesmo padrão da Pesquisa, e dá domínios de sobra. */
 export const CONCORRENTES_COM_BUSCA_PADRAO = 8
@@ -145,7 +146,7 @@ function estimarFunilPeloGoogle(opcoes: OpcoesDoFunil): EstimativaDoFunil {
 function estimarFunilPorAnuncios(opcoes: OpcoesDoFunil): EstimativaDoFunil {
   const n = opcoes.concorrentes
   const anuncios = opcoes.anunciosNaBusca ?? ANUNCIOS_NA_BUSCA_PADRAO
-  const cruzar = opcoes.cruzarComGoogle ?? true
+  const cruzar = cruzaComGoogle(opcoes)
   const desligada = t("funil.estimativa.desligada")
   const etapas: EtapaEstimada[] = [
     { id: "colhendo", rotulo: t("funil.etapa.colhendo"), usd: custoDosAnunciosPorPalavra(anuncios), detalhe: t("funil.estimativa.colhendo", { anuncios }), fase: 1 },
@@ -206,6 +207,14 @@ function estimarFunilDaPessoa(opcoes: OpcoesDoFunil): EstimativaDoFunil {
       fase: 2,
     },
     {
+      // É teto: conta todas as ofertas como domínio a consultar. Quem entra por WhatsApp, checkout ou plataforma compartilhada não tem.
+      id: "cruzando",
+      rotulo: t("funil.etapa.cruzandoPessoa"),
+      usd: cruzaComGoogle(opcoes) ? custoDaTransparencia(n) : 0,
+      detalhe: cruzaComGoogle(opcoes) ? t("funil.estimativa.transparencia", { dominios: n }) : desligada,
+      fase: 2,
+    },
+    {
       id: "sintetizando",
       rotulo: t("funil.etapa.sintetizandoResumo"),
       usd: opcoes.sintese ? custoDaSintese(n, "pessoa") : 0,
@@ -223,13 +232,12 @@ function estimarFunilDaPessoa(opcoes: OpcoesDoFunil): EstimativaDoFunil {
  */
 export function estimarFase2(opcoes: OpcoesDoFunil, concorrentes: number, comPagina: number): number {
   const modo = modoDoFunil(opcoes)
-  // O modo `pessoa` não cruza com o Google.
-  const cruzar = modo !== "pessoa" && (opcoes.cruzarComGoogle ?? true)
+  const cruzar = cruzaComGoogle(opcoes)
   return arredonda(
     (comPagina > 0 ? custoDaVarredura(comPagina) : 0) +
       (opcoes.lerPaginas && comPagina > 0 ? custoDaLeitura(comPagina) : 0) +
       (modo === "pessoa" && opcoes.estudarAnuncios !== false ? arredonda(concorrentes * anunciosPorOferta(opcoes) * USD_LEITURA_POR_VIDEO) : 0) +
-      (cruzar ? custoDaBusca(RESULTADOS_DA_BUSCA_PADRAO) : 0) +
+      (cruzar ? (modo === "pessoa" ? custoDaTransparencia(comPagina) : custoDaBusca(RESULTADOS_DA_BUSCA_PADRAO)) : 0) +
       (opcoes.sintese ? custoDaSintese(concorrentes, modo) : 0),
   )
 }

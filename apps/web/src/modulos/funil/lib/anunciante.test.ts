@@ -14,11 +14,12 @@ import {
   entradaSemPagina,
   fmtInteiro,
   formatosDoAnunciante,
+  resumoDaTransparencia,
   resumoDasMetricas,
   rotuloDaFaixa,
   textoDaDistribuicao,
 } from "./anunciante"
-import type { DistribuicaoDeIdade, MetricasDoAnunciante } from "./types"
+import type { DistribuicaoDeIdade, MetricasDoAnunciante, TransparenciaDoGoogle } from "./types"
 
 beforeEach(() => {
   registrarMensagens({ pt, en, es })
@@ -318,5 +319,33 @@ describe("os formatos do anunciante", () => {
     expect(formatosDoAnunciante({ video: 0, imagem: 0, carrossel: 0 })).toEqual(
       []
     )
+  })
+})
+
+describe("resumoDaTransparencia: o que o Google mostrou do domínio da oferta", () => {
+  const google = (extra: Partial<TransparenciaDoGoogle> = {}): TransparenciaDoGoogle => ({
+    status: "ok",
+    dominio: "marca.com.br",
+    anuncios: 12,
+    maisAntigoDias: 210,
+    formatos: { texto: 4, imagem: 5, video: 3, outros: 0 },
+    anunciantes: [{ nome: "Marca", anuncios: 12 }],
+    url: "https://adstransparency.google.com/?region=BR&domain=marca.com.br",
+    ...extra,
+  })
+
+  it("com anúncios diz quantos são e há quanto tempo o mais antigo aparece; o cartão pode pedir só o número", () => {
+    definirIdioma("pt")
+    expect(resumoDaTransparencia(google())).toBe("Anúncios no Google: 12, o mais antigo há 210 dias")
+    expect(resumoDaTransparencia(google(), false)).toBe("Anúncios no Google: 12")
+    expect(resumoDaTransparencia(google({ maisAntigoDias: null }))).toBe("Anúncios no Google: 12")
+  })
+
+  it("sem anúncios e não consultado são frases diferentes: o Google não mostrar nada não é o Google não ter respondido", () => {
+    definirIdioma("pt")
+    expect(resumoDaTransparencia(google({ status: "sem_anuncios", anuncios: 0, maisAntigoDias: null }))).toBe("Nenhum anúncio no Google")
+    expect(resumoDaTransparencia(google({ status: "falhou", anuncios: 0, maisAntigoDias: null }))).toBe("Google: não consultado")
+    definirIdioma("en")
+    expect(resumoDaTransparencia(google({ status: "falhou" }))).toBe("Google: not checked")
   })
 })

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { orcamentoUsdDia } from "../../ajustes"
 import { gastoDoDia } from "../../custos"
 import { db } from "../../db"
@@ -32,6 +32,7 @@ import { anunciosQueContam, dominiosDasOfertas, dominiosDosConcorrentes, rankear
 import { EM_ANDAMENTO, funilCandidatos, funilConcorrentes, funis, modoDoFunil, partePorAnuncios, type EstadoDoFunil, type OpcoesDoFunil } from "./schema"
 import { falhaDaExecucaoNoApify, falhaPorFaltaDeAnuncios, mensagemSemAnuncios, mensagemSemCandidatos } from "./sem-anuncios"
 import { termoSeguro } from "./termo"
+import { alvosSemResposta, custoDaTransparencia } from "./transparencia"
 
 /** Uma recusa: o status HTTP e a mensagem que a rota devolve. */
 export interface Recusa {
@@ -147,7 +148,7 @@ export async function criarFunil(dados: { termo: string; pais: string } & Opcoes
     sintese: dados.sintese,
     ...(modo === "anuncios" ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_BUSCA_PADRAO, cruzarComGoogle: dados.cruzarComGoogle ?? true } : {}),
     ...(modo === "pessoa"
-      ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_PAGINA_PADRAO, anunciante, estudarAnuncios: dados.estudarAnuncios ?? true, anunciosPorOferta: dados.anunciosPorOferta ?? ANUNCIOS_POR_OFERTA_PADRAO }
+      ? { anunciosNaBusca: dados.anunciosNaBusca ?? ANUNCIOS_NA_PAGINA_PADRAO, anunciante, estudarAnuncios: dados.estudarAnuncios ?? true, anunciosPorOferta: dados.anunciosPorOferta ?? ANUNCIOS_POR_OFERTA_PADRAO, cruzarComGoogle: dados.cruzarComGoogle ?? true }
       : {}),
   }
   const { totalUsd, fase1Usd } = estimarFunil(opcoes)
@@ -199,8 +200,19 @@ async function reabrir(tx: Executor, funil: typeof funis.$inferSelect, etapa: Es
     if (linhas.length > 0) saida.mexeu = true
   }
 
+  // Modo `pessoa`, `cruzando`: a consulta ao Transparency Center é uma tarefa só, marcada em `busca_cruzamento_id` (veja `passoCruzandoPessoa`).
+  // A parada com `runId` já pagou o Apify: é revivida e retoma a mesma execução. A que parou antes de iniciar (ou sumiu) solta a marca, e o
+  // passo pede a consulta de novo. Os domínios que já têm resposta (inclusive `falhou`) nunca são consultados outra vez.
+  if (etapa === "cruzando" && modoDoFunil(funil.opcoes) === "pessoa" && funil.buscaCruzamentoId) {
+    const [parada] = await tarefasParadas("consultar_transparencia", "cruzamentoId", [funil.buscaCruzamentoId], tx)
+    if (parada?.runId) await reviveTodas([parada])
+    else if (!(await temTarefaViva("consultar_transparencia", "cruzamentoId", [funil.buscaCruzamentoId], tx, ZUMBI_APOS_MIN))) {
+      mudou(await tx.update(funis).set({ buscaCruzamentoId: null }).where(funilDoProjeto(funil.id)).returning({ id: funis.id }))
+    }
+  }
+
   // `buscando` (modo google) e `cruzando` (modo anuncios) são uma busca no Google: a diferença é em que coluna do funil ela mora.
-  if (etapa === "buscando" || etapa === "cruzando") {
+  if (etapa === "buscando" || (etapa === "cruzando" && modoDoFunil(funil.opcoes) !== "pessoa")) {
     const buscaDaEtapa = etapa === "buscando" ? funil.buscaId : funil.buscaCruzamentoId
     if (buscaDaEtapa) {
       const [busca] = await tx.select({ status: buscasGoogle.status }).from(buscasGoogle).where(and(eq(buscasGoogle.id, buscaDaEtapa), doProjeto(buscasGoogle.espacoId)))
@@ -422,8 +434,9 @@ export async function cancelarFunil(id: string): Promise<{ ok: true } | Recusa> 
     // No modo `anuncios` o pedido é um só, do funil (a pausa `aguardando` não tem nada na fila, e o cancelamento só fecha o funil).
     const pedidoIds = [...concorrentes.flatMap((c) => (c.pedidoId ? [c.pedidoId] : [])), ...(cancelado.pedidoId ? [cancelado.pedidoId] : [])]
 
-    // A busca do cruzamento, ainda na fila e sem execução do Apify, é tirada como qualquer outra busca.
+    // A busca do cruzamento, ainda na fila e sem execução do Apify, é tirada como qualquer outra busca. No modo `pessoa` é a consulta ao Google.
     if (cancelado.buscaCruzamentoId) {
+      await cancelarPendentes(tx, "consultar_transparencia", "cruzamentoId", [cancelado.buscaCruzamentoId], MOTIVO_DO_CANCELAMENTO)
       const cruzamento = await cancelarPendentes(tx, "buscar_google", "buscaId", [cancelado.buscaCruzamentoId], MOTIVO_DO_CANCELAMENTO)
       if (cruzamento.length > 0) await tx.update(buscasGoogle).set({ status: "falhou", erro: MOTIVO_DO_CANCELAMENTO, atualizadoEm: new Date() }).where(and(eq(buscasGoogle.id, cancelado.buscaCruzamentoId), eq(buscasGoogle.status, "buscando")))
     }
@@ -594,6 +607,66 @@ export async function estudarAnunciosDoFunil(id: string, porOferta = ANUNCIOS_PO
           sinteseStatus: "nenhuma",
           opcoes,
           // O teto acompanha o que o estudo e o resumo novo vão custar, para não parar um funil legítimo.
+          estimativaUsd: (Number(funil.estimativaUsd ?? 0) + custo).toFixed(4),
+          gastoForaUsd: sql`${funis.gastoForaUsd} + ${foraUsd.toFixed(6)}`,
+          atualizadoEm: new Date(),
+        })
+        .where(funilDoProjeto(id))
+      await enfileirarEm(tx, "funil_avancar", { funilId: id }, { maxTentativas: MAX_TENTATIVAS_DA_TAREFA })
+      return { ok: true } as const
+    })
+  } catch (e) {
+    if (ehViolacaoDeUnico(e)) return recusa(409, t("funil.jaHaFunilEmAndamento"))
+    throw e
+  }
+}
+
+/**
+ * Consulta o Google (Transparency Center) para as ofertas de um funil do modo `pessoa` que já está pronto e foi feito sem essa etapa (ou em
+ * que a consulta não respondeu): reabre o funil na etapa do Google e, se ele tem resumo, o refaz com o que o Google mostrou. Só paga os
+ * domínios que ainda não têm resposta (US$ 0,04 no máximo cada) e o resumo novo; nada é coletado de novo.
+ */
+export async function consultarGoogleDoFunil(id: string): Promise<{ ok: true } | Recusa> {
+  const chaves = await chavesConfiguradas()
+  if (!chaves.apify) return recusa(409, t("pesquisa.chaves.faltaApify"))
+  try {
+    return await db.transaction(async (tx) => {
+      const [funil] = await tx.select().from(funis).where(funilDoProjeto(id)).for("update")
+      if (!funil) return recusa(404, t("funil.naoEncontrado"))
+      if (modoDoFunil(funil.opcoes) !== "pessoa") return recusa(409, t("funil.googleSoPessoa"))
+      if (funil.estado !== "pronto") return recusa(409, t("funil.googleSoDepoisDePronto"))
+      if (await haFunilEmAndamento(tx, funil.id)) return recusa(409, t("funil.jaHaFunilEmAndamento"))
+      if (funil.opcoes.sintese && !chaves.openrouter) return recusa(409, t("funil.faltaOpenrouter"))
+
+      const concorrentes = await tx.select({ id: funilConcorrentes.id, candidatoId: funilConcorrentes.candidatoId, google: funilConcorrentes.google }).from(funilConcorrentes).where(eq(funilConcorrentes.funilId, funil.id)).orderBy(asc(funilConcorrentes.ordem))
+      const candidatos = await tx.select({ id: funilCandidatos.id, entrada: funilCandidatos.entrada }).from(funilCandidatos).where(eq(funilCandidatos.funilId, funil.id))
+      const entradaDe = new Map(candidatos.map((c) => [c.id, c.entrada]))
+      const pendentes = alvosSemResposta(concorrentes.map((c) => ({ id: c.id, entrada: c.candidatoId ? (entradaDe.get(c.candidatoId) ?? null) : null, google: c.google })), true)
+      if (pendentes.length === 0) return recusa(409, t("funil.nadaParaConsultarNoGoogle"))
+
+      const custo = custoDaTransparencia(pendentes.length) + (funil.opcoes.sintese ? custoDaSintese(concorrentes.length, "pessoa") : 0)
+      const hoje = await gastoDoDia()
+      const limite = await orcamentoUsdDia()
+      if (hoje + custo > limite) return recusa(409, t("funil.limiteDoDia", { limite: limite.toFixed(2), hoje: hoje.toFixed(2), custo: custo.toFixed(2) }))
+
+      // A resposta que falhou sai, para o passo pedir esse domínio de novo; a que já veio fica.
+      for (const c of concorrentes) {
+        if (c.google?.transparencia?.status !== "falhou") continue
+        const { transparencia: _, ...resto } = c.google
+        await tx.update(funilConcorrentes).set({ google: resto }).where(eq(funilConcorrentes.id, c.id))
+      }
+      const foraUsd = await gastoDesde(funil.concluidoEm ?? funil.atualizadoEm)
+      await tx
+        .update(funis)
+        .set({
+          estado: "cruzando",
+          etapa: "cruzando",
+          erro: null,
+          concluidoEm: null,
+          buscaCruzamentoId: null,
+          ...(funil.opcoes.sintese ? { sinteseStatus: "nenhuma" as const } : {}),
+          opcoes: { ...funil.opcoes, cruzarComGoogle: true },
+          // O teto acompanha o que a consulta e o resumo novo vão custar, para não parar um funil legítimo.
           estimativaUsd: (Number(funil.estimativaUsd ?? 0) + custo).toFixed(4),
           gastoForaUsd: sql`${funis.gastoForaUsd} + ${foraUsd.toFixed(6)}`,
           atualizadoEm: new Date(),

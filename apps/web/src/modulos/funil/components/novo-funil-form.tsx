@@ -291,14 +291,18 @@ export function NovoFunilForm({
               {t("funil.novo.lerPaginasDica")}
             </span>
           </Opcao>
-          {porAnuncios && (
+          {(porAnuncios || porPessoa) && (
             <Opcao
               marcado={rascunho.cruzarComGoogle}
               aoMudar={(cruzarComGoogle) => mudar({ cruzarComGoogle })}
             >
-              {t("funil.novo.cruzarComGoogle")}
+              {porPessoa
+                ? t("funil.novo.googlePessoa")
+                : t("funil.novo.cruzarComGoogle")}
               <span className="block text-xs text-muted-foreground">
-                {t("funil.novo.cruzarComGoogleDica")}
+                {porPessoa
+                  ? t("funil.novo.googlePessoaDica")
+                  : t("funil.novo.cruzarComGoogleDica")}
               </span>
             </Opcao>
           )}

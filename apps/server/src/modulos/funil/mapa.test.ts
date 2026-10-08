@@ -248,13 +248,14 @@ describe("modo pessoa: etapas, rótulos e o que cada uma já fez", () => {
   const concorrente = (indice: number, extra: Partial<ConcorrenteDoMapa> = {}): ConcorrenteDoMapa => ({ id: `c${indice}`, indice, dominio: `go.pedrosobral.com.br/oferta-${indice}`, posicao: indice, pagina: null, destinos: SEM_DESTINOS, anuncios: null, caminho: [], ...extra })
   const funil = (estado: EstadoDoFunil, extra: Partial<Parameters<typeof montarEtapas>[1]> = {}) => ({ id: "f", buscaId: "b", estado, etapa: estado, sinteseStatus: "nenhuma" as const, opcoes: PESSOA, ...extra })
 
-  it("as etapas são cinco, sem o cruzamento com o Google, e três mudam de nome: a colheita é da página, a escolha é de ofertas e a comparação escreve o resumo", () => {
+  it("as etapas são seis, e quatro mudam de nome: a colheita é da página, a escolha é de ofertas, o Google é dos anúncios e a comparação escreve o resumo", () => {
     const etapas = montarEtapas({ busca: null, concorrentes: [] }, funil("criado"))
     expect(etapas.map((e) => [e.id, e.rotulo])).toEqual([
       ["colhendo", "Anúncios ativos da página"],
       ["aguardando", "Escolha das ofertas"],
       ["varrendo", "Abertura das páginas"],
       ["lendo", "Leitura das páginas"],
+      ["cruzando", "Anúncios do Google"],
       ["sintetizando", "Resumo executivo"],
     ])
     // o modo anuncios continua com os nomes e as etapas dele
@@ -264,7 +265,7 @@ describe("modo pessoa: etapas, rótulos e o que cada uma já fez", () => {
   it("diz quantos anúncios a página tem, e na pausa pede a escolha das ofertas", () => {
     const dados: DadosDoFunil = { busca: null, concorrentes: [], colheita: { pedidoId: "p", status: "coletado", erro: null, anuncios: 48, anunciantes: 1 }, candidatos: [candidato(1), candidato(2)] }
     const etapas = montarEtapas(dados, funil("aguardando"))
-    expect(etapas.map((e) => [e.id, e.estado])).toEqual([["colhendo", "pronta"], ["aguardando", "andando"], ["varrendo", "pendente"], ["lendo", "pendente"], ["sintetizando", "pendente"]])
+    expect(etapas.map((e) => [e.id, e.estado])).toEqual([["colhendo", "pronta"], ["aguardando", "andando"], ["varrendo", "pendente"], ["lendo", "pendente"], ["cruzando", "pulada"], ["sintetizando", "pendente"]])
     expect(etapas[0]!.detalhe).toBe("48 anúncios ativos da página.")
     expect(etapas[1]!.detalhe).toBe("Escolha as ofertas que entram no mapa e confirme.")
     const coletando: DadosDoFunil = { busca: null, concorrentes: [], colheita: { pedidoId: "p", status: "coletando", erro: null, anuncios: 0, anunciantes: 0 } }
@@ -282,13 +283,30 @@ describe("modo pessoa: etapas, rótulos e o que cada uma já fez", () => {
     expect(etapas[3]!.detalhe).toBe("1 de 2 páginas lidas.")
   })
 
-  it("depois de ler vem o resumo (sem passar pelo cruzamento), e o funil pronto fecha as cinco etapas", () => {
+  it("depois de ler vem o Google, se foi pedido, e depois o resumo; sem ele a etapa é pulada, e o funil pronto fecha todas", () => {
     expect(proximaEtapa("lendo", PESSOA)).toBe("sintetizando")
+    const comGoogle = { ...PESSOA, cruzarComGoogle: true }
+    expect(proximaEtapa("lendo", comGoogle)).toBe("cruzando")
+    expect(proximaEtapa("varrendo", { ...comGoogle, lerPaginas: false, estudarAnuncios: false })).toBe("cruzando")
+    expect(proximaEtapa("cruzando", comGoogle)).toBe("sintetizando")
+    expect(proximaEtapa("cruzando", { ...comGoogle, sintese: false })).toBe("pronto")
+    expect(Object.values(estadoDasEtapas({ estado: "pronto", etapa: null, sinteseStatus: "pronta" }, comGoogle))).toEqual(["pronta", "pronta", "pronta", "pronta", "pronta", "pronta"])
     expect(proximaEtapa("varrendo", { ...PESSOA, lerPaginas: false })).toBe("sintetizando")
     expect(proximaEtapa("sintetizando", PESSOA)).toBe("pronto")
     expect(proximaEtapa("lendo", { ...PESSOA, sintese: false })).toBe("pronto")
-    expect(Object.values(estadoDasEtapas({ estado: "pronto", etapa: null, sinteseStatus: "pronta" }, PESSOA))).toEqual(["pronta", "pronta", "pronta", "pronta", "pronta"])
+    expect(Object.values(estadoDasEtapas({ estado: "pronto", etapa: null, sinteseStatus: "pronta" }, PESSOA))).toEqual(["pronta", "pronta", "pronta", "pronta", "pulada", "pronta"])
     expect(estadoDasEtapas({ estado: "falhou", etapa: "escolhendo", sinteseStatus: "nenhuma" }, PESSOA)).toMatchObject({ colhendo: "falhou", aguardando: "pendente" })
+  })
+
+  it("o Google diz quantas ofertas têm anúncios lá; se nenhum domínio respondeu, a etapa conta como pulada e o detalhe avisa", () => {
+    const comGoogle = { ...PESSOA, cruzarComGoogle: true }
+    const transparencia = (status: "ok" | "sem_anuncios" | "falhou", anuncios = 0) => ({ anunciosPagos: false, posicao: null, transparencia: { status, dominio: "marca.com.br", anuncios, maisAntigoDias: null, formatos: { texto: 0, imagem: 0, video: 0, outros: 0 }, anunciantes: [], url: "https://adstransparency.google.com/?region=BR&domain=marca.com.br" } })
+    const buscando = montarEtapas({ busca: null, candidatos: [candidato(1)], concorrentes: [concorrente(1)] }, funil("cruzando", { opcoes: comGoogle })).find((e) => e.id === "cruzando")!
+    expect(buscando).toMatchObject({ estado: "andando", detalhe: "Consultando o Google." })
+    const mistas: DadosDoFunil = { busca: null, candidatos: [1, 2, 3].map(candidato), concorrentes: [concorrente(1, { google: transparencia("ok", 12) }), concorrente(2, { google: transparencia("sem_anuncios") }), concorrente(3, { google: transparencia("falhou") })] }
+    expect(montarEtapas(mistas, funil("sintetizando", { opcoes: comGoogle })).find((e) => e.id === "cruzando")).toMatchObject({ estado: "pronta", detalhe: "1 de 3 ofertas com anúncios no Google." })
+    const semResposta: DadosDoFunil = { busca: null, candidatos: [candidato(1)], concorrentes: [concorrente(1, { google: transparencia("falhou") })] }
+    expect(montarEtapas(semResposta, funil("sintetizando", { opcoes: comGoogle })).find((e) => e.id === "cruzando")).toMatchObject({ estado: "pulada", detalhe: "O Google não respondeu: o funil seguiu sem os anúncios dele." })
   })
 
   it("o formulário que a leitura viu é um degrau do caminho, mesmo quando a chamada principal é outra", () => {

@@ -236,12 +236,24 @@ function detalheDasEtapas(dados: DadosDoFunil, funil: FunilParaMapa): Partial<Re
     else if (dados.colheita?.status === "coletado") colhendo = pessoa ? t("funil.detalhe.anunciosDaPagina", { anuncios: dados.colheita.anuncios }) : t("funil.detalhe.anunciantes", { anuncios: dados.colheita.anuncios, anunciantes: dados.colheita.anunciantes })
     else if (dados.colheita) colhendo = pessoa ? t("funil.detalhe.colhendoPagina") : t("funil.detalhe.colhendo")
     const cruzados = cs.filter((c) => c.google && (c.google.anunciosPagos || c.google.posicao !== null)).length
+    // Modo `pessoa`: a consulta ao Transparency Center. `falhou` quer dizer que o Google não respondeu para o domínio.
+    const consultadas = cs.filter((c) => c.google?.transparencia)
+    const comGoogle = consultadas.filter((c) => c.google?.transparencia?.status === "ok").length
+    const googleSemResposta = consultadas.length > 0 && consultadas.every((c) => c.google?.transparencia?.status === "falhou")
     return {
       colhendo,
       aguardando: funil.estado === "aguardando" ? (pessoa ? t("funil.detalhe.aguardandoOfertas") : t("funil.detalhe.aguardando")) : cs.length > 0 ? t(pessoa ? "funil.detalhe.ofertasEscolhidas" : "funil.detalhe.escolhidos", { n: cs.length, total: candidatos.length }) : "",
       varrendo: comPagina.length === 0 ? "" : t("funil.detalhe.abertas", { abertas, total: comPagina.length }) + (falhasDeAbertura > 0 ? ` ${t("funil.detalhe.falharam", { n: falhasDeAbertura })}` : "") + (semPagina > 0 ? ` ${t("funil.detalhe.semPagina", { n: semPagina })}` : ""),
       lendo: comPagina.length === 0 ? "" : lendo > 0 || lidas > 0 ? t("funil.detalhe.lidas", { lidas, total: abertas }) : "",
-      cruzando: dados.cruzamento?.status === "falhou" ? t("funil.detalhe.cruzamentoPulado") : cs.some((c) => c.google) ? t("funil.detalhe.cruzando", { n: cruzados, total: cs.length }) : dados.cruzamento ? t("funil.detalhe.cruzandoBuscando") : "",
+      cruzando: pessoa
+        ? googleSemResposta
+          ? t("funil.detalhe.transparenciaPulada")
+          : consultadas.length > 0
+            ? t("funil.detalhe.transparencia", { n: comGoogle, total: consultadas.length })
+            : funil.estado === "cruzando" && funil.opcoes.cruzarComGoogle === true
+              ? t("funil.detalhe.transparenciaBuscando")
+              : ""
+        : dados.cruzamento?.status === "falhou" ? t("funil.detalhe.cruzamentoPulado") : cs.some((c) => c.google) ? t("funil.detalhe.cruzando", { n: cruzados, total: cs.length }) : dados.cruzamento ? t("funil.detalhe.cruzandoBuscando") : "",
       sintetizando: sinteseSemConcorrentes,
     }
   }
@@ -269,7 +281,8 @@ export function montarEtapas(dados: DadosDoFunil, funil: FunilParaMapa): EtapaDo
   return ETAPAS_DO_MODO[modo].map((id) => {
     const estado = estados[id] ?? "pendente"
     // O cruzamento que falhou não derruba o funil: ele segue, e a etapa conta como pulada.
-    return { id, rotulo: rotuloDaEtapa(modo, id), estado: id === "cruzando" && dados.cruzamento?.status === "falhou" && estado === "pronta" ? "pulada" : estado, detalhe: detalhes[id] ?? "" }
+    const googleSemResposta = modo === "pessoa" && dados.concorrentes.some((c) => c.google?.transparencia) && dados.concorrentes.every((c) => !c.google?.transparencia || c.google.transparencia.status === "falhou")
+    return { id, rotulo: rotuloDaEtapa(modo, id), estado: id === "cruzando" && (dados.cruzamento?.status === "falhou" || googleSemResposta) && estado === "pronta" ? "pulada" : estado, detalhe: detalhes[id] ?? "" }
   })
 }
 
@@ -277,6 +290,7 @@ export function montarEtapas(dados: DadosDoFunil, funil: FunilParaMapa): EtapaDo
 function rotuloDaEtapa(modo: ModoDoFunil, id: EtapaDoFunil): string {
   if (modo === "pessoa" && id === "colhendo") return t("funil.etapa.colhendoPagina")
   if (modo === "pessoa" && id === "aguardando") return t("funil.etapa.aguardandoOfertas")
+  if (modo === "pessoa" && id === "cruzando") return t("funil.etapa.cruzandoPessoa")
   if (modo === "pessoa" && id === "sintetizando") return t("funil.etapa.sintetizandoResumo")
   return t(`funil.etapa.${id}`)
 }

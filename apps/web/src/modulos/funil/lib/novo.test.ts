@@ -457,7 +457,7 @@ describe("o pedido que vai ao servidor no modo Pessoa", () => {
       anuncios: true,
       anunciosPorConcorrente: 10,
       anunciosNaBusca: 50,
-      cruzarComGoogle: false,
+      cruzarComGoogle: true,
       lerPaginas: true,
       sintese: true,
     })
@@ -533,13 +533,22 @@ describe("o pedido que vai ao servidor no modo Pessoa", () => {
     })
   })
 
-  it("nunca manda cruzar com o Google: a tela ainda não mostra o Transparency Center, e o que ela não mostra não se paga", () => {
+  it("manda a escolha do Google como a pessoa a fez: ligada vale a consulta ao Transparency Center, desligada não se paga", () => {
     expect(
       corpoDoFunil(daPessoa({ cruzarComGoogle: true }))?.cruzarComGoogle
-    ).toBe(false)
-    expect(
-      corpoDoFunil(rascunho({ cruzarComGoogle: true }))?.cruzarComGoogle
     ).toBe(true)
+    expect(
+      corpoDoFunil(daPessoa({ cruzarComGoogle: false }))?.cruzarComGoogle
+    ).toBe(false)
+    // o formulário novo já abre com o Google ligado, e a conta mostra isso
+    expect(corpoDoFunil(daPessoa())?.cruzarComGoogle).toBe(true)
+  })
+
+  it("um funil por pessoa criado antes da consulta existir não a tem: a conta dele não ganha o Google que ele nunca fez", () => {
+    expect(parametrosDoFunil({ modo: "pessoa", concorrentes: 5 }).cruzarComGoogle).toBe(false)
+    expect(parametrosDoFunil({ modo: "pessoa", concorrentes: 5, cruzarComGoogle: true }).cruzarComGoogle).toBe(true)
+    // no modo Anúncios o padrão continua ligado
+    expect(parametrosDoFunil({ modo: "anuncios", concorrentes: 5 }).cruzarComGoogle).toBe(true)
   })
 
   it("30 e 100 passam, e o que não é da lista de página volta ao padrão, 50: 200 era do modo por palavra", () => {
@@ -583,7 +592,7 @@ describe("a consulta da estimativa no modo Pessoa", () => {
       anuncios: true,
       anunciosPorConcorrente: 10,
       anunciosNaBusca: 50,
-      cruzarComGoogle: false,
+      cruzarComGoogle: true,
       lerPaginas: true,
       sintese: true,
     })
@@ -606,7 +615,7 @@ describe("a consulta da estimativa no modo Pessoa", () => {
         )
       )
     ).toBe(
-      "concorrentes=3&anuncios=true&anunciosPorConcorrente=10&lerPaginas=true&sintese=false&modo=pessoa&anunciosNaBusca=100&cruzarComGoogle=false"
+      "concorrentes=3&anuncios=true&anunciosPorConcorrente=10&lerPaginas=true&sintese=false&modo=pessoa&anunciosNaBusca=100&cruzarComGoogle=true"
     )
   })
 

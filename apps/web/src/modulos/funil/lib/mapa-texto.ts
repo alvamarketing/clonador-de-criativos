@@ -11,6 +11,7 @@ import {
   formatosDoAnunciante,
   resumoDasMetricas,
   textoDaDistribuicao,
+  resumoDaTransparencia,
   urlDaBibliotecaDoAnunciante,
 } from "./anunciante"
 import { rotuloDoPasso, passosDoCaminho } from "./caminho"
@@ -226,6 +227,13 @@ function linhaDaEntrada(e: EntradaDoFunil): string {
 
 /** O que o Google mostrou do concorrente: anúncios pagos, posição, ou nada. */
 function linhaDoGoogle(g: GoogleDoConcorrente): string {
+  if (g.transparencia) {
+    const tr = g.transparencia
+    const partes = [resumoDaTransparencia(tr)]
+    if (tr.status === "ok" && tr.anunciantes.length > 0) partes.push(`${t("funil.google.quemAnuncia")}: ${tr.anunciantes.map((a) => `${a.nome} (${a.anuncios})`).join(", ")}`)
+    if (tr.status !== "falhou") partes.push(t("funil.google.valeParaODominio", { dominio: tr.dominio }))
+    return `${RECUO}${partes.join(". ")} (${tr.url})`
+  }
   const sinais = [
     g.anunciosPagos ? t("funil.google.anunciosPagos") : null,
     g.posicao !== null ? t("funil.google.posicao", { n: g.posicao }) : null,

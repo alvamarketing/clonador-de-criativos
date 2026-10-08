@@ -51,8 +51,8 @@ export type EtapaDoFunil = "buscando" | "varrendo" | "lendo" | "anuncios" | "sin
 export const ETAPAS_DO_MODO: Record<ModoDoFunil, readonly EtapaDoFunil[]> = {
   google: ETAPAS_DO_FUNIL,
   anuncios: ["colhendo", "aguardando", "varrendo", "lendo", "cruzando", "sintetizando"],
-  // No modo `pessoa` não há cruzamento com o Google (a consulta ao Transparency Center do Google fica para uma segunda etapa).
-  pessoa: ["colhendo", "aguardando", "varrendo", "lendo", "sintetizando"],
+  // No modo `pessoa`, `cruzando` consulta o Transparency Center do Google pelo domínio de cada oferta (e fica desligada se a pessoa quiser).
+  pessoa: ["colhendo", "aguardando", "varrendo", "lendo", "cruzando", "sintetizando"],
 }
 
 /** `pulada`: a síntese nem começou, porque não havia concorrentes suficientes para comparar. */
@@ -74,7 +74,11 @@ export interface OpcoesDoFunil {
   sintese: boolean
   /** Modo `anuncios`: quantos anúncios pedir à Meta pela palavra (50, 100 ou 200; padrão 100). Modo `pessoa`: quantos puxar da página (30, 50 ou 100; padrão 50). */
   anunciosNaBusca?: number
-  /** Modo `anuncios`: depois de escolhidos, marca quem aparece no Google (anúncio pago e posição) com uma busca da mesma palavra. Padrão ligado. Sem efeito no modo `pessoa`. */
+  /**
+   * Modo `anuncios`: depois de escolhidos, marca quem aparece no Google (anúncio pago e posição) com uma busca da mesma palavra. Padrão ligado.
+   * Modo `pessoa`: consulta o Transparency Center do Google pelo domínio de cada oferta. Só vale ligado de propósito (`true`): um funil criado
+   * antes de existir esta etapa não a tem, e continua sem ela.
+   */
   cruzarComGoogle?: boolean
   /** Só no modo `pessoa` (e obrigatório nele): a página da Meta cujo funil se mapeia. `id` é o número dela (só dígitos, de 5 a 25), e `nome` o que a tela mostra. */
   anunciante?: { id: string; nome: string }
@@ -134,12 +138,33 @@ export type EntradaDoFunil =
   | { tipo: "whatsapp"; url: string }
   | { tipo: "checkout"; url: string; plataforma: string | null }
 
+/**
+ * O que o Transparency Center do Google mostrou para o domínio de uma oferta (modo `pessoa`). É do DOMÍNIO, não da página exata, e o
+ * ator só devolve quem anuncia, o formato e as datas (nunca o texto do anúncio). `falhou` quer dizer "não consultado", nunca "sem anúncios".
+ */
+export interface TransparenciaDoGoogle {
+  status: "ok" | "sem_anuncios" | "falhou"
+  /** O domínio consultado (o registrável da página da oferta). */
+  dominio: string
+  /** Quantos anúncios o Google mostrou, até o teto da consulta (20 por domínio). */
+  anuncios: number
+  /** Há quantos dias o anúncio mais antigo aparece, ou nulo quando o Google não disse. */
+  maisAntigoDias: number | null
+  formatos: { texto: number; imagem: number; video: number; outros: number }
+  /** Quem anuncia para este domínio, os que mais aparecem primeiro. Texto de terceiros. */
+  anunciantes: { nome: string; anuncios: number }[]
+  /** A página do Transparency Center para o domínio: só um link para conferir. */
+  url: string
+}
+
 /** O que o cruzamento com o Google achou de um concorrente. */
 export interface GoogleDoConcorrente {
-  /** O domínio da entrada aparece nos anúncios pagos que o Google mostrou para a palavra. */
+  /** O domínio da entrada aparece nos anúncios pagos que o Google mostrou para a palavra. Sem sentido no modo `pessoa` (fica falso). */
   anunciosPagos: boolean
-  /** A melhor posição do domínio entre os resultados do Google, ou nulo quando não aparece. */
+  /** A melhor posição do domínio entre os resultados do Google, ou nulo quando não aparece. Sem sentido no modo `pessoa` (fica nulo). */
   posicao: number | null
+  /** Só no modo `pessoa`: o que o Transparency Center mostrou para o domínio da oferta. */
+  transparencia?: TransparenciaDoGoogle
 }
 
 /** A etapa em que um estado do funil está. No modo `anuncios`, `escolhendo` (só código, sem custo) faz parte de `colhendo`. Nulo para o que não é etapa do modo. */
@@ -148,10 +173,15 @@ export function etapaDoEstado(modo: ModoDoFunil, estado: EstadoDoFunil | null): 
   return etapa !== null && (ETAPAS_DO_MODO[modo] as readonly string[]).includes(etapa) ? (etapa as EtapaDoFunil) : null
 }
 
+/** O funil consulta o Google depois de escolhidas as ofertas? No modo `anuncios` é o padrão; no `pessoa`, só quando foi pedido. */
+export function cruzaComGoogle(opcoes: OpcoesDoFunil): boolean {
+  return modoDoFunil(opcoes) === "pessoa" ? opcoes.cruzarComGoogle === true : (opcoes.cruzarComGoogle ?? true)
+}
+
 /** Quais etapas do modo a pessoa deixou ligadas. `varrendo` e a busca do Google (modo `google`) não se desligam. */
 export function etapasLigadas(modo: ModoDoFunil, opcoes: OpcoesDoFunil): Partial<Record<EtapaDoFunil, boolean>> {
   // No modo `pessoa` a etapa `lendo` também estuda os anúncios; ligada se qualquer das duas leituras estiver.
-  if (modo === "pessoa") return { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas || opcoes.estudarAnuncios !== false, sintetizando: opcoes.sintese }
+  if (modo === "pessoa") return { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas || opcoes.estudarAnuncios !== false, cruzando: cruzaComGoogle(opcoes), sintetizando: opcoes.sintese }
   return modo === "anuncios"
     ? { colhendo: true, aguardando: true, varrendo: true, lendo: opcoes.lerPaginas, cruzando: opcoes.cruzarComGoogle ?? true, sintetizando: opcoes.sintese }
     : { buscando: true, varrendo: true, lendo: opcoes.lerPaginas, anuncios: opcoes.anuncios, sintetizando: opcoes.sintese }

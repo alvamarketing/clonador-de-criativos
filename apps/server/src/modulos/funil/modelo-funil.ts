@@ -5,7 +5,8 @@ import type { AchadoDaSintese } from "../pesquisa/google-tipos"
 import { jsonDaResposta } from "../pesquisa/json-da-resposta"
 import { achadoBruto, numeroCitado } from "../pesquisa/sintese"
 import type { ConcorrenteDoMapa } from "./mapa"
-import type { EntradaDoFunil, MetricasDoAnunciante, ModoDoFunil, ResumoExecutivo, SinteseDoFunil } from "./schema"
+import type { EntradaDoFunil, MetricasDoAnunciante, ModoDoFunil, ResumoExecutivo, SinteseDoFunil, TransparenciaDoGoogle } from "./schema"
+import { ANUNCIOS_POR_DOMINIO } from "./transparencia"
 
 /** Achados de cada lista: de 0 a 6, como na síntese da Pesquisa. */
 const ACHADOS_MAXIMOS = 6
@@ -27,6 +28,21 @@ function entradaParaOPrompt(entrada: EntradaDoFunil): string {
   if (entrada.tipo === "whatsapp") return "WhatsApp direto (o anúncio leva à conversa, sem página)"
   if (entrada.tipo === "checkout") return `checkout direto${entrada.plataforma ? ` (${entrada.plataforma})` : ""}, só o endereço, nunca aberto`
   return `página ${entrada.dominio}`
+}
+
+/**
+ * O que o Transparency Center do Google mostrou para o domínio da oferta. É do DOMÍNIO (de qualquer página dele) e a consulta traz no
+ * máximo {@link ANUNCIOS_POR_DOMINIO} anúncios: o texto diz isso, para o resumo não tratar o número como o total nem como a página exata.
+ * Os nomes de quem anuncia são de terceiros e já vêm sem quebra de linha.
+ */
+function transparenciaParaOPrompt(g: TransparenciaDoGoogle, compacto = false): string[] {
+  if (g.status === "falhou") return [`  No Google: não consultado (o Google não respondeu para ${g.dominio})`]
+  if (g.status === "sem_anuncios") return [`  No Google: nenhum anúncio encontrado para o domínio ${g.dominio} no Brasil`]
+  const f = g.formatos
+  const formatos = [f.texto > 0 ? `${f.texto} de texto` : "", f.imagem > 0 ? `${f.imagem} de imagem` : "", f.video > 0 ? `${f.video} de vídeo` : ""].filter(Boolean).join(", ")
+  const idade = g.maisAntigoDias !== null ? `; o mais antigo aparece há ${g.maisAntigoDias} dias` : ""
+  const quem = g.anunciantes.length > 0 ? `; quem anuncia: ${g.anunciantes.slice(0, compacto ? 2 : 5).map((a) => `${a.nome} (${a.anuncios})`).join(", ")}` : ""
+  return [`  No Google (domínio ${g.dominio}, qualquer página dele; a consulta traz no máximo ${ANUNCIOS_POR_DOMINIO} anúncios): ${g.anuncios} anúncios${formatos ? ` (${formatos})` : ""}${idade}${quem}`]
 }
 
 /** As métricas do anunciante, em linhas para o prompt: criativos, idade, criativo-dias, mais antigo, cópias e formatos. */
@@ -166,6 +182,7 @@ function resumoDaOferta(c: ConcorrenteDoMapa, compacto: boolean): string {
       }
     }
   }
+  if (c.google?.transparencia) linhas.push(...transparenciaParaOPrompt(c.google.transparencia, compacto))
   linhas.push(`  Caminho: ${c.caminho.length > 0 ? c.caminho.join(" > ") : "(não consta)"}`)
   linhas.push(`  Leva a: ${paraOndeLeva(c)}`)
   if (!p || !p.aberta) {

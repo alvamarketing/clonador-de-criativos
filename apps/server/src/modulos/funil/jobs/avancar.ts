@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { and, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { config } from "../../../config"
 import { db } from "../../../db"
 import { tarefas } from "../../../db/schema"
@@ -7,7 +7,7 @@ import { t } from "../../../i18n"
 import { doProjeto } from "../../../projeto-atual"
 import { gerarSintese } from "../../../providers/openrouter"
 import { ErroTemporario, type Tarefa } from "../../../queue"
-import { chavesConfiguradas, type FalhaDeAcao } from "../../pesquisa/acoes-comum"
+import { chavesConfiguradas, enfileirarEm, type FalhaDeAcao } from "../../pesquisa/acoes-comum"
 import { iniciarLeituraDeAnuncios } from "../../pesquisa/acoes-anuncios"
 import { criarBuscaGoogle, iniciarLeitura, iniciarVarredura } from "../../pesquisa/acoes-google"
 import { estimarLeituraDeAnuncios } from "../../pesquisa/anuncios"
@@ -18,7 +18,7 @@ import { buscasGoogle, paginasGoogle, pedidos, publicacoes } from "../../pesquis
 import { pareceCheckoutOuEncurtado, temMarcaPropria } from "../destino"
 import { dominioDoPedidoDeAnuncios, escolherConcorrentes } from "../escolha"
 import { anunciosParaEstudar } from "../estudo"
-import { motivoDaTarefaParada, temTarefaViva } from "../fila"
+import { motivoDaTarefaParada, tarefasDoTipo, temTarefaViva } from "../fila"
 import {
   ANUNCIOS_NA_BUSCA_PADRAO,
   ANUNCIOS_NA_PAGINA_PADRAO,
@@ -38,6 +38,7 @@ import { carregarAnunciosDoPedido, carregarDadosDoFunil } from "../mapa"
 import { interpretarSinteseDoFunil, montarPromptDoFunil, CONCORRENTES_MINIMOS_DA_SINTESE, temDadosParaComparar } from "../modelo-funil"
 import { anunciosQueContam, rankearAnunciantes } from "../ranking"
 import { termoSeguro } from "../termo"
+import { alvosSemResposta, custoDaTransparencia, tetoDaTransparencia } from "../transparencia"
 import { EM_ANDAMENTO, ETAPAS_DO_MODO, etapaDoEstado, etapasLigadas, funilCandidatos, funilConcorrentes, funis, modoDoFunil, partePorAnuncios, type EstadoDoFunil, type OpcoesDoFunil } from "../schema"
 import { falhaPorFaltaDeAnuncios, mensagemSemAnuncios, mensagemSemCandidatos } from "../sem-anuncios"
 
@@ -572,6 +573,7 @@ const mesmoNegocio = (a: string, b: string) => dominioDoPedidoDeAnuncios(a) === 
  * procurar: fica marcado como "não aparece".
  */
 async function passoCruzando(funil: Funil): Promise<Resultado> {
+  if (modoDoFunil(funil.opcoes) === "pessoa") return passoCruzandoPessoa(funil)
   if (!funil.buscaCruzamentoId) return iniciarCruzamento(funil)
   const [busca] = await db.select().from(buscasGoogle).where(and(eq(buscasGoogle.id, funil.buscaCruzamentoId), doProjeto(buscasGoogle.espacoId)))
   if (!busca) throw new FalhaDoFunil(t("funil.buscaApagada"))
@@ -597,6 +599,44 @@ async function passoCruzando(funil: Funil): Promise<Resultado> {
     await db.update(funilConcorrentes).set({ google }).where(eq(funilConcorrentes.id, c.id))
   }
   return avancarPara(funil, "cruzando")
+}
+
+/**
+ * Modo `pessoa`: consulta o Transparency Center do Google pelo domínio de cada oferta com página de marca própria. A consulta é UMA tarefa
+ * (`consultar_transparencia`), reivindicada gravando o id dela em `busca_cruzamento_id` (neste modo a coluna não guarda uma busca do Google:
+ * é só a marca de que a consulta já foi pedida). O UPDATE com `busca_cruzamento_id is null` e a tarefa na fila nascem na mesma transação,
+ * então só quem ganha o UPDATE paga. A consulta é feita quando TODAS as ofertas já têm resposta (ou nenhuma tem domínio para consultar).
+ * Falha de resposta do Google nunca derruba o funil: o domínio fica "não consultado" e a síntese avisa.
+ */
+async function passoCruzandoPessoa(funil: Funil): Promise<Resultado> {
+  const concorrentes = await db.select({ id: funilConcorrentes.id, candidatoId: funilConcorrentes.candidatoId, google: funilConcorrentes.google }).from(funilConcorrentes).where(eq(funilConcorrentes.funilId, funil.id)).orderBy(asc(funilConcorrentes.ordem))
+  const candidatos = await db.select({ id: funilCandidatos.id, entrada: funilCandidatos.entrada }).from(funilCandidatos).where(eq(funilCandidatos.funilId, funil.id))
+  const entradaDe = new Map(candidatos.map((c) => [c.id, c.entrada]))
+  // Só entra na consulta o domínio que ainda não tem resposta: reabrir o Google de um funil pronto não paga de novo o que já veio.
+  const pendentes = alvosSemResposta(concorrentes.map((c) => ({ id: c.id, entrada: c.candidatoId ? (entradaDe.get(c.candidatoId) ?? null) : null, google: c.google })), false)
+  if (pendentes.length === 0) return avancarPara(funil, "cruzando")
+
+  if (funil.buscaCruzamentoId) {
+    const doFunil = await tarefasDoTipo("consultar_transparencia", "cruzamentoId", [funil.buscaCruzamentoId])
+    if (doFunil.some((x) => x.viva)) return esperar(t("funil.aguardando.transparencia"))
+    // A consulta parou de vez (esgotou as tentativas, ou sumiu da fila): quem decide repetir é o Continuar, que retoma a mesma execução do Apify quando ela existe.
+    const motivo = await motivoDaTarefaParada("consultar_transparencia", "cruzamentoId", [funil.buscaCruzamentoId])
+    throw new FalhaDoFunil(t("funil.tarefaParou", { etapa: t("funil.etapa.cruzandoPessoa"), motivo: motivo === null ? t("funil.transparencia.sumiu") : motivo || t("funil.semMotivo") }))
+  }
+
+  await conferirTeto(funil)
+  await conferirOrcamento(custoDaTransparencia(pendentes.length))
+  const cruzamentoId = randomUUID()
+  await db.transaction(async (tx) => {
+    const reservado = await tx
+      .update(funis)
+      .set({ buscaCruzamentoId: cruzamentoId, atualizadoEm: new Date() })
+      .where(and(funilDoProjeto(funil.id), isNull(funis.buscaCruzamentoId), eq(funis.estado, "cruzando")))
+      .returning({ id: funis.id })
+    if (reservado.length === 0) return
+    await enfileirarEm(tx, "consultar_transparencia", { funilId: funil.id, cruzamentoId, alvos: pendentes, tetoUsd: tetoDaTransparencia(pendentes.length) })
+  })
+  return esperar(t("funil.aguardando.transparencia"))
 }
 
 // ---- 5. a síntese -----------------------------------------------------------------------------------------------------------

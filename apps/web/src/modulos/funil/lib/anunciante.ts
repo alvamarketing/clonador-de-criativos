@@ -1,11 +1,6 @@
 import { localeAtual, t } from "@/lib/i18n"
 import { urlSegura } from "@/modulos/pesquisa/lib/google"
-import type {
-  AnuncioDaAmostra,
-  DistribuicaoDeIdade,
-  EntradaDoFunil,
-  MetricasDoAnunciante,
-} from "./types"
+import type { AnuncioDaAmostra, DistribuicaoDeIdade, EntradaDoFunil, MetricasDoAnunciante, TransparenciaDoGoogle } from "./types"
 
 /**
  * O que a tela diz de um anunciante do modo Anúncios: a barra de idade dos criativos, a entrada do funil e o resumo das métricas.
@@ -279,4 +274,15 @@ export function amostraParaMostrar(
       arrumado(a.titulo) !== "" ||
       arrumado(a.texto) !== ""
   )
+}
+
+/**
+ * O que o Transparency Center do Google mostrou do domínio da oferta, em uma frase: quantos anúncios e há quanto tempo o mais antigo
+ * aparece. `falhou` é "não consultado" e `sem_anuncios` é "o Google não mostrou nenhum": nunca se confundem.
+ */
+export function resumoDaTransparencia(g: TransparenciaDoGoogle, comIdade = true): string {
+  if (g.status === "falhou") return t("funil.google.naoConsultado")
+  if (g.status === "sem_anuncios") return t("funil.google.semAnuncios")
+  const base = t("funil.google.anuncios", { n: g.anuncios })
+  return comIdade && g.maisAntigoDias !== null ? `${base}, ${t("funil.google.maisAntigo", { dias: diasEscritos(g.maisAntigoDias) })}` : base
 }

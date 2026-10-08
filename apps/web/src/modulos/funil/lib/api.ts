@@ -67,6 +67,10 @@ export const apiFunil = {
       body: JSON.stringify(porOferta === undefined ? {} : { porOferta }),
     }),
 
+  /** Consulta o Google (Transparency Center) para as ofertas de um funil pronto, e refaz o resumo com o que ele mostrou. */
+  consultarGoogle: (id: string) =>
+    servidor<{ ok: boolean }>(`/funis/${encodeURIComponent(id)}/consultar-google`, { method: "POST" }),
+
   cancelar: (id: string) =>
     servidor<{ ok: boolean }>(`/funis/${encodeURIComponent(id)}/cancelar`, {
       method: "POST",

@@ -1,4 +1,4 @@
-# Install the Funil module (version 1.3.0)
+# Install the Funil module (version 1.4.0)
 
 > This guide is also available in other languages: [Português](INSTALAR.md) and [Español](INSTALAR.es.md).
 
@@ -11,7 +11,7 @@ Pick a person or a company (their page in the Ad Library) and see, with the cost
 - The **Pesquisa** module must be in version **1.16.0** or newer. If yours is older, install its new zip first.
 - This module needs core **1.8.0** or newer (the version in `package.json`).
 - Keys it uses: Apify, OpenRouter, Jev (opcional). Paste each one in Settings, inside the app.
-- The file you received is called `clonador-modulo-funil-1.3.0.zip`. Keep it outside the project folder.
+- The file you received is called `clonador-modulo-funil-1.4.0.zip`. Keep it outside the project folder.
 - The `pnpm modulo` command uses your terminal's language (Portuguese, English or Spanish). To change it, use `--idioma pt`, `--idioma en` or `--idioma es` (for example, `pnpm modulo listar --idioma en`), or set the `CLONADOR_IDIOMA` variable.
 
 ## Install automatically (recommended)
@@ -20,7 +20,7 @@ Pick a person or a company (their page in the Ad Library) and see, with the cost
 2. Run this (change the path to where you saved the zip):
 
 ```bash
-pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.3.0.zip
+pnpm modulo instalar ~/Downloads/clonador-modulo-funil-1.4.0.zip
 ```
 
 3. The command checks the zip, copies the files to the right places and ends with a checklist. Every line must start with ✓. When everything works, the last line is: "Next step: restart the server (Ctrl+C and pnpm dev:all). The new tables are created automatically."
@@ -33,13 +33,13 @@ The zip has the same folder structure as the project: every file is already in i
 1. Mac or Linux, in the project folder:
 
 ```bash
-unzip -o ~/Downloads/clonador-modulo-funil-1.3.0.zip -d .
+unzip -o ~/Downloads/clonador-modulo-funil-1.4.0.zip -d .
 ```
 
    Windows (PowerShell), in the project folder:
 
 ```powershell
-Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.3.0.zip .
+Expand-Archive -Force $HOME\Downloads\clonador-modulo-funil-1.4.0.zip .
 ```
 
 2. Restart the server (`Ctrl+C` and `pnpm dev:all`).
@@ -90,6 +90,8 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/server/src/modulos/funil/schema.ts`
 - `apps/server/src/modulos/funil/sem-anuncios.ts`
 - `apps/server/src/modulos/funil/termo.ts`
+- `apps/server/src/modulos/funil/transparencia.test.ts`
+- `apps/server/src/modulos/funil/transparencia.ts`
 
 **`apps/server/src/modulos/funil/i18n/`**: Languages: the module's text in Portuguese, English and Spanish.
 
@@ -101,11 +103,16 @@ Each file is already at its destination path: the zip and the project folder sha
 **`apps/server/src/modulos/funil/jobs/`**: Server: background tasks that run from the queue.
 
 - `apps/server/src/modulos/funil/jobs/avancar.ts`
+- `apps/server/src/modulos/funil/jobs/transparencia.ts`
 
 **`apps/server/src/modulos/funil/migracoes/`**: Database: creates the module's tables. It runs automatically when the server starts.
 
 - `apps/server/src/modulos/funil/migracoes/0001_funil.sql`
 - `apps/server/src/modulos/funil/migracoes/0002_funil_anuncios.sql`
+
+**`apps/server/src/modulos/funil/providers/`**: Server: talks to outside services (OpenRouter, Apify and the like).
+
+- `apps/server/src/modulos/funil/providers/apify-transparencia.ts`
 
 **`apps/server/src/modulos/funil/routes/`**: Server: the API endpoints, that is, what the screens request from the server.
 
@@ -128,6 +135,7 @@ Each file is already at its destination path: the zip and the project folder sha
 - `apps/web/src/modulos/funil/components/funil-escolha.tsx`
 - `apps/web/src/modulos/funil/components/funil-estudar.tsx`
 - `apps/web/src/modulos/funil/components/funil-gasto.tsx`
+- `apps/web/src/modulos/funil/components/funil-google.tsx`
 - `apps/web/src/modulos/funil/components/funil-oferta-card.tsx`
 - `apps/web/src/modulos/funil/components/funil-oferta-ficha.tsx`
 - `apps/web/src/modulos/funil/components/funil-resumo.tsx`
@@ -196,7 +204,7 @@ Each file is already at its destination path: the zip and the project folder sha
 
 - `modulos/arquivos/funil.json`
 
-Total: 92 files.
+Total: 97 files.
 
 ## If something goes wrong
 

@@ -171,8 +171,7 @@ function opcoesDoModo(
       anuncios: OPCOES_PADRAO.anuncios,
       anunciosPorConcorrente: OPCOES_PADRAO.anunciosPorConcorrente,
       anunciosNaBusca: anunciosNaBuscaValidos(r.anunciosNaBusca, r.modo),
-      // No modo Pessoa a tela ainda não mostra o Transparency Center: não se paga a consulta que ela não exibe.
-      cruzarComGoogle: r.modo === "pessoa" ? false : r.cruzarComGoogle,
+      cruzarComGoogle: r.cruzarComGoogle,
     }
   return {
     ...comuns,
@@ -226,6 +225,8 @@ export function parametrosDoFunil(
     ...OPCOES_PADRAO,
     // Funil do modo Anúncios criado sem o número vale o padrão dele (100), não o da pessoa ou empresa (50).
     anunciosNaBusca: anunciosNaBuscaPadraoDoModo(modo),
+    // Funil por pessoa criado antes da consulta ao Google existir não a tem: só vale ligada quando o funil guardou isso.
+    ...(modo === "pessoa" ? { cruzarComGoogle: false } : {}),
     ...opcoes,
     modo,
   })

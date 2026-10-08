@@ -181,6 +181,16 @@ export function useEstudarAnuncios(id: string) {
   })
 }
 
+/** Manda consultar o Google para as ofertas de um funil pronto (o custo está à vista no cifrão do botão). Fica "pendente" até a página mostrar o novo estado. */
+export function useConsultarGoogle(id: string) {
+  const cliente = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiFunil.consultarGoogle(id),
+    onSuccess: () => atualizarFunil(cliente, id),
+    onError: () => cliente.invalidateQueries({ queryKey: chaveDoFunil(id) }),
+  })
+}
+
 /** Manda cancelar. Pelo mesmo motivo do continuar, fica "pendente" até a página mostrar o estado novo. */
 export function useCancelarFunil(id: string) {
   const cliente = useQueryClient()

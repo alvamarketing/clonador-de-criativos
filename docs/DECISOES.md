@@ -440,7 +440,8 @@ O Tai pediu os anúncios do Google no funil por pessoa ("sim" ao custo de cerca 
 - **Falha nunca derruba:** se o Apify falha, cada domínio fica `falhou` (não consultado, nunca "sem anúncios"), a etapa conta como pulada e o resumo avisa. Erro que não passa sozinho para a tarefa e o funil mostra o motivo; o Continuar retoma a mesma execução, sem pagar outra. Cancelar antes de a consulta começar tira a tarefa da fila.
 - **Funil já pronto:** o botão "Buscar anúncios do Google" (`POST /funis/:id/consultar-google`) reabre o funil na etapa do Google, paga só os domínios sem resposta (os que falharam podem ser pedidos de novo) e refaz o resumo. O detalhe do funil traz `google: { dominios, custoUsd }`.
 - **Tela:** o cartão da oferta ganha um chip (anúncios no Google, ou "nenhum anúncio", ou "não consultado"); a ficha mostra quantos, há quanto tempo o mais antigo aparece, quem anuncia, o aviso do domínio e um link para o Transparency Center; "Copiar mapa" leva a mesma linha.
-- **Ainda não feito:** a primeira execução real (precisa do OK do Tai e custa cerca de US$ 0,10 com o resumo refeito na V4), e "Procurar pelo nome".
+- **Primeira execução real (8 de outubro de 2026, funil V4 do Tai, com o OK dele):** 1 domínio (`v4company.com`), 20 anúncios (8 de texto, 9 de vídeo, 3 de imagem, o mais antigo há 927 dias, todos da conta V4 COMPANY S.A.), US$ 0,0400 exatos de consulta e US$ 0,053 do resumo refeito. A resposta bateu com o formato esperado e o resumo passou a citar que o Google vale para o domínio inteiro. Com 3 ofertas no mesmo domínio, as 3 mostram o mesmo número: é o limite da consulta por domínio, dito na ficha.
+- **Ainda não feito:** "Procurar pelo nome".
 
 ## Pendências
 
